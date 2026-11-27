@@ -69,10 +69,20 @@ public final class MusicPlaybackService extends Service implements AudioManager.
     public void stop() { release(); status=PlaybackState.Status.STOPPED; publish(); audio.abandonAudioFocus(this); stopSelf(); }
     public void seekTo(int ms) { if (prepared) { previousRestartPending=false; player.seekTo(Math.max(0, Math.min(ms, player.getDuration()))); publish(); } }
     public boolean isPlaying() { return player != null && prepared && player.isPlaying(); }
-    public PlaybackState getState() { publish(); return repo.getState(); }
+    public PlaybackState snapshotState() {
+        int pos = 0, dur = 0;
+        try {
+            if (prepared && player != null) {
+                pos = player.getCurrentPosition();
+                dur = player.getDuration();
+            }
+        } catch (Exception ignored) { }
+        return new PlaybackState(status, track, pos, dur);
+    }
+    public PlaybackState getState() { return snapshotState(); }
     private void start() { try { if (prepared && player != null) { player.setVolume(1f,1f); player.start(); status=PlaybackState.Status.PLAYING; publish(); } } catch (IllegalStateException e) { fail(); } }
     private void fail() { release(); status=PlaybackState.Status.ERROR; publish(); if (audio != null) audio.abandonAudioFocus(this); }
-    private void publish() { int pos=0,dur=0; try { if(prepared&&player!=null){pos=player.getCurrentPosition();dur=player.getDuration();} } catch(Exception ignored){} repo.publish(new PlaybackState(status,track,pos,dur)); }
+    private void publish() { repo.publish(snapshotState()); }
     private void release() { prepared=false; if(player!=null){player.release();player=null;} }
 
     public void setQueue(List<Track> items, boolean shuffle, int repeat) {

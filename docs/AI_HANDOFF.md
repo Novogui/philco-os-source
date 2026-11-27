@@ -1987,3 +1987,155 @@ Continue with offline static analysis of OEM/Haier launcher startup paths and av
 - Após a validação r6, o volume de mídia foi ajustado para 7 pela interface de Música. Leitura ADB de `STREAM_MUSIC` confirmou índice `7` no dispositivo de saída ativo.
 - Captura real do estado final: `output/captures/philco-music-final-r6-volume7-device-20261125.png`, SHA-256 `6678D9CE588BE8C2D2598AE8C3E3AB90D89949D4B8D8DBD556991166D330782E`.
 - O player permaneceu sem iniciar faixa durante esse ajuste.
+
+
+## Checkpoint pr�-redesign � PHILCOOS-UI-001 (2026-11-27)
+- Base commit: c9d0358 � branch main � 9 arquivos modificados (ver git diff --stat).
+- ADB indispon�vel neste ambiente.
+- Delta plan anexado abaixo (PHILCOOS-UI-002).
+
+## Delta plan por tela � PHILCOOS-UI-002
+
+
+## Delta plan por tela � PHILCOOS-UI-002
+
+### Home (MainActivity.createHome ~449)
+| Spec (HTML) | C�digo atual | Status |
+|---|---|---|
+| clock 96px | 94sp (clockView) | AJUSTE FINO |
+| actions right (Paisagens/Ajustes/Standby) | presentes | OK |
+| status Wi-Fi+volume | presente | OK |
+| weather 360x111 | 360x112 | AJUSTE FINO |
+| music-mini 360x58 | 360x58 | OK |
+| brand | PHILCO / ULTRA 777 | OK |
+| dock 8 cards height 135 radius 23 | height 158, radius? | REESTRUTURAR |
+| margins 64px | content padding 64 | OK |
+
+### Music (MusicActivity)
+| Spec | C�digo | Status |
+|---|---|---|
+| header 53 | (a verificar) | AJUSTE FINO |
+| brand 205 | (a verificar) | AJUSTE FINO |
+| nav | (a verificar) | AJUSTE FINO |
+| now-playing 44% | (a verificar) | AJUSTE FINO |
+| library | (a verificar) | AJUSTE FINO |
+| song 69 | (a verificar) | AJUSTE FINO |
+| continue 75 | (a verificar) | AJUSTE FINO |
+| playback 87 | (a verificar) | AJUSTE FINO |
+
+### Standby (createIdleScreensaver ~597)
+| Spec | C�digo | Status |
+|---|---|---|
+| clock 150 weight 200 | 148sp sans-serif-thin | AJUSTE FINO |
+| date 24 | 19sp | AJUSTE FINO |
+| weather 18 | 18sp | OK |
+| music base | saverNowPlayingBar | OK |
+
+### DynamicBar (createDynamicBar ~703)
+| Spec | C�digo | Status |
+|---|---|---|
+| compact min260 max650 radius30 | max 260, radius 20 | REESTRUTURAR |
+| expanded 570 | (sem width fixo) | REESTRUTURAR |
+| db-icon 38 | 16 | REESTRUTURAR |
+| actions 39 | (n/a) | REESTRUTURAR |
+| track 4 | 3 | AJUSTE FINO |
+
+## Lote A P0 � Seek/Favorito/Wallpaper/3-dot/Volume (2026-11-27)
+- Executor: Vibe CLI (2 rodadas, turn_limit). Backups: .bak-loteA-* e .bak-loteA2-* em src/.
+- Arquivos modificados: MainActivity.java, MusicActivity.java (MusicPlaybackService sem alteracao funcional adicional).
+- Build: assembleDebug + compileDebugJavaWithJavac OK; assembleRelease OK (APK release 3.509.848 bytes, SHA-256 F921871CF869FF08F7614FF3E05BDC375DAEA0EF390B5AEFB2A0DFDB909F60EE, versionCode 7778 preservado).
+- ADB: indisponivel neste ambiente (documentado). Teste na TV PENDENTE � instalar manualmente em 192.168.0.71:5555 e validar seek/volume/wallpaper/3-dot.
+- Riscos: mudancas parciais do Vibe; revisar diff antes de release final. Nao commitado.
+
+## REV9 — 2026-11-27 08:05 — Gamepad Xbox 360/PS3: reconhecimento alargado + faixa de eixo inferida (spec Gamepad_Xbox_PS3.txt)
+- **Task:** corrigir reconhecimento de gamepads Xbox 360/PS3 (analógicos e D-pad) sem quebrar o ShanWan validado. **Agente/Role:** Mistral Vibe (implementação + teste). **Branch:** main. **Base commit:** c9d0358. Árvore suja PRESERVADA, SEM commit (pedido do usuário).
+- **Arquivos inspecionados:** PadRawInput.java, MainActivity.java (dispatchKeyEvent/onKeyDown/onKeyUp/dispatchGenericMotionEvent/handlePadAxis), Generic.kl (output/), docs REV7/REV7.1/REV8, AI_DECISIONS (rapidão/histerese), capturas ev_*.bin.
+- **Arquivos modificados:** `source/philco-home/src/com/philco/ultra777/home/PadRawInput.java` (único; MainActivity e MusicActivity intocados — API pública de PadRawInput preservada). Backup pré-edição: `PadRawInput.java.bak-gamepad-rev9-20261127-0750`.
+- **Decisões técnicas:** (1) filtro de nomes por famílias (GamePad/Controller/Joystick/Xbox/X-Box/PLAYSTATION/Microsoft/Sony/Wireless, case-insensitive) + gate de segurança ABS_X/Y-ou-HAT0 E bloco BTN 288-319 (exclui touchpad/teclado "Wireless"); (2) sem absinfo em /sys nesta kernel, então a faixa é inferida: semente por perfil de nome (xpad: centro 0; DInput/PS3/genérico: centro 128) + extremos observados, deadzone/release 50/25 proporcionais — bit-idênticos ao comportamento validado no ShanWan (harness ALL PASS em `output/work/padraw-test-20261127/`); (3) flip unsigned→signed por amostra negativa; flip reverso rejeitado (risco de drift); (4) um thread leitor por nó evdev — dois pads simultâneos agora funcionam (antes: read bloqueante sequencial servia só o primeiro nó); (5) Fix C (D-pad EV_KEY): verificado, nenhuma mudança necessária — Generic.kl 103/105/106/108→DPAD_*, `mapGamepadKey` repassa, navegação nativa; BTN_DPAD_* (544-547) sem mapeamento no KitKat = limitação documentada.
+- **Comandos executados:** `adb shell cat /proc/bus/input/devices`; `adb shell getevent -p /dev/input/event3` (ABS_X/Y 0..255 flat 15; HAT0X/Y ±1); `gradle.bat assembleRelease --offline --no-daemon` (toolchain); `adb install -r` (Success); `chmod 777 /dev/input/event3 event4`; `sendevent` HAT0X e ABS_X (pulsos); `uiautomator dump` ×4; `logcat -c` + 30 s + `logcat -d`.
+- **Build result:** COMPILED — BUILD SUCCESSFUL (20 s). APK `source/philco-home/build/outputs/apk/release/philco-home-release.apk`, 3.511.938 bytes, SHA-256 `76D80DB724011CA2CD2DB02E6442743C0262C92701F0C1E921E4ACA22EAC7E2D`. versionCode 7778 / versionName 1.0.0-ultra777 confirmados no device (dumpsys) — assinatura e identidade preservadas.
+- **Device test result:** INSTALLED + DEVICE_VALIDATED (ShanWan): logcat `Reading axes from /dev/input/event3 ("ShanWan PS3/PC Wired GamePad")`; pulso HAT0X moveu foco `tile_smarttube`→`tile_ar` ([64,550]→[207,547], mesma linha = RIGHT); pulso ABS_X 255→128 moveu `tile_ar`→`tile_cable`; logcat 30 s com **0 FATAL/0 ANR**. Evidências: `output/captures/rev9_axis_before_smarttube.png`, `rev9_axis_after_tile_ar.png`, `rev9_ui_before_smarttube.xml`, `rev9_ui_after_tile_ar.xml`, `rev9_logcat_30s_20261127.txt`.
+- **Known limitations / riscos:** (1) Xbox 360/PS3 físicos NÃO testados nesta janela (não estavam conectados) — fixes A/B para esses pads ficam IMPLEMENTED+OFFLINE_VALIDATED, DEVICE_VALIDATED pendente; se o Xbox enumerar via usbhid com eixos 0..255, ficaria inerte (sem drift) até ajustar a semente com um `getevent -p`; (2) kernel sem xpad pode nem entregar eventos do Xbox 360 (análogo ao ShanWan em modo XInput) — aí é limitação de kernel, fora do escopo do app; (3) BTN_DPAD_* sem mapping no Generic.kl KitKat; (4) chmod 777 dos nós após cada boot (inclui nós novos de Xbox/PS3).
+- **Next owner:** Codex/usuário (hardware). **Next exact action:** conectar o Xbox 360 e o PS3 fisicamente na TV, identificar os nós (`adb shell cat /proc/bus/input/devices` + `getevent -p`), `chmod 777` nos nós e testar com as mãos: analógico move foco, D-pad move foco, A=OK, B=BACK; registrar em AI_TEST_RESULTS. Se algum pad ficar inerte ou com drift, capturar `getevent -p` do nó e ajustar a tabela de sementes do perfil em `PadRawInput.StickAxis`.
+
+## REV10 — 2026-11-27 08:10–08:44 — Finalização do tuning de sensibilidade do gamepad (spec Gamepad_Finalizar.txt)
+- **Task:** build + instalação + validação na TV da edição REV10 já existente em PadRawInput.java (deadzone 70/40, debounce de HAT0 e de direção), SEM reeditar a lógica. **Agente/Role:** Mistral Vibe (build/deploy/teste/docs). **Branch:** main. **Base commit:** c9d0358. Árvore suja PRESERVADA (30 entradas em git status), SEM commit (pedido do usuário).
+- **Arquivos inspecionados:** PadRawInput.java (completo) + diff contra `.bak-sens-20261127-0814`; MainActivity.java (handlePadAxis/dispatchSyntheticDpad/padRawInput); docs REV7–REV9; knowledge folders philco-tv (build-e-deploy, adb-e-conexao, gamepad-e-input, convencoes-docs).
+- **Arquivos modificados nesta rodada:** SOMENTE os 3 docs compartilhados (apêndice) + capturas em `output/captures/`. Código-fonte intocado.
+- **Comandos executados:** `gradlew.bat assembleRelease lintRelease --offline --no-daemon` (toolchain .toolchain, via .bat em `output/work/build_rev10/`); `adb connect/install -r`; `chmod 777 /dev/input/event3 event4`; `sendevent` (pulsos ABS_X/HAT0X); `uiautomator dump` ×20+; `screencap`/`pull`; `logcat -c` + 30 s ×2; rajada HAT0 via dd/cat (derrotada pelo dedup do kernel); limpeza de temporários do /sdcard e /data/local/tmp.
+- **Build result:** COMPILED — BUILD SUCCESSFUL em 30 s (assembleRelease + lintRelease). APK 3.514.410 bytes, SHA-256 `C4670B1C96715479E2BF3E7FDD23EAD71962E30874629B305BC1B3ABB6FD8929`, versionCode 7778 / versionName 1.0.0-ultra777 preservados (dumpsys pós-install).
+- **Device test result:** INSTALLED + DEVICE_VALIDATED para analógico e estabilidade:
+  - Repouso: 10 s sem input + ruído na deadzone (ABS_X=190) → zero movimento de foco (sensibilidade 70/40 confirmada no device).
+  - Movimento deliberado: 1 pulso = 1 passo (smarttube→ar); 5/6 com hold 0,4 s e 5/6 com 1 s (única perda em tile_hdmi, quirk pré-existente documentado).
+  - D-pad HAT0: NÃO DEVICE_VALIDADO — injeção é fisicamente impossível neste hardware (reassert do driver em ~4 ms + dedup do kernel matam a pendência de 30 ms antes do tick); requer mãos reais. Ver AI_DECISIONS (DEC-2026-11-27 REV10 finalização).
+  - Logcat 30 s (sem input e com input): 0 FATAL EXCEPTION, 0 ANR. Evidências em `output/captures/rev10_*` (png, xml, 2 logcats de 30 s). Foco final restaurado em tile_smarttube.
+- **Device state:** Home do PhilcoOS como launcher, foco no tile SmartTube, sem APK externo instalado, /system intocado, mute/volume não alterados.
+- **Problemas encontrados:** (1) D-pad REV10 não validável por bancada (limitação documentada, com plano de ajuste SE mãos reais confirmarem queda de toques curtos); (2) quirk tile_hdmi ~1/6 (pré-existente); (3) logcat do release não tem logs DBG do PadRawInput (visibilidade só com build de debug).
+- **Riscos:** toques curtos reais de D-pad podem ser descartados se a latência da main thread > duração do toque (não comprovado — precisa de teste com mãos); quirk tile_hdmi persiste; chmod 777 não persiste no boot.
+- **Next owner:** Codex/usuário (hardware). **Next exact action:** com o pad nas mãos, testar na Home: (a) toques CURTOS de D-pad (4 direções) — cada toque = 1 passo; (b) analógico em repouso por ~10 s — zero drift; (c) flicks rápidos do analógico — 1 passo por flick. Registrar em AI_TEST_RESULTS. Se toques curtos de D-pad caírem, aplicar o flush-por-idade no release do HatDebounce (ver DEC-2026-11-27 REV10 finalização) e revalidar. NÃO commitar ainda (árvore suja aguarda decisão do usuário).
+
+## UI003 — Alinhamento visual da Home ao protótipo HTML (Fase A) — 2026-11-27 08:47–08:55
+- **Task:** PHILCOOS-UI-003. **Agente/Role:** Mistral Vibe (implementação + build + deploy + teste). **Branch:** main. **Base commit:** c9d0358. Árvore suja PRESERVADA (nenhum commit; nada revertido).
+- **Arquivo modificado:** `source/philco-home/src/com/philco/ultra777/home/MainActivity.java` (único). Backup pré-edição: `MainActivity.java.bak-ui003-20261127-0847` (na mesma pasta; nenhum .bak sobrescrito).
+- **Mudanças (somente valores, zero lógica):** relógio 94→96sp; clima card 360x112→360x111, radius 20→22, padding 14/10/16/10→16/12/16/12; mini-player gap 12→10 e radius 16→17 (360x58 mantido); brand `setAllCaps(true)` (13sp, à direita — já conforme); dock tile height 134→135 (container 158 e gap 16 mantidos), radius 22→23 (fundo, focusListener e listener de foco animado); pills de ação radius 15→20, padding 14/8→16/10 (14sp e à direita no topo — já conforme); status Wi-Fi/Áudio 13→14sp, gap interno 27→28 (à direita — já conforme). Margens horizontais 64dp intocadas; focus scale 1.045 intocado.
+- **Intocado por determinação da spec:** setSource/volume/clima/Wi-Fi, foco D-pad/gamepad, nextFocusLinks, dependências, API 19/Java 8.
+- **Comandos:** `gradlew.bat assembleRelease lintRelease --offline --no-daemon` (JAVA_HOME/GRADLE_USER_HOME/ANDROID_HOME no .toolchain; via Git Bash com `cmd.exe //c`); `adb connect`; `adb -s ... install -r`; `am force-stop` + monkey HOME; `logcat -c` + 30 s; `screencap`/`pull`; `uiautomator dump` ×3; `input keyevent` 19/20/22/21.
+- **Build result:** COMPILED — BUILD SUCCESSFUL em 37 s (assembleRelease + lintRelease). APK 3.514.408 bytes, SHA-256 `F2C3604C716E0BC303EDE68A1F40F85FEA8A851E942A947922832233AFDEF508`, versionCode 7778 / versionName 1.0.0-ultra777 preservados (dumpsys pós-install).
+- **Device test result:** INSTALLED + DEVICE_VALIDATED — Home renderizou; foco inicial tile_smarttube; DPAD_UP → weather_box; DPAD_DOWN+RIGHT → tile_ar; DPAD_LEFT restaurou tile_smarttube; logcat 30 s: 0 FATAL EXCEPTION, 0 ANR. Evidências: `output/captures/ui003_home_initial_device_20261127.png` (VISUALLY_CONFIRMED), `ui003_home_after_dpad_device_20261127.png`, `ui003_logcat_30s_20261127.txt`, `ui003_logcat_final_20261127.txt`.
+- **Device state:** Home do PhilcoOS como launcher, foco em tile_smarttube, /system intocado, dados do launcher preservados (install -r), volume/mute não alterados pelo teste.
+- **Riscos/limitações:** mudança estética não validada por comparação pixel-a-pixel com o HTML (avaliação visual humana pendente); radius/pills afetam também o estado focado via mesmos helpers (intencional); gamepad analógico não re-testado nesta rodada (nenhum código de input tocado).
+- **Next owner:** Codex/usuário. **Next exact action:** avaliação visual da Home na TV contra o protótipo HTML (Fase A); se aprovado, prosseguir para UI004 (Music) mantendo a árvore suja até decisão de commit.
+## UI004 — Música Fase B: alinhamento visual ao protótipo (2026-11-27 08:53–08:58)
+- Spec: `C:\Users\novog\Documents\PROMPTS MISTRAL GLM PHILCOOS\UI004_Musica.txt`. Base `main`/`c9d0358`, árvore suja PRESERVADA (REV9/REV10/LoteA/UI003 intocados), SEM commit.
+- **Arquivo modificado:** `source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java` (único). Backup: `MusicActivity.java.bak-ui004-20261127-0853`. Diff verificado contra o backup: apenas 13 linhas de VALOR, zero lógica (player/favoritos/seek/volume/foco D-pad intocados).
+- **Mudanças aplicadas em `buildUi()` (método de layout da activity; a spec chama de `createMusic()` — nome não existe no código, mapeamento documentado em AI_DECISIONS):** header 56→53dp; brand 220→205dp; nav pill raio 24→30 (altura já 46); now-playing weight 0.43→0.44 (44%) com rótulos 0.43/0.57→0.44/0.56 para manter alinhamento; linha de faixa (TrackRow minHeight) 68→69dp; card "Continue ouvindo" 74→75dp; barra de player 88→87dp; GOLD `0xffd9ad55`→`0xffd9b45e` (inclui literais idênticos no MusicLogoView e mix RGB do tint do header).
+- **`COMPILED`:** `gradle.bat assembleRelease lintRelease --offline --no-daemon` — BUILD SUCCESSFUL em 31 s. APK 3.514.402 bytes, SHA-256 `B12283D97D95FA57D0B1F211FA792A44F164D036F553142FC5EC15E83E72EB45`, versionCode 7778.
+- **`INSTALLED`:** `adb -s 192.168.0.71:5555 install -r` → Success (dados preservados).
+- **`DEVICE_VALIDATED`:** MusicActivity aberta (`am start`); 30 s de logcat: **0 FATAL EXCEPTION, 0 ANR** (`output/logcat-ui004.txt`); DPAD_CENTER iniciou playback (AudioFocus do MusicPlaybackService em logcat); KEYCODE_MEDIA_FAST_FORWARD aplicou seek; VOLUME_UP alterou volume (dumpsys STREAM_MUSIC e botão "Volume %" atualizaram).
+- **`VISUALLY_CONFIRMED`:** `output/captures/ui004_music_device_20261127-0856.png` (1280×720): layout renderizado com novos valores, faixa tocando com ícone de pause, seek em progresso, biblioteca e "Continue ouvindo" íntegros.
+- **Riscos:** percentual de volume exibindo "1%" após VOLUME_UP (comportamento pré-existente de changeVolume a partir de 0 — fora do escopo UI004, apenas registro); avaliação visual humana fina contra o HTML pendente; cores de foco/contraste (f0d36b, e6c878, d9b96b, d4b365) mantidas de propósito.
+- **Não commitado.** **Next owner:** Codex/usuário. **Next exact action:** avaliação visual humana UI003+UI004 contra os protótipos HTML; decisão de integração/commit da árvore suja.
+
+## UI005 — Standby Fase C (2026-11-27 08:58–09:20)
+- Spec: `C:\Users\novog\Documents\PROMPTS MISTRAL GLM PHILCOOS\UI005_Standby.txt`. Base `main`/`c9d0358`, árvore suja PRESERVADA, SEM commit.
+- **`IMPLEMENTED`:** `createIdleScreensaver()` em `MainActivity.java`: relógio 148→150sp (mantido `sans-serif-thin`); data 19→24sp. Clima 18sp, gradiente `0xBF0B0E15→0xCF05070B` e `saverNowPlayingBar` já conformes — sem alteração. Lógica de screensaver/backlight/countdown e foco intocados. Backup: `MainActivity.java.bak-ui005-20261127-0858`. Diff: 2 linhas, só valores.
+- **`COMPILED`:** `assembleRelease lintRelease --offline --no-daemon` — BUILD SUCCESSFUL em 27 s (`output/build-ui005.log`). APK `source/philco-home/build/outputs/apk/release/philco-home-release.apk`, 3.514.417 bytes, SHA-256 `297B3C100784281BA3F73039A8569CADAD6DA9C3263A94F0F484EB49F0BCD912`, versionCode 7778 / versionName 1.0.0-ultra777 (dumpsys pós-install).
+- **`INSTALLED`:** `adb -s 192.168.0.71:5555 install -r` → Success (dados do launcher preservados).
+- **`DEVICE_VALIDATED`:** force-stop + `am start` HOME; após 5 min de idle o logcat registrou `Idle screensaver shown after five minutes on Home` (`output/logcat-ui005-standby.txt`). Logcat da sessão: **0 FATAL EXCEPTION, 0 ANR**. Observação: na 1ª tentativa o screensaver entrou e foi dispensado por atividade física na TV (alguém abriu o Moonlight); 2ª tentativa limpou.
+- **`VISUALLY_CONFIRMED`:** `output/captures/ui005_standby_20261127-0917.png` (1280×720): relógio central, data completa, clima 24°C, fundo translúcido sobre wallpaper e glyph Wi-Fi no topo direito.
+- Pendências: avaliação visual humana fina contra o HTML (métricas exatas de espaçamento); tempo de primeira animação não medido.
+- Next owner: Codex/usuário — revisar visual contra o protótipo HTML; integrar com demais Fases A/B em um commit único quando aprovado.
+
+## UI006 — Dynamic Bar Fase D: alinhamento visual ao protótipo (2026-11-27 09:19–09:35)
+- Spec: `C:\Users\novog\Documents\PROMPTS MISTRAL GLM PHILCOOS\UI006_DynamicBar.txt`. Agente: Mistral Vibe (implementação + build + teste device). Branch: `main`. Base commit: `c9d0358`. Árvore suja PRESERVADA (30+ entradas), SEM commit.
+- **Task identifier:** PHILCOOS-UI-006. **Arquivos inspecionados:** `MainActivity.java` (`createDynamicBar()` ~708, `updateDynamicBar()`, `expandDynamicBar()`/`collapseDynamicBar()`), `TvGlyphView.java`, `docs/AI_HANDOFF.md` (tabela de gaps da DynamicBar), knowledge folders philco-tv (build-e-deploy, adb-e-conexao, convencoes-docs).
+- **Arquivos modificados:** SOMENTE `source/philco-home/src/com/philco/ultra777/home/MainActivity.java` (9 linhas de VALOR dentro de `createDynamicBar()`, zero lógica). Backup pré-edição: `MainActivity.java.bak-ui006-20261127-0919`. Diff verificado contra backup.
+- **Mudanças aplicadas:** (1) compacta: `setMinimumWidth(dp(260))`, radius do painel 20→30, teto de largura via `dynCompactLabel.setMaxWidth(dp(574))` (14 padding + 38 ícone + 8 margem + 574 label + 16 padding = 650 — LinearLayout não tem max-width, mapeamento em AI_DECISIONS); (2) expandida: largura fixa 570 (`LinearLayout.LayoutParams(dp(570), WRAP_CONTENT)`), radius já era 22 (no-op); (3) db-icon: glyph compacto 16→38dp com tile arredondado radius 12 (`barPanel(0x14FFFFFF, 0, dp(12), 0)`); (4) db-actions 39x39/r13: N/A — não existem botões de ação na Dynamic Bar e a spec proíbe nova lógica (ver AI_DECISIONS); (5) track de volume: fundo e fill 3→4dp. Lógica expand/collapse/estados, foco e assinatura intocados.
+- **Comandos executados:** build via `output/work/build_ui006/build_ui006.bat` (toolchain .toolchain, `gradle.bat assembleRelease lintRelease --offline --no-daemon`); `adb connect` + `install -r`; `dumpsys package`; `screencap`/`pull` ×8; `uiautomator dump` ×2; `input keyevent/tap`; `logcat -c` + 30 s + `logcat -d`.
+- **Build result:** COMPILED — BUILD SUCCESSFUL em 24 s. APK `source/philco-home/build/outputs/apk/release/philco-home-release.apk`, 3.514.561 bytes, SHA-256 `3BC0EEF671BE7BE581A5432BBEFEA7C4D03BE9A7AE5DE825BF2D0758BCD9D417`, versionCode 7778 / versionName 1.0.0-ultra777 confirmados no device (dumpsys pós-install) — identidade e assinatura preservadas.
+- **Device test result:** INSTALLED + DEVICE_VALIDATED + VISUALLY_CONFIRMED:
+  - Compacta (`output/captures/ui006_compact.png`, `ui006_expanded_home.png`): pill mais larga (min-width 260), radius 30, tile de ícone 38dp com radius 12 renderizado.
+  - Expandida (`output/captures/ui006_exp6.png`): pill de ~566 px ≈ 570 dp com volume "4%", track (4dp), saída "Alto-falante da TV", Wi-Fi "BITTENCOURT · 4/4" e now-playing "Los Endos — Genesis · tocando" — sem clipping.
+  - Estabilidade: logcat 30 s (`output/captures/ui006_logcat_30s.txt`): **0 FATAL EXCEPTION, 0 ANR**.
+  - Caminho de expansão usado no teste: tap no botão play/pause do mini-player do Home (transição PAUSED→PLAYING com homeActive=true). Teclas de volume injetadas via `input keyevent` NÃO chegam ao `onKeyDown` do launcher (firmware consome; HUD de volume do firmware aparece embaixo) — comportamento pré-existente, não relacionado ao UI006 (ver AI_DECISIONS).
+- **Device state:** Home do PhilcoOS como launcher, música pausada no mini-player, /system intocado, dados do launcher preservados (install -r), volume em 4/100 (alterado apenas pelos eventos de teste).
+- **Riscos/limitações:** (1) largura fixa 570 na expandida pode clipar se os três textos (volume/saída/Wi-Fi) atingirem os maxWidth atuais simultaneamente — não observado no teste (textos curtos); (2) db-actions segue N/A (item 4 da spec não aplicável sem nova lógica); (3) avaliação visual humana fina contra o HTML pendente; (4) gamepad não re-testado (nenhum código de input tocado).
+- **Não commitado.** **Next owner:** Codex/usuário. **Next exact action:** avaliação visual humana UI006 contra o protótipo HTML (Fase D); decidir sobre db-actions (exige item de spec futuro com lógica de interação); integração/commit das Fases A–D quando aprovado.
+
+## APPS-FOCUS — Vazamento de foco do D-pad sintético no drawer de Aplicativos (2026-11-27 09:43–09:50)
+- Spec: `C:\Users\novog\Documents\PROMPTS MISTRAL GLM PHILCOOS\AppsDrawer_Focus.txt`. Agente: Mistral Vibe (implementação + build + teste device). Branch: `main`. Base commit: `c9d0358`. Árvore suja PRESERVADA (30+ entradas), SEM commit.
+- **Task identifier:** PHILCOOS-APPS-FOCUS-001. **Arquivos inspecionados:** `MainActivity.java` — `showAppDrawer()` (~linha 3758), `dispatchSyntheticDpad()` (~3988), `showModalDialog()` (~2307), campo `activeModalDialog` (linha 135); knowledge folders philco-tv (build-e-deploy, adb-e-conexao, convencoes-docs).
+- **Causa confirmada (ANALYZED):** o drawer é criado como `Dialog` puro e nunca registrado em `activeModalDialog` (que era tipado `AlertDialog`), então `dispatchSyntheticDpad()` caía no fallback final e roteava o movimento para a janela da Home — os tiles se moviam junto com a navegação do drawer (via stick/gamepad).
+- **Arquivos modificados:** SOMENTE `source/philco-home/src/com/philco/ultra777/home/MainActivity.java` (4 edições): (1) campo `activeModalDialog` alargado `AlertDialog`→`Dialog`; (2) novo campo `GridLayout appDrawerGrid`; (3) em `showAppDrawer()`: registro `activeModalDialog = dialog` + `dismissDialogSafely(activeModalDialog)` + `setOnDismissListener` guardado (limpa `activeModalDialog` e `appDrawerGrid`) após `dialog.show()`; (4) em `dispatchSyntheticDpad()`: no branch `focused == null`, janelas de diálogo re-semeiam foco no primeiro item de `appDrawerGrid` em vez de morrer no decor. Backup pré-edição: `MainActivity.java.bak-apps-20261127-0943`.
+- **Item 4 da spec (setFocusable(false) no container raiz): N/A** — o `panel` do drawer nunca foi focável (LinearLayout padrão) e nenhum outro dialog (ex.: `showQuickControls()`) o aplica. Registrado em AI_DECISIONS.
+- **Comandos executados:** build via `cmd.exe //c` de bat temporário (removido após uso) com toolchain `.toolchain` — `assembleRelease lintRelease --offline --no-daemon`; `adb connect` + `install -r`; `uiautomator dump`; `input keyevent/tap`; `sendevent` em `/dev/input/event3`; `screencap`/`pull` ×4; `logcat -c` + `logcat -d`.
+- **Build result:** COMPILED — BUILD SUCCESSFUL em 40 s. APK `source/philco-home/build/outputs/apk/release/philco-home-release.apk`, 3.514.785 bytes, SHA-256 `DA4B2517B42EE23B65CFAFF0B2761917F6F33993CD077B4FBEFF4388F67ADC1D`, versionCode 7778 / versionName 1.0.0-ultra777 (dumpsys pós-install) — identidade e assinatura preservadas.
+- **Device test result:** INSTALLED + DEVICE_VALIDATED + VISUALLY_CONFIRMED:
+  - Caminho sintético (o do bug): 3 pulsos de stick via `sendevent` (ABS_X 255→128, centro 128, escala 0..255) em `/dev/input/event3` moveram a seleção do drawer `Definições`→`Moonlight` (3 casas) e NENHUM tile da Home se moveu — `output/captures/apps-focus-20261127/drawer_open_before.png` vs `drawer_after_stick.png`.
+  - D-pad real (regressão): `DPAD_RIGHT`+`DPAD_DOWN` navegaram dentro do drawer (`Navegador`→`TV`, `drawer_after_realkeys.png`); `BACK` fechou e a Home voltou intacta com Apps tile focado (`home_after_close.png`).
+  - Estabilidade: **0 FATAL EXCEPTION, 0 ANR** em toda a sessão (bem mais de 30 s de interação; `output/captures/apps-focus-20261127/logcat_session.txt`).
+  - Nota de método: `sendevent` em `/dev/input/event4` não chega ao `PadRawInput` — ele lê eixos de `/dev/input/event3` (interface com ABS_X/Y, log `Reading axes from /dev/input/event3`). Correção do roteiro de teste, não do produto (ver AI_DECISIONS).
+- **Device state:** Home do PhilcoOS como launcher, drawer fechado, tiles nas posições originais, /system intocado, dados do launcher preservados (`install -r`), volume 4/100.
+- **Moonlight/Apollo HTTP 403 + "tela chiada menor":** Moonlight é app externo — não há código no PhilcoOS para tocar. Documentado como **pendência de investigação** (possível certificado/SSL ou resolução de vídeo). Não corrigido no launcher, conforme spec.
+- **Riscos/limitações:** (1) o fallback de re-semeadura no diálogo (foco nulo) é defensivo — não foi observado durante o teste; (2) abrir Apps com outro modal já aberto agora fecha o modal anterior (comportamento de `showModalDialog`, agora estendido ao drawer — desejável, mas é uma mudança de comportamento); (3) teste do stick feito por `sendevent` (mesmo caminho evdev→PadRawInput→dispatchSyntheticDpad do gamepad físico), não com o pad na mão.
+- **Não commitado.** **Next owner:** Codex/usuário. **Next exact action:** teste com o gamepad físico em mãos para confirmação final; integração/commit da árvore suja quando aprovado.

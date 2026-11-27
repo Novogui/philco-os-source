@@ -821,3 +821,166 @@ The SHA checks above identify the local archived files; the current installed pa
 - `DEVICE_VALIDATED`: volume de mídia alterado para 7 pela UI e conferido em `dumpsys audio` (índice atual 7 no dispositivo ativo).
 - `VISUALLY_CONFIRMED`: captura `output/captures/philco-music-final-r6-volume7-device-20261125.png`, 1280×720, SHA-256 `6678D9CE588BE8C2D2598AE8C3E3AB90D89949D4B8D8DBD556991166D330782E`.
 - Nenhuma faixa foi iniciada durante o ajuste; validação de reprodução continua pendente.
+
+## REV8 — 2026-11-26 — gamepad Xbox One layout + eixos via evdev
+- ANALYZED: duas causas raiz comprovadas por experimentos controlados (sendevent + screenshots + logcat): (1) InputReader Realtek 4.4.2 não entrega MotionEvents de joystick a apps (dispatch/onGenericMotionEvent nunca disparam, apesar de SOURCE_JOYSTICK e motion ranges no dumpsys input); (2) navegação de foco por DPAD ocorre só no ViewPostImeInputStage do ViewRootImpl — KeyEvent sintético via Activity.super.dispatchKeyEvent não navega.
+- IMPLEMENTED: PadRawInput.java (leitor evdev de EV_ABS, nós descobertos via /proc/bus/input/devices, deadzone 50, publicação de {dx,dy} apenas em mudança); handlePadAxis com auto-repeat; navegação direta focusSearch+requestFocus; remapeamento Xbox One no app (fallback) e no sistema via /system/usr/keylayout/Vendor_20bc_Product_5500.kl (+ cópia em /data/system/devices/keylayout), SHA-256 73066DF0319EE2BE81EB8629FBF4450EA7E6C8CB55F4CBC5BBD029201B399C03.
+- COMPILED: assembleRelease --offline BUILD SUCCESSFUL; INSTALLED: adb install -r Success.
+- DEVICE_VALIDATED (injeção sendevent): HAT0X navegou o foco da Home (output/captures/nav1.png); BTN_START abriu com.android.settings/.Settings; SELECT mapeado para BACK no sistema (layout de vendor); sem FATAL EXCEPTION.
+- VISUALLY_CONFIRMED: usuário validou o gamepad físico após replug ("foi, legal").
+- Eixos exigem chmod 777 /dev/input/event3 /dev/input/event4 via ADB após cada boot (nós system:system 660; launcher uid 10039). Persistência no boot pendente de autorização (init.rc).
+- X (306) e START (315) viraram MENU no sistema; Y (308) e THUMBL/R sem função; volume Realtek (índice 1/100) não subiu com RB — validar visualmente; botões nunca modificados no nível de preferências.
+
+## PHILCO-MUSIC-FASE1-EXCLUSAO-GAMEPAD — 2026-11-26
+- `IMPLEMENTED`: exclusão de faixa no menu ••• (linhas "Excluir faixa selecionada"/"Excluir faixa atual" → `confirmDeleteTrack` → `deleteTrackInternal`); pílulas Favoritar/volume/mute sem fonte preta presa ao perder foco; indicadores ♡/♥ nas linhas (♥ salmão `0xffff9b83`); preservação da seleção por índice-fonte em `applyFilter`; logo Canvas `MusicLogoView` (vinil + nota dourada, sem alocação em onDraw); `KEYCODE_MENU` (START/X do gamepad) abre as opções; `dispatchSyntheticDpad` navega a janela com foco de input (diálogos incluídos); arquivo físico só é apagado sob `/Music/`.
+- `COMPILED`: `assembleRelease lintRelease --offline` BUILD SUCCESSFUL (24 s incremental; 51 s na primeira). `INSTALLED`: `adb install -r` Success (3 instalações no ciclo).
+- `DEVICE_VALIDATED` (injeção evdev em `/dev/input/event3` — mesmo nó e rota de kernel do pad físico ShanWan; botões EV_KEY 315/304 seguem pelo KeyboardInputMapper como os do pad):
+  - Rolagem: 1 pulso de stick = 1 posição, determinístico (`mus_f1_20_pulse1_ev3.png`: Home By The Sea 06 → Follow You Follow Me 05); 5 UPs pós-relaunch chegaram ao topo com clamp correto (`mus_f2_05_selAAA.png`); 9+9 DOWNs até a última linha (badge 19) sem sobressalto (`mus_f1_26/27`).
+  - Menu: BTN_START (scancode 315) abriu "Opções de música" (`mus_f2_03_menu.png`); HAT desceu as linhas pulando as desabilitadas; "× Excluir faixa selecionada" focada (`mus_f2_07_rowDelete.png`).
+  - Diálogo de confirmação: título "AAA_Test_Delete" visível, foco inicial em CANCELAR (`mus_f2_08_dialog.png`); stick UP moveu CANCELAR → EXCLUIR salmão (`mus_f2_09_confirm.png`); BTN_A executou: biblioteca 19 → 18 FAIXAS, faixa removida da lista e dos chips, seleção preservada por índice-fonte (`mus_f2_10_deleted.png`).
+- Verificação SEPARADA da exclusão (FASE 2 do spec):
+  - MediaStore: `_display_name='AAA_Test_Delete.wav'` → "No result found." (`after_delete_check.txt`).
+  - Arquivo físico: `ls /sdcard/Music/AAA_Test_Delete.wav` → "No such file or directory".
+  - Diferencial do snapshot antes×depois (`_id,_data`): exatamente a linha `_id=341` removida; nenhuma outra faixa alterada (`ms_paths_before.txt` × `after_delete_check.txt`).
+  - Filesystem: os 18 arquivos remanescentes em `/Music/`, `/Music/Genesis_Live_Rome_2007/` e `/Music/PhilcoOS/` intactos (mesmos tamanhos/datas).
+- Logcat: 0 `FATAL EXCEPTION` / `Force finishing activity`; apenas ruído benigno do firmware (album art ausente, hwcomposer, tiny_li). Memória: `com.philco.ultra777.home` 28.706 kB PSS (SmartTube 52.591 kB) — folga em 512 MB.
+- `PENDENTE` (não declarar validado): confirmação tátil pelo usuário com o controle físico na mão (a injeção evdev é a mesma rota de kernel, mas o spec pede o pad físico); fluxo "Excluir faixa atual" com serviço com faixa carregada; reprodução/pausa/próxima não exercidos neste ciclo.
+- Nota: `selectedTrack` é capturado na abertura do menu — navegar a lista SEM sair dela é seguro; sair pela última linha troca a seleção para a faixa final (por isso o caminho MENU/START).
+
+## MUSICA-NAVEGACAO-FASE4-5 — 2026-11-26 — popover de volume, saída da lista, validação na TV
+- `IMPLEMENTED`: (1) guarda no auto-hide do popover de volume — re-agendar o timer de 4 s somente quando o índice de volume muda (`lastVolumeUiIndex`), porque o `refresh` de 1 s chamava `updateVolumeUi()` e reiniciava o timer para sempre; (2) subclasse de ListView que entrega o foco ao seekBar no DOWN do último item (a lista API 19 consumia a tecla com o foco preso no container); (3) `createWeatherCard` com `nextFocusUpId` corrigido para Paisagens; (4) expansão da Dynamic Bar no `onResume` quando PLAYING.
+- `COMPILED`: `assembleRelease lintRelease --offline` BUILD SUCCESSFUL. `INSTALLED`: `adb install -r` Success (2 instalações no ciclo).
+- `DEVICE_VALIDATED` (injeção ADB; dumps de uiautomator tirados com playback PAUSADO):
+  - Popover de volume: abre com 9% e trilho fino (hom_f4_41); fecha sozinho após ~4 s com música tocando e devolve o foco ao botão "Volume 9%" (hom_f4_42 — antes ficava aberto indefinidamente, hom_f4_36→38).
+  - Lista da biblioteca: seleção caminha até o item 18/18 THE LYRE OF MEGIDDO (ui_m6, focused=ListView + selected=linha); um DOWN sai para o seekBar "Progresso da faixa" (ui_m7; hom_f4_45 — antes ficava preso no último item, hom_f4_34/35).
+  - Home: foco do clima sobe para Paisagens (não mais para o Standby) e o picker abre com OK (hom_f4_23→25; preferência original restaurada em hom_f4_26).
+  - Status do sistema: RAM 315/445 MB, CPU 18%, Temp/Freq "Indisponível no kernel" (esperado no RTD2851D), GPU PowerVR SGX, Wi-Fi -28 dBm (hom_f4_06).
+  - Dynamic Bar expandida no resume de playback (hom_f4_16) e colapso posterior para a forma compacta.
+- `PENDENTE` (não declarar validado): expansão da Dynamic Bar por tecla de volume (exige remoto IR físico — teclas injetadas são consumidas pelo PhoneWindowManager); confirmação tátil pelo usuário com controles físicos; "Excluir faixa atual" com faixa carregada no serviço.
+- Efeitos colaterais: volume da TV 2→9/100; música de teste deixada PAUSADA ("Land of Confusion"); wallpaper restaurado ao original.
+- Descoberta operacional: `input tap` pode EXECUTAR clique em linha da lista (trocou a faixa em teste) e em botão do player apenas moveu foco — sempre confirmar o estado por dump/captura após tap. `uiautomator dump` só funciona com playback pausado (idle state).
+
+
+## RECUPERAÇÃO_BUGS_DYNAMICBAR_STANDBY — 2026-11-27
+- `ANALYZED`: Auditoria completa de `MainActivity.java`, `MusicActivity.java`, `PadRawInput.java`, `AI_HANDOFF.md`, `output/gemini_review/` e capturas `hom_f4_16.png`, `hom_f3_06.png`, `hom_f4_45.png`.
+- `IMPLEMENTED`: Correções em `PadRawInput.java`, `MainActivity.java` e `MusicActivity.java` (filtro `B: ABS=` em evdev, foco de gamepad em diálogos da Home e `transferDialog`, `dismissDialogSafely(systemStatusDialog)`, reconstrução da Dynamic Bar sem duplicação, simplificação da Standby Screen e redução de alocações em `onKeyDown`/`updateDynamicBar`/`updateSaverNowPlaying`).
+- `COMPILED` / `DEVICE_VALIDATED` / `VISUALLY_CONFIRMED`: **Pendentes** (bloqueio `0xC0000142` em `java.exe`/`adb.exe` no shell do sandbox).
+
+## VALIDACAO_FINAL_ESPEC_5 — 2026-11-27 — Correções do Gemini validadas na TV + bug crítico de foco corrigido
+- Escopo: validação FINAL das correções do Gemini (spec "melhorar e corrigir 5.txt"), sem remover/refazer nada dele. Base `c9d0358` + árvore suja preservada.
+- `COMPILED`: `gradlew.bat assembleRelease lintRelease --offline --no-daemon` BUILD SUCCESSFUL (2 builds nesta rodada: 02:0x e 02:20).
+- `INSTALLED`: `adb install -r` Success (2 instalações). SHA-256 da build final: `e077dd3a6f62c17f181cff7ce342c8845e33583e2c7eacd85e971990353f30bf` (versionCode 7778, assinatura `philco-release.jks` preservadas).
+- Correções do Gemini `DEVICE_VALIDATED` (capturas `hom_f5_01..25`, dumps `ui_f5_a..i`):
+  - Dynamic Bar compacta por padrão, sem auto-open no retorno da Música (hom_f5_07: "♫ Los Endos · tocando" compacta pós-ciclo); expansão breve apenas em pausa→play (hom_f5_10) e troca de faixa, com colapso automático ~3,2–4,5 s (hom_f5_11). Sem relógio duplicado.
+  - `generation` do PadRawInput: pulso pós-ciclo home→Música→home = 1 movimento exato (hom_f5_09), sem eventos duplicados/fantasma.
+  - Navegação sintética em diálogos e dismiss no `onDestroy()` conferidos no código e sem regressão no uso.
+  - Standby minimalista: relógio fino centralizado, data por extenso, clima em 1 linha, glifo Wi-Fi (hom_f5_23), fundo translúcido baixo, sem barra duplicada/trivia.
+- **BUG CRÍTICO NOVO (achado desta rodada, corrigido):** toda entrada (tap e keyevents) inerte na Home desde ~02:10. Dump `ui_f5_a.xml`: foco preso no FrameLayout full-screen `[0,0][1280,720]` do `createHome()` (`focusable=true focused=true`) — com o foco num container que ocupa a janela inteira, o `FocusFinder` não tem candidato em direção nenhuma e todo D-pad morre. Logcat confirma que o saver nunca chegou a abrir (`mInTouchMode=false`, zero "Idle screensaver shown" desde 02:03:56) — o travamento antecedeu as tentativas de standby.
+- Correção aplicada (mínima, `MainActivity.java`): (1) `root` deixou de ser `setFocusableInTouchMode(true)` (container de layout não pode ser sumidouro de foco); (2) `dispatchSyntheticDpad()` realinha o foco no `tile_smarttube` quando `getCurrentFocus()` é nulo (antes pedia foco ao decor e retornava) e quando o foco está numa view que ocupa a janela inteira (`swallowsWindowFocus()`), reaplicando o movimento na mesma chamada — fronteiras legítimas continuam sem movimento fantasma (a condição exige view full-screen).
+- `REVALIDADO` após correção (build 02:20, install -r):
+  - Foco inicial no tile SmartTube; root sem flag focusable no dump (`ui_f5_b.xml`).
+  - Navegação viva: UP SmartTube→clima (`ui_f5_c`), LEFT Standby→Ajustes (`ui_f5_e`), pós-BACK da Música Música→Apps (`ui_f5_h/i`).
+  - Standby abre pelo botão (DPAD_CENTER) e fecha por tecla E por toque; foco restaurado no botão Standby (não no root); entrada viva imediatamente após (`hom_f5_23/24/25`, `ui_f5_d/f`).
+  - Ciclo Música→BACK→Home devolve foco ao tile Música (`ui_f5_h`).
+- Estabilidade: 0 FATAL/ANR/WindowLeaked desde a instalação das 02:03 (único FATAL do buffer é de 23:11 de 26/11, crash transitório de package replacement da rodada anterior). `dumpsys meminfo` launcher: TOTAL PSS 41.060 kB, processo único, MainActivity resumed.
+- Efeitos colaterais: volume da TV deixado em 0/100 a pedido do usuário ("volume 0"); música pausada em "Los Endos - Live in Rome 2007". Nota operacional: log de 02:03:58 "Idle screensaver restored backlight to 0" — o `getBacklight` do RTD2851D leu 0 como "original" (valor aparentemente no-op neste painel; telas normais); monitorar em futura rodada.
+- `PENDENTE` (não declarar validado): confirmação tátil com o controle físico na mão; countdown de 60 s e `requestRealtekStandby()` reais (exigiriam 1 h de ociosidade ou injeção de tempo); comportamento do tap que foca sem clicar nos botões da Home (pré-existente, fora do escopo deste spec).
+
+## CONTROLE_XBOX_HOLD_VOLUME — 2026-11-27 04:28–04:50 — Reboot a pedido, histerese + rota dupla removida, fantasma decifrado
+- Contexto: usuário relatou "rapidão" no controle e volume morto; reboot via adb a pedido (04:28:54, boot ok, Home é launcher). Após reboot: event3 volta a 660 (re-chmod 777 aplicado); mute zerado; STREAM_MUSIC speaker = 19 (o estado "0+mudo" morreu no reboot — confirmado de novo nesta rodada: 19→20 com keyevent 24).
+- COMPILED: 3 builds (04:37 instrumentada, 04:46 final limpa). INSTALLED: install -r Success ×2. SHA-256 FINAL: bed867c70e97dd7d6279b5d1fff0c72a7788dfde0468a3a38cca2b61c97036e5.
+- Correções nesta rodada (MainActivity.java + PadRawInput.java):
+  1. Histerese no stick (STICK_RELEASE=25): entra no limiar 50, só solta abaixo de 25 — axisDirection(hat, stickOffset, current).
+  2. Repetição desacelerada: padAxisRepeat 360 ms, primeiro disparo 450 ms (era 220/320).
+  3. **Rota framework removida**: dispatchGenericMotionEvent não chama mais handlePadAxis (só dismiss do saver). Logcat instrumentado comprovou o settle fantasma: 04:35:48.677 handlePadAxis 0,0 -> 1,0 e 04:35:48.697 handlePadAxis 1,0 -> 0,0 (20 ms) — o framework entregava (0,0) espúrio e zerava a direção no meio do hold, matando a repetição.
+- DEVICE_VALIDATED (injeção evdev via dd bs=16 count=2 — cat direto falha: arquivos de 36 bytes têm struct mal empacotada, o kernel rejeita write não múltiplo de 16 com EINVAL):
+  - Pulso injetado (ABS_X=200→128) = **1 movimento exato** (tile_smarttube→tile_ar) ✓
+  - **Uso real com as mãos do usuário ao vivo (04:42:24)**: 4 flicks LEFT em ~800 ms, cada um = 1 movimento + release ~140 ms — zero rajada, zero rapidão ✓✓
+  - Ruído real do stick (offsets +4 e +45, poll ~250 Hz do pad) filtrado pela deadzone 50 ✓
+  - Volume: input keyevent 24 → 19→20 ✓; mute count 0 ✓
+- **DESCOBERTA CRÍTICA (getevent durante hold):** o pad físico reafirma o estado REAL no poll USB ~4 ms após qualquer injeção (.446101 ABS_X=200 → .450246 ABS_X=128) — hold NÃO é simulável por injeção; o hardware sempre reconquista. Os pares push→release de 20–144 ms nos testes eram: (a) sleep 0.5 do toolbox KitKat = sleep 0 (só aceita inteiros!) acelerando meu próprio center, e (b) toques REAIS do usuário no stick. O hold/repeat real (>450 ms) ficou para confirmação tátil do usuário — a rota que o quebrava (fantasma do framework) está removida.
+- **ev_r1_press.bin está ERRADO**: contém BTN_SOUTH (0x131 = botão A), não BTN_TR (0x141) — os testes "R1" injetaram DPAD_CENTER e abriram SmartTube+AppDialog (fechado depois via BACK×3 + am start Home). Regenerar os .bin com struct correta <iiHHi (16 bytes) antes da próxima rodada de testes.
+- Estabilidade: 0 FATAL/ANR/WindowLeaked pós-instalação final. Nota: usuário assistindo playback no SmartTube ao fim da rodada — testes de injeção interrompidos para não atrapalhar (APK final = APK validado menos 3 Log.v).
+- Logs de depuração temporários (padAxisRepeat/handlePadAxis/dispatchSyntheticDpad) REMOVIDOS na build final.
+
+## REV9_GAMEPAD_XBOX_PS3 — 2026-11-27 07:33–08:05 — Reconhecimento alargado (Xbox 360/PS3) + faixa de eixo inferida; ShanWan revalidado
+- Spec: `C:\Users\novog\Documents\PROMPTS MISTRAL GLM PHILCOOS\Gamepad_Xbox_PS3.txt`. Base `main`/`c9d0358`, árvore suja PRESERVADA, SEM commit (pedido do usuário). Backup: `source/philco-home/src/com/philco/ultra777/home/PadRawInput.java.bak-gamepad-rev9-20261127-0750`.
+- **Diagnóstico (ANALYZED, na TV 192.168.0.71:5555):**
+  - `/proc/bus/input/devices` capturado: gamepad presente = ShanWan "PS3/PC Wired GamePad" (20bc:5500) — event3 (iface 0, `ABS=30627`, KEY bloco BTN 304-319) e event4 (iface 1, sem ABS). IR = venus_IR_input; Vir-mouse (ABS=1000103, sem BTN de gamepad); Smart_TV_Keypad. NENHUM Xbox/PS3 físico conectado nesta janela.
+  - `getevent -p /dev/input/event3`: **ABS_X/Y value 128, min 0, max 255, flat 15; HAT0X/Y min -1 max 1** — confirma a escala 0..255 do pad genérico validado.
+  - `/sys/class/input/inputN/device/` NÃO expõe absinfo nesta kernel (só `capabilities/abs` = 30627) → detecção de faixa em runtime só por inferência (fallback previsto no spec).
+  - Causa raiz confirmada: filtro `name.contains("GamePad")` (case-sensitive) em `findGamepadNodes()` exclui "Xbox 360 Controller" / "Sony PLAYSTATION(R)3 Controller" / "Microsoft X-Box 360 pad"; e `STICK_CENTER=128` fixo destrói sticks -32768..32767 (drift permanente: repouso 0 → offset -128).
+- **`OFFLINE_VALIDATED` (harness JDK17 em `output/work/padraw-test-20261127/`, compila o PadRawInput.java REAL contra stubs android — ALL PASS, 33 checks):**
+  - Dump real da TV: apenas `/dev/input/event3` aceito; event4 (sem ABS), IR, Vir-mouse e Keypad rejeitados.
+  - Xbox xpad ("Microsoft X-Box 360 pad", ABS=3003f) aceito com perfil signed (centro 0); "Sony PLAYSTATION(R)3 Controller" e "PLAYSTATION(R)3 Controller" aceitos com perfil unsigned (centro 128).
+  - Touchpad/airmouse "Wireless" (ABS_X/Y + BTN_TOUCH) e teclado sem fio rejeitados pelo gate de botões (bloco BTN 288-319 ou HAT0 obrigatórios).
+  - **Equivalência bit a bit** da nova `axisDirection` com a antiga (deadzone 50/release 25) em amplitude 128, varrendo hat × offset(-300..300) × current(-1..1).
+  - StickAxis: sementes 128/128 (unsigned) e 0/8192 (signed); flip unsigned→signed por amostra negativa.
+- **`COMPILED`:** `assembleRelease --offline --no-daemon` BUILD SUCCESSFUL (20 s, toolchain .toolchain via cmd.exe).
+- **`INSTALLED`:** `adb install -r` Success. APK 3.511.938 bytes, SHA-256 `76D80DB724011CA2CD2DB02E6442743C0262C92701F0C1E921E4ACA22EAC7E2D`, versionCode 7778 / versionName 1.0.0-ultra777 confirmados no `dumpsys package` pós-instalação (assinatura preservada).
+- **`DEVICE_VALIDATED` (ShanWan, injeção sendevent no nó real):**
+  - Logcat: `I/PadRawInput: Reading axes from /dev/input/event3 ("ShanWan PS3/PC Wired GamePad")` — código novo ativo e nó reencontrado pelo filtro alargado.
+  - D-pad (HAT0X=1→0): foco `tile_smarttube` → `tile_ar` (bounds [64,550][194,684] → [207,547][343,687], mesma linha = FOCUS_RIGHT). Capturas: `output/captures/rev9_axis_before_smarttube.png` / `rev9_axis_after_tile_ar.png` + dumps XML.
+  - Stick (ABS_X=255→128, offset 127 > limiar 50): foco `tile_ar` → `tile_cable` (tile seguinte à direita).
+  - Logcat 30 s (`output/captures/rev9_logcat_30s_20261127.txt`): **0 FATAL EXCEPTION, 0 ANR com.philco**.
+  - Fix C verificado SEM mudança de código: D-pad em EV_KEY (KEY_UP/DOWN/LEFT/RIGHT) já navega — Generic.kl mapeia 103/105/106/108→DPAD_* e `dispatchKeyEvent` repassa teclas D-pad intactas (mesma rota comprovada do IR); PadRawInput NÃO duplica (só EV_ABS).
+- **PENDENTE (não declarar validado):** Xbox 360 e PS3 físicos não estavam disponíveis. Quando conectar: `getevent -p /dev/input/eventN` (perfil real), `chmod 777` do novo nó, teste com as mãos (analógico move foco, D-pad move foco, A=OK/B=BACK). Se o Xbox 360 enumerar sem entregar eventos (kernel sem xpad, análogo ao ShanWan em modo XInput), é limitação de kernel — fora do escopo do app.
+- Riscos residuais: Xbox via usbhid com eixos 0..255 ficaria INERTE (sem drift) até ajuste de semente; pads unsigned com centro ≠ 128 idem; BTN_DPAD_* (544-547) sem mapeamento no Generic.kl KitKat (exigiria .kl de vendor em /system — fora de escopo). Detalhes em AI_DECISIONS.
+
+## REV10_GAMEPAD_SENSIBILIDADE — 2026-11-27 08:10–08:44 — Finalização do tuning de sensibilidade (spec Gamepad_Finalizar.txt)
+- Spec: `C:\Users\novog\Documents\PROMPTS MISTRAL GLM PHILCOOS\Gamepad_Finalizar.txt`. Base `main`/`c9d0358`, árvore suja PRESERVADA, SEM commit (pedido do usuário). Lógica PadRawInput REV10 já editada pelo agente anterior — NÃO reeditada nesta rodada (apenas build/install/teste/docs).
+- **`COMPILED`:** `gradlew.bat assembleRelease lintRelease --offline --no-daemon` (JAVA_HOME/GRADLE_USER_HOME/ANDROID_HOME no .toolchain) — BUILD SUCCESSFUL em 30 s, `lintRelease` incluído. APK `source/philco-home/build/outputs/apk/release/philco-home-release.apk`, 3.514.410 bytes, SHA-256 `C4670B1C96715479E2BF3E7FDD23EAD71962E30874629B305BC1B3ABB6FD8929`, versionCode 7778 / versionName 1.0.0-ultra777 (preservados; `dumpsys` pós-install: lastUpdateTime 2026-11-27 08:28:17).
+- **`INSTALLED`:** `adb -s 192.168.0.71:5555 install -r` → Success. Launcher reiniciado (`am start .MainActivity`), `chmod 777 /dev/input/event3 event4` reaplicado, logcat `Reading axes from /dev/input/event3 ("ShanWan PS3/PC Wired GamePad")` confirmado.
+- **`DEVICE_VALIDATED` (ShanWan, injeção sendevent no nó real):**
+  - Analógico em repouso: 10 s de janela sem input + "ruído" injetado dentro da deadzone (ABS_X=190, offset ~62 < limiar 70) → foco NÃO se moveu (tile_smarttube constante). Sensibilidade REV10 (entrada 70/soltura 40) filtra o repouso ✓. Capturas: `output/captures/rev10_axis_before.png`, `rev10_ui_before.xml`, `rev10_ui_rest.xml`.
+  - Movimento deliberado do analógico: ABS_X=255→128 = exatamente 1 passo (tile_smarttube→tile_ar). Em 6 pulsos hold 0,4 s: 5/6; em 6 pulsos hold 1 s: 5/6; o único fracasso de cada série foi na MESMA tile (tile_hdmi, foco não sai dela em 1 tentativa e sai na seguinte) — quirk de foco pré-existente, independente do hold. Capturas: `rev10_axis_after.png`, `rev10_ui_after_axis.xml`.
+  - Logcat 30 s SEM input (`rev10_logcat_30s_20261127.txt`) e 30 s COM input (`rev10_logcat_30s_com_input_20261127.txt`): **0 FATAL EXCEPTION, 0 ANR** nas duas janelas. Estado final restaurado: foco em tile_smarttube, captura `rev10_final_home_tile_smarttube.png`.
+- **D-pad (HAT0): NÃO DEVICE_VALIDADO — limitação de bancada, não de código (ver AI_DECISIONS):**
+  - Pulsos injetados (HAT0X=1→0 com hold 0,4 s: 0/5; 0,7 s: 0/6; hold 3 s SEM release: 0/1) NÃO exercitam o caminho REV10 neste hardware: o driver ShanWan reafirma o centro físico ~4 ms após qualquer injeção (já documentado em DEC-2026-11-27 "controle rapidão") e o dedup do kernel descarta rajadas idênticas — a pendência de 30 ms do HatDebounce é zerada antes do tick. Rajada via dd/cat (400 eventos) também derrotada pelo dedup do kernel.
+  - Único sucesso de D-pad nesta rodada: 1 pulso hold 1 s moveu tile_ar→tile_cable — proveniência incerta (possível interferência de mão real no pad), não contabilizado como validação.
+  - Caminho REV10 do HAT0 continua `OFFLINE_VALIDATED` (harness ALL PASS do agente anterior). Teste com as mãos é OBRIGATÓRIO antes de declarar DEVICE_VALIDATED.
+- Riscos residuais: (1) se a latência da main thread (onde roda o tick de confirmação de 30 ms) superar a duração do toque real do usuário, toques curtos de D-pad podem ser descartados — exigirá ajuste (confirmar pendência no release, espelhando o flush do DirectionLatch); (2) quirk tile_hdmi (1/6 dos passos não aplicados naquela tile, pré-existente); (3) chmod 777 dos nós não persiste no boot.
+
+## UI003 — Home Fase A (2026-11-27 08:47–08:55)
+- Spec: `C:\Users\novog\Documents\PROMPTS MISTRAL GLM PHILCOOS\UI003_Home.txt`. Base `main`/`c9d0358`, árvore suja PRESERVADA, SEM commit.
+- **`IMPLEMENTED`:** 8 itens da spec aplicados em `MainActivity.java` (relógio 96sp; clima 360x111/r22/pad 16-12; mini-player gap 10/r17; brand uppercase 13sp à direita; dock tile 135dp em container 158dp, r23, gap 16, scale 1.045; pills r20/pad 16-10/14sp à direita; status 14sp gap 28 à direita; margens 64dp mantidas). Diff verificado linha a linha contra o backup.
+- **`COMPILED`:** `gradlew.bat assembleRelease lintRelease --offline --no-daemon` — BUILD SUCCESSFUL em 37 s. APK `source/philco-home/build/outputs/apk/release/philco-home-release.apk`, 3.514.408 bytes, SHA-256 `F2C3604C716E0BC303EDE68A1F40F85FEA8A851E942A947922832233AFDEF508`, versionCode 7778 / versionName 1.0.0-ultra777 (dumpsys pós-install).
+- **`INSTALLED`:** `adb -s 192.168.0.71:5555 install -r` → Success (dados preservados). Home reiniciada via force-stop + monkey HOME.
+- **`DEVICE_VALIDATED`:** Home renderizou completa; foco inicial `tile_smarttube`; DPAD_UP → `weather_box`; DPAD_DOWN + DPAD_RIGHT → `tile_ar`; DPAD_LEFT → volta a `tile_smarttube` (uiautomator ×3). Logcat 30 s após boot da Home: **0 FATAL EXCEPTION, 0 ANR** (`ui003_logcat_30s_20261127.txt`); logcat final pós-navegação também limpo (`ui003_logcat_final_20261127.txt`).
+- **`VISUALLY_CONFIRMED`:** `output/captures/ui003_home_initial_device_20261127.png` e `ui003_home_after_dpad_device_20261127.png` (1280×720): relógio, pills Paisagens/Ajustes/Standby no topo direito, status Wi-Fi/áudio à direita, card de clima, brand "PHILCO / ULTRA 777" à direita e dock de 8 cards conforme spec.
+- Pendências: avaliação visual humana contra o HTML (comparação fina); gamepad não re-testado (fora do escopo — input intocado).
+
+## UI004 — Música Fase B (2026-11-27 08:53–08:58)
+- **`ANALYZED`:** `MusicActivity.java` lido integralmente (2.913 linhas); `createMusic()` inexistente → `buildUi()` mapeado; valores-alvo localizados (header 56, brand 220, pill r24, weights 0.43/0.57, TrackRow 68, card 74, player 88, GOLD d9ad55).
+- **`IMPLEMENTED`:** 8 itens de valor aplicados; diff contra backup `MusicActivity.java.bak-ui004-20261127-0853` = 13 linhas, só valores. Lógica de player/favoritos/seek/volume e foco D-pad/gamepad intocados; sem dependências novas; API 19/Java compatível.
+- **`COMPILED`:** `assembleRelease lintRelease --offline --no-daemon` — BUILD SUCCESSFUL em 31 s (`output/build-ui004.log`). APK 3.514.402 bytes, SHA-256 `B12283D97D95FA57D0B1F211FA792A44F164D036F553142FC5EC15E83E72EB45`, versionCode 7778 / versionName 1.0.0-ultra777.
+- **`INSTALLED`:** `adb -s 192.168.0.71:5555 install -r` → Success (dados do launcher preservados).
+- **`DEVICE_VALIDATED`:** `am start -n com.philco.ultra777.home/.media.MusicActivity`; 30 s de logcat (`output/logcat-ui004.txt`): **0 FATAL EXCEPTION, 0 ANR**. DPAD_CENTER → playback iniciado (AudioFocus MusicPlaybackService); KEYCODE_MEDIA_FAST_FORWARD → seek aplicado; KEYCODE_VOLUME_UP → volume alterado (STREAM_MUSIC em dumpsys; botão "Volume %" atualizou para 1% — ver risco no AI_HANDOFF).
+- **`VISUALLY_CONFIRMED`:** `output/captures/ui004_music_device_20261127-0856.png` (1280×720): header/pill/brand/now-playing/biblioteca/continue/player conforme novos valores, faixa em reprodução com pause, seek 0:24/6:36, favorita ♥ visível.
+- Pendências: avaliação visual humana fina contra o HTML; teste com controle físico (os testes de teclado foram via `input keyevent`).
+
+## UI005 — Standby Fase C (2026-11-27 08:58–09:20)
+- **`ANALYZED`:** `createIdleScreensaver()` (MainActivity.java ~linha 602) lido; valores atuais conferidos contra a spec antes de editar.
+- **`IMPLEMENTED`:** relógio 150sp (`sans-serif-thin` mantido), data 24sp. Backup `MainActivity.java.bak-ui005-20261127-0858`; diff de 2 linhas contra o backup.
+- **`COMPILED`:** `assembleRelease lintRelease --offline --no-daemon` — BUILD SUCCESSFUL em 27 s (`output/build-ui005.log`). APK 3.514.417 bytes, SHA-256 `297B3C100784281BA3F73039A8569CADAD6DA9C3263A94F0F484EB49F0BCD912`, versionCode 7778 / versionName 1.0.0-ultra777.
+- **`INSTALLED`:** `adb -s 192.168.0.71:5555 install -r` → Success (dados preservados).
+- **`DEVICE_VALIDATED`:** após 5 min de idle no Home, logcat `Idle screensaver shown after five minutes on Home` (`output/logcat-ui005-standby.txt`); 0 FATAL EXCEPTION e 0 ANR na sessão. 1ª tentativa dispensada por atividade física na TV (terceiro pelo controle/Moonlight) — registrada como interferência de ambiente, não como falha do app.
+- **`VISUALLY_CONFIRMED`:** `output/captures/ui005_standby_20261127-0917.png` (1280×720): relógio, data, clima e fundo translúcido conforme spec. Avaliação métrica fina contra o HTML pendente (humana).
+
+## UI006 — Dynamic Bar Fase D (2026-11-27 09:19–09:35)
+- **`ANALYZED`:** `createDynamicBar()`/`updateDynamicBar()`/`expandDynamicBar()`/`collapseDynamicBar()` lidos; gaps conferidos contra a tabela do handoff (compact max260/r20, expandida sem width, db-icon 16, track 3, actions n/a).
+- **`IMPLEMENTED`:** 9 linhas de valor em `MainActivity.java` (min-width 260, label max 574, radius 30, ícone 38dp + tile r12, track 3→4dp, expandida width 570). Backup `MainActivity.java.bak-ui006-20261127-0919`; diff verificado — zero lógica. db-actions: N/A (sem botões de ação no componente; criar exigiria lógica nova).
+- **`COMPILED`:** `assembleRelease lintRelease --offline --no-daemon` — BUILD SUCCESSFUL em 24 s. APK 3.514.561 bytes, SHA-256 `3BC0EEF671BE7BE581A5432BBEFEA7C4D03BE9A7AE5DE825BF2D0758BCD9D417`, versionCode 7778 / versionName 1.0.0-ultra777 (dumpsys pós-install).
+- **`INSTALLED`:** `adb -s 192.168.0.71:5555 install -r` → Success (dados do launcher preservados).
+- **`DEVICE_VALIDATED`:** versão confirmada no device; compacta e expandida exercitadas na TV; logcat 30 s (`output/captures/ui006_logcat_30s.txt`): **0 FATAL EXCEPTION, 0 ANR**. Gatilho de expansão no teste: tap play/pause no mini-player do Home (transição de playback); teclas de volume injetadas via adb não chegam ao launcher (firmware consome — pré-existente, registrado em AI_DECISIONS).
+- **`VISUALLY_CONFIRMED`:** `output/captures/ui006_compact.png` (pill compacta min 260 / radius 30 / tile 38dp r12), `ui006_exp6.png` (expandida ~570 px: volume 4%, track 4dp, saída, Wi-Fi BITTENCOURT · 4/4, now-playing — sem clipping). Avaliação visual humana fina contra o HTML pendente.
+- Pendências: db-actions (item 4 da spec, exige spec futura com lógica); gamepad não re-testado (input intocado).
+
+## APPS-FOCUS — Drawer de Aplicativos: foco do D-pad sintético (2026-11-27 09:43–09:50)
+- **`ANALYZED`:** `showAppDrawer()` (~3758), `dispatchSyntheticDpad()` (~3988), `showModalDialog()` e campo `activeModalDialog` lidos; causa confirmada — drawer `Dialog` puro nunca registrado como modal, D-pad sintético roteava para a janela da Home.
+- **`IMPLEMENTED`:** 4 edições em `MainActivity.java`: campo `activeModalDialog` alargado para `Dialog`; novo campo `appDrawerGrid`; registro do drawer como modal + listener de dismiss guardado em `showAppDrawer()`; re-semeadura de foco no primeiro item do grid para janelas de diálogo com foco nulo em `dispatchSyntheticDpad()`. Item 4 da spec (`setFocusable(false)` no raiz): N/A. Backup `MainActivity.java.bak-apps-20261127-0943`.
+- **`COMPILED`:** `assembleRelease lintRelease --offline --no-daemon` — BUILD SUCCESSFUL em 40 s. APK 3.514.785 bytes, SHA-256 `DA4B2517B42EE23B65CFAFF0B2761917F6F33993CD077B4FBEFF4388F67ADC1D`, versionCode 7778 / versionName 1.0.0-ultra777 (dumpsys pós-install).
+- **`INSTALLED`:** `adb -s 192.168.0.71:5555 install -r` → Success (dados do launcher preservados).
+- **`DEVICE_VALIDATED`:** caminho sintético exercitado com `sendevent` em `/dev/input/event3` (ABS_X 255→128 ×3 pulsos): seleção do drawer moveu `Definições`→`Moonlight` e nenhum tile da Home se moveu. D-pad real: `RIGHT`/`DOWN` navegaram no drawer, `BACK` fechou com Home intacta. **0 FATAL EXCEPTION, 0 ANR** em toda a sessão (`output/captures/apps-focus-20261127/logcat_session.txt`).
+- **`VISUALLY_CONFIRMED`:** `output/captures/apps-focus-20261127/drawer_open_before.png` (drawer aberto, Definições focado, tiles ao fundo), `drawer_after_stick.png` (Moonlight focado via stick sintético; tiles imóveis), `drawer_after_realkeys.png` (TV focado via D-pad real), `home_after_close.png` (Home restaurada, Apps tile focado). Avaliação com gamepad físico em mãos pendente (usuário).
+- Pendências: Moonlight/Apollo HTTP 403 + "tela chiada menor" — app externo, pendência de investigação (certificado/SSL ou resolução), fora do escopo do launcher.

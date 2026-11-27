@@ -11,7 +11,7 @@ import android.view.View;
 final class TvGlyphView extends View {
     static final int PLAY=0, ANTENNA=1, RECEIVER=2, RCA=3, HDMI1=4, HDMI2=5,
             APPS=6, SETTINGS=7, WEATHER=8, WIFI=9, VOLUME=10, SCENE=11,
-            BRIGHTNESS=12, BACKLIGHT=13, STANDBY=14;
+            BRIGHTNESS=12, BACKLIGHT=13, STANDBY=14, MUSIC=15;
     private static final int[] RCA_COLORS={0xFFFFD34F,0xFFE95F5F,0xFF72C987};
     private static final int[] APP_COLORS={0xFFFF625E,0xFFFFC04D,0xFF55D69A,0xFF54B7F2,
             0xFFAA7AF6,0xFFF276BC,0xFF76D6D1,0xFFE6EAFF};
@@ -26,6 +26,7 @@ final class TvGlyphView extends View {
     void setLevel(int level) { this.level=Math.max(0,Math.min(4,level)); invalidate(); }
     void setMuted(boolean muted) { this.muted=muted; invalidate(); }
     void setWeatherCode(int code) { weatherCode=code; invalidate(); }
+    void setColor(int value) { if (color != value) { color=value; invalidate(); } }
     int getLevel() { return level; }
     boolean isMuted() { return muted; }
 
@@ -49,6 +50,7 @@ final class TvGlyphView extends View {
             case BRIGHTNESS: drawBrightness(c,cx,cy,s); break;
             case BACKLIGHT: drawBacklight(c,cx,cy,s); break;
             case STANDBY: drawStandby(c,cx,cy,s); break;
+            case MUSIC: drawMusic(c,cx,cy,s); break;
         }
         p.setStyle(Paint.Style.FILL);
     }
@@ -56,6 +58,28 @@ final class TvGlyphView extends View {
     private void drawPlay(Canvas c,float x,float y,float s) {
         path.rewind(); path.moveTo(x-s*.27f,y-s*.37f); path.lineTo(x+s*.39f,y); path.lineTo(x-s*.27f,y+s*.37f); path.close();
         p.setStyle(Paint.Style.FILL); c.drawPath(path,p); p.setStyle(Paint.Style.STROKE);
+    }
+    // Beamed eighth-note pair with a rising beam and tilted heads.
+    private void drawMusic(Canvas c,float x,float y,float s) {
+        float beamLeft=y-s*.14f, beamRight=y-s*.26f;   // beam rises to the right
+        float stemBot=y+s*.30f, headRy=s*.095f, headRx=s*.125f;
+        p.setStyle(Paint.Style.FILL);
+        for(int i=0;i<2;i++){
+            float hx=x+(i==0?-s*.26f:s*.28f);
+            c.save(); c.translate(hx,stemBot); c.rotate(-20f);
+            r.set(-headRx,-headRy,headRx,headRy);
+            c.drawOval(r,p);
+            c.restore();
+        }
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.058f);
+        c.drawLine(x-s*.26f,beamLeft,x-s*.26f,stemBot,p);
+        c.drawLine(x+s*.28f,beamRight,x+s*.28f,stemBot,p);
+        p.setStyle(Paint.Style.FILL);
+        path.rewind();
+        path.moveTo(x-s*.26f,beamLeft-s*.05f); path.lineTo(x+s*.28f,beamRight-s*.05f);
+        path.lineTo(x+s*.28f,beamRight+s*.075f); path.lineTo(x-s*.26f,beamLeft+s*.075f);
+        path.close(); c.drawPath(path,p);
+        p.setStyle(Paint.Style.STROKE);
     }
     private void drawAntenna(Canvas c,float x,float y,float s) {
         c.drawLine(x,y-s*.18f,x,y+s*.4f,p); c.drawLine(x-s*.28f,y+s*.4f,x+s*.28f,y+s*.4f,p);

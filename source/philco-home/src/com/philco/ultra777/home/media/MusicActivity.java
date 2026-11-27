@@ -27,6 +27,9 @@ import android.media.AudioManager;
 import android.media.MediaMetadataRetriever;
 import android.util.LruCache;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -51,6 +54,7 @@ import android.widget.ListView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import com.philco.ultra777.home.PadRawInput;
 import com.philco.ultra777.home.R;
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -69,7 +73,7 @@ public final class MusicActivity extends Activity {
 private static final String ACTION_TV_TUNING_INSPECT = "com.philco.ultra777.home.media.action.TUNING_INSPECT";
 private static final String ACTION_TV_TUNING_APPLY = "com.philco.ultra777.home.media.action.TUNING_APPLY";
 private static final String ACTION_TV_TUNING_RESTORE = "com.philco.ultra777.home.media.action.TUNING_RESTORE";
-private static final int GOLD = 0xffd9ad55;
+private static final int GOLD = 0xffd9b45e;
 private static final int GOLD_FOCUS = 0xffffd985;
 private static final int WHITE = 0xfff7f3eb;
 private static final int MUTED = 0xffb9b5ad;
@@ -112,7 +116,9 @@ private final List<Track> tracks = new ArrayList<Track>();
  private View heroArtworkFallback, miniArtworkFallback;
   private View headerScrim;
  private LinearLayout volumePopover;
+ private int lastVolumeUiIndex = -1;
  private AlertDialog transferDialog;
+ private AlertDialog activeDialog;
  private LocalMediaTransferServer transferServer;
  private TextView volumeButton;
  private LruCache<String, Bitmap> artworkCache;
@@ -157,9 +163,12 @@ private final List<Track> tracks = new ArrayList<Track>();
  private SharedPreferences playerPreferences;
  private boolean loading, reloadPending, firstLoad = true, keepAwake, observerRegistered;
  private boolean playbackErrorShown, libraryErrorShown;
- private boolean serviceReady, bindRequested, showingState;
+ private boolean serviceReady, bindRequested, showingState, started;
  private Track pendingTrack;
  private boolean pendingRememberCurrent;
+ private final PlayerStateRepository.Observer stateObserver = state -> handler.post(() -> {
+     if (started && !isFinishing()) showState();
+ });
  private final Runnable reloadLibrary = new Runnable() {
      @Override public void run() { loadTracks(); }
  };
@@ -181,11 +190,18 @@ private final List<Track> tracks = new ArrayList<Track>();
  };
  private final Runnable refresh = new Runnable() {
      @Override public void run() {
+         if (!started || isFinishing()) return;
          showState();
          updateVolumeUi();
-         handler.postDelayed(this, 1000L);
      }
  };
+ private void scheduleRefresh(PlaybackState state) {
+     handler.removeCallbacks(refresh);
+     if (started && !isFinishing() && state != null
+             && state.status == PlaybackState.Status.PLAYING) {
+         handler.postDelayed(refresh, 1000L);
+     }
+ }
  private final ServiceConnection connection = new ServiceConnection() {
      @Override public void onServiceConnected(ComponentName name, IBinder binder) {
          controller.attach(binder);
@@ -249,6 +265,13 @@ private final List<Track> tracks = new ArrayList<Track>();
      loadTracks();
  }
  @Override protected void onDestroy() {
+     started = false;
+     if (padRawInput != null) { padRawInput.stop(); padRawInput = null; }
+     PlayerStateRepository.get().removeObserver(stateObserver);
+     dismissDialogSafely(activeDialog);
+     activeDialog = null;
+     dismissDialogSafely(transferDialog);
+     transferDialog = null;
      handler.removeCallbacksAndMessages(null);
      if (artworkExecutor != null) artworkExecutor.shutdownNow();
      if (wallpaperView != null) wallpaperView.setImageDrawable(null);
@@ -289,7 +312,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      page.setOrientation(LinearLayout.VERTICAL);
      page.setPadding(dp(48), dp(16), dp(48), dp(16));
      root.addView(page, new FrameLayout.LayoutParams(-1, -1));
-     page.addView(buildTopBar(), new LinearLayout.LayoutParams(-1, dp(56)));
+     page.addView(buildTopBar(), new LinearLayout.LayoutParams(-1, dp(53)));
      LinearLayout body = new LinearLayout(this);
      body.setOrientation(LinearLayout.VERTICAL);
      LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(-1, 0, 1);
@@ -297,11 +320,11 @@ private final List<Track> tracks = new ArrayList<Track>();
      page.addView(body, bodyParams);
      LinearLayout sectionLabels = new LinearLayout(this);
      sectionLabels.setGravity(Gravity.CENTER_VERTICAL);
-     sectionLabels.addView(label("TOCANDO AGORA", 13, 0xffe4c77f, true),
-             new LinearLayout.LayoutParams(0, dp(25), 0.43f));
-     LinearLayout.LayoutParams libraryLabelParams = new LinearLayout.LayoutParams(0, dp(25), 0.57f);
+     sectionLabels.addView(label("TOCANDO AGORA", 13, 0xffd9c08a, true),
+             new LinearLayout.LayoutParams(0, dp(25), 0.44f));
+     LinearLayout.LayoutParams libraryLabelParams = new LinearLayout.LayoutParams(0, dp(25), 0.56f);
      libraryLabelParams.leftMargin = dp(12);
-     sectionLabels.addView(label("SUA BIBLIOTECA", 13, 0xffe4c77f, true), libraryLabelParams);
+     sectionLabels.addView(label("SUA BIBLIOTECA", 13, 0xffd9c08a, true), libraryLabelParams);
      body.addView(sectionLabels, new LinearLayout.LayoutParams(-1, dp(25)));
      LinearLayout upper = new LinearLayout(this);
      upper.setOrientation(LinearLayout.HORIZONTAL);
@@ -313,12 +336,12 @@ private final List<Track> tracks = new ArrayList<Track>();
      nowCard.setGravity(Gravity.CENTER_VERTICAL);
      nowCard.setPadding(dp(22), dp(14), dp(22), dp(14));
      nowCard.setBackground(glassCard());
-     LinearLayout.LayoutParams nowParams = new LinearLayout.LayoutParams(0, -1, 0.43f);
+     LinearLayout.LayoutParams nowParams = new LinearLayout.LayoutParams(0, -1, 0.44f);
      nowParams.rightMargin = dp(12);
      upper.addView(nowCard, nowParams);
      LinearLayout nowHeading = new LinearLayout(this);
      nowHeading.setGravity(Gravity.CENTER_VERTICAL);
-     nowHeading.addView(label("SUA FAIXA", 12, 0xffffd987, true),
+     nowHeading.addView(label("SUA FAIXA", 12, 0xffd9c08a, true),
              new LinearLayout.LayoutParams(0, dp(24), 1));
      status = label("PRONTO", 11, 0xffffe7b2, true);
      status.setGravity(Gravity.CENTER);
@@ -370,6 +393,23 @@ private final List<Track> tracks = new ArrayList<Track>();
      favoriteButton.setClickable(true);
      favoriteButton.setContentDescription("Adicionar faixa aos favoritos");
      favoriteButton.setBackground(focusPill());
+     // On the focused gold pill, light text disappears — use near-black while focused.
+     favoriteButton.setOnFocusChangeListener((view, focused) -> {
+         if (focused) {
+             favoriteButton.setTextColor(0xff211b12);
+         } else {
+             PlaybackState st = controller == null ? null : controller.getState();
+             if (st != null && st.track != null) {
+                 updateFavoriteUi(st.track);
+             } else {
+                 // Sem faixa carregada updateFavoriteUi() não faz nada e o texto preto
+                 // ficava preso na pílula escura, ilegível.
+                 favoriteButton.setTextColor(0xffffe2a0);
+                 setTextIfChanged(favoriteButton, "♡  Favoritar");
+                 favoriteButton.setContentDescription("Marcar como favorita");
+             }
+         }
+     });
      favoriteButton.setOnClickListener(v -> toggleFavorite());
      LinearLayout.LayoutParams favoriteParams = new LinearLayout.LayoutParams(dp(150), dp(38));
      favoriteParams.topMargin = dp(12);
@@ -383,12 +423,24 @@ private final List<Track> tracks = new ArrayList<Track>();
      libraryHeading.setGravity(Gravity.CENTER_VERTICAL);
      TextView libraryTitle = label("Sua biblioteca", 23, WHITE, true);
      libraryHeading.addView(libraryTitle, new LinearLayout.LayoutParams(0, dp(32), 1));
-     libraryCount = label("0 faixas", 14, 0xffffd987, true);
+     libraryCount = label("0 faixas", 14, 0xffd9c08a, true);
      libraryHeading.addView(libraryCount, new LinearLayout.LayoutParams(-2, dp(28)));
      libraryCard.addView(libraryHeading, new LinearLayout.LayoutParams(-1, dp(36)));
      libraryCard.addView(label("Músicas neste dispositivo", 15, MUTED, false),
              new LinearLayout.LayoutParams(-1, dp(29)));
-     list = new ListView(this);
+     // DOWN no último item não pode prender o foco dentro da lista: o ListView
+     // da API 19 consome a tecla sem sair, então entregamos o foco ao player.
+     list = new ListView(this) {
+         @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && getCount() > 0
+                     && getSelectedItemPosition() >= getCount() - 1
+                     && seekBar != null) {
+                 seekBar.requestFocus();
+                 return true;
+             }
+             return super.onKeyDown(keyCode, event);
+         }
+     };
      list.setId(View.generateViewId());
      list.setFocusable(true);
      list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
@@ -426,7 +478,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      list.setOnItemClickListener((parent, view, position, id) -> playVisibleAt(position));
      LinearLayout collectionHeading = new LinearLayout(this);
      collectionHeading.setGravity(Gravity.CENTER_VERTICAL);
-     collectionHeading.addView(label("CONTINUE OUVINDO", 13, 0xffffd987, true),
+     collectionHeading.addView(label("CONTINUE OUVINDO", 13, 0xffd9c08a, true),
              new LinearLayout.LayoutParams(0, dp(22), 1));
      collectionHeading.addView(label("Faixas locais · favoritas primeiro", 14, 0xffded8cd, false),
              new LinearLayout.LayoutParams(-2, dp(22)));
@@ -444,7 +496,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      player.setOrientation(LinearLayout.HORIZONTAL);
      player.setGravity(Gravity.CENTER_VERTICAL);
      player.setPadding(dp(18), dp(10), dp(18), dp(10));
-     player.setBackground(roundRect(0xf50d1117, 0x66e3c477, dp(22), dp(1)));
+     player.setBackground(roundRect(0xf50d1117, 0x40e3c477, dp(22), dp(1)));
      LinearLayout trackInfo = new LinearLayout(this);
      trackInfo.setGravity(Gravity.CENTER_VERTICAL);
      trackInfo.setOrientation(LinearLayout.HORIZONTAL);
@@ -531,12 +583,18 @@ private final List<Track> tracks = new ArrayList<Track>();
      volumeButton.setContentDescription("Abrir controle de volume");
      rightTools.addView(volumeButton, new LinearLayout.LayoutParams(dp(108), dp(52)));
      volumeButton.setOnClickListener(v -> showVolumePopover());
+     // Foco pinta a pílula de dourado: texto precisa escurecer para continuar legível.
+     volumeButton.setOnFocusChangeListener((view, focused) ->
+             volumeButton.setTextColor(focused ? 0xff211b12 : WHITE));
      TextView moreButton = label("•••", 20, 0xffffe1a0, true);
      moreButton.setGravity(Gravity.CENTER);
      moreButton.setFocusable(true);
      moreButton.setClickable(true);
      moreButton.setBackground(focusPill());
      moreButton.setContentDescription("Opções de música");
+     // Same gold-pill contrast fix as the favorite button.
+     moreButton.setOnFocusChangeListener((view, focused) ->
+             moreButton.setTextColor(focused ? 0xff211b12 : 0xffffe1a0));
      LinearLayout.LayoutParams moreButtonParams = new LinearLayout.LayoutParams(dp(46), dp(50));
      moreButtonParams.leftMargin = dp(4);
      rightTools.addView(moreButton, moreButtonParams);
@@ -545,7 +603,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      volumePopover.setGravity(Gravity.CENTER_VERTICAL);
      volumePopover.setOrientation(LinearLayout.HORIZONTAL);
      volumePopover.setPadding(dp(14), dp(8), dp(14), dp(8));
-     volumePopover.setBackground(roundRect(0xf0202227, 0xffd8b766, dp(18), dp(2)));
+     volumePopover.setBackground(roundRect(0xf0231e17, 0xffd8b766, dp(18), dp(2)));
      LinearLayout muteButton = new LinearLayout(this);
      muteButton.setId(View.generateViewId());
      muteButton.setGravity(Gravity.CENTER);
@@ -566,12 +624,16 @@ private final List<Track> tracks = new ArrayList<Track>();
      muteButton.addView(volumeGlyph, new LinearLayout.LayoutParams(dp(26), dp(26)));
      volumePopover.addView(muteButton, new LinearLayout.LayoutParams(dp(42), dp(48)));
      muteButton.setOnClickListener(v -> toggleMute());
-     volumeValue = label("--", 16, WHITE, true);
+     // Mesma regra de contraste da pílula dourada: glifo escuro no foco.
+     muteButton.setOnFocusChangeListener((view, focused) -> {
+         if (volumeGlyph != null) volumeGlyph.setGlyphColor(focused ? 0xff211b12 : WHITE);
+     });
+     volumeValue = label("--", 18, WHITE, true);
      volumeSlider = new SeekBar(this);
      volumeSlider.setId(View.generateViewId());
      volumeSlider.setMax(Math.max(1, audioManager == null ? 100
              : audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)));
-     volumeSlider.setProgressDrawable(goldProgressDrawable());
+     volumeSlider.setProgressDrawable(volumeProgressDrawable());
      volumeSlider.setThumb(goldThumb());
      volumeSlider.setThumbOffset(dp(7));
      volumeSlider.setFocusable(true);
@@ -588,12 +650,21 @@ private final List<Track> tracks = new ArrayList<Track>();
      FrameLayout.LayoutParams volumePopoverParams = new FrameLayout.LayoutParams(dp(340), dp(72),
              Gravity.BOTTOM | Gravity.RIGHT);
      volumePopoverParams.rightMargin = dp(48);
-     volumePopoverParams.bottomMargin = dp(112);
+     volumePopoverParams.bottomMargin = dp(118);
      root.addView(volumePopover, volumePopoverParams);
      volumeButton.setNextFocusUpId(volumeSlider.getId());
-     volumeSlider.setNextFocusDownId(volumeButton.getId());
+     // Ilha de foco do popover: com ele aberto, todas as direções ficam entre
+     // mute e slider (com wrap). Antes, DOWN do slider devolvia o foco ao botão
+     // Volume atrás do popover e a navegação seguia para a lista/player com o
+     // popover ainda flutuando — o vazamento que o controle denunciava.
+     volumeSlider.setNextFocusDownId(muteButton.getId());
      volumeSlider.setNextFocusLeftId(muteButton.getId());
+     volumeSlider.setNextFocusRightId(muteButton.getId());
+     volumeSlider.setNextFocusUpId(muteButton.getId());
      muteButton.setNextFocusRightId(volumeSlider.getId());
+     muteButton.setNextFocusLeftId(volumeSlider.getId());
+     muteButton.setNextFocusUpId(volumeSlider.getId());
+     muteButton.setNextFocusDownId(volumeSlider.getId());
       volumeSlider.setOnKeyListener((view, keyCode, event) -> {
          if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
               if (event.getAction() == KeyEvent.ACTION_DOWN) {
@@ -617,6 +688,9 @@ private final List<Track> tracks = new ArrayList<Track>();
      updateVolumeUi();
      list.setNextFocusDownId(seekBar.getId());
      seekBar.setNextFocusUpId(list.getId());
+     // Favorite button lives on the left card; make it reachable from the list and back.
+     list.setNextFocusLeftId(favoriteButton.getId());
+     favoriteButton.setNextFocusRightId(list.getId());
      seekBar.setNextFocusDownId(previous.getId());
      previous.setNextFocusUpId(seekBar.getId());
      toggle.setNextFocusUpId(seekBar.getId());
@@ -656,12 +730,21 @@ private final List<Track> tracks = new ArrayList<Track>();
      });
      seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
          @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-             if (fromUser && !userSeeking) seekToProgress(progress, bar.getMax());
+             // Durante o arrasto apenas pré-visualiza o tempo no rótulo; o seekTo
+             // acontece uma única vez no onStopTrackingTouch. Isso evita o seek
+             // contínuo ("desgovernado") e a corrida com o tick de progresso de 1 s.
+             if (fromUser && userSeeking && bar.getMax() > 0) {
+                 PlaybackState state = controller.getState();
+                 if (state.durationMs > 0)
+                     elapsed.setText(formatTime((long)progress * state.durationMs / bar.getMax()));
+             }
          }
-         @Override public void onStartTrackingTouch(SeekBar bar) { userSeeking = true; }
+         @Override public void onStartTrackingTouch(SeekBar bar) {
+             userSeeking = true; // pausa o tick de progresso enquanto arrasta
+         }
          @Override public void onStopTrackingTouch(SeekBar bar) {
+             userSeeking = false; // retoma o tick antes do seek único
              seekToProgress(bar.getProgress(), bar.getMax());
-             userSeeking = false;
              showState();
          }
      });
@@ -673,7 +756,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      if (searchButton != null) list.setNextFocusUpId(searchButton.getId());
      refreshPlayerTools();
      wireNavigation();
-     FrameLayout.LayoutParams playerParams = new FrameLayout.LayoutParams(-1, dp(88), Gravity.BOTTOM);
+     FrameLayout.LayoutParams playerParams = new FrameLayout.LayoutParams(-1, dp(87), Gravity.BOTTOM);
      playerParams.setMargins(dp(48), 0, dp(48), dp(18));
      root.addView(player, playerParams);
       root.getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus, newFocus) -> {
@@ -806,7 +889,10 @@ private final List<Track> tracks = new ArrayList<Track>();
      AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Fila da biblioteca")
              .setItems(titles, (d, which) -> playAt(which))
              .setNegativeButton("FECHAR", null).create();
-     dialog.show();
+     showManagedDialog(dialog);
+     if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(dialogGradient());
+     dialog.getListView().setDivider(new android.graphics.drawable.ColorDrawable(0x33d8b766));
+     dialog.getListView().setDividerHeight(dp(1));
      if (checked >= 0) dialog.getListView().setSelection(checked);
  }
  private void showTrackDetails() {
@@ -818,22 +904,49 @@ private final List<Track> tracks = new ArrayList<Track>();
      int index = indexOf(state.track);
      String artist = index >= 0 && index < artists.size() ? artists.get(index) : "Artista desconhecido";
      String length = index >= 0 && index < durations.size() ? formatTime(durations.get(index)) : formatTime(state.durationMs);
-     new AlertDialog.Builder(this).setTitle(state.track.title)
+     AlertDialog details = new AlertDialog.Builder(this).setTitle(state.track.title)
              .setMessage(artist + "\nDuração: " + length + "\nBiblioteca local")
-             .setPositiveButton("OK", null).show();
+             .setPositiveButton("OK", null).create();
+     showManagedDialog(details);
+     if (details.getWindow() != null) details.getWindow().setBackgroundDrawable(dialogGradient());
  }
  private void showMoreMenu() {
      PlaybackState state = controller == null ? null : controller.getState();
      String repeat = repeatMode == 0 ? "Desligado" : repeatMode == 1 ? "Repetir fila" : "Repetir faixa";
+      // O menu de opções é a única overlay: fechar o popover de volume evita
+      // duas janelas disputando foco e o popover sobrevivendo atrás do menu.
+      hideVolumePopover(false);
       boolean hasTrack = state != null && state.track != null;
       LinearLayout content = new LinearLayout(this);
       content.setOrientation(LinearLayout.VERTICAL);
-      content.setPadding(dp(18), dp(18), dp(18), dp(12));
-      content.setBackground(roundRect(0xff17191d, 0xffa88c4e, dp(22), dp(1)));
-      content.addView(label("Opções de música", 21, WHITE, true),
-              new LinearLayout.LayoutParams(-1, dp(34)));
-      content.addView(label("Sua reprodução, do seu jeito", 13, MUTED, false),
-              new LinearLayout.LayoutParams(-1, dp(27)));
+      content.setPadding(dp(20), dp(18), dp(20), dp(14));
+      content.setBackground(dialogGradient());
+      LinearLayout header = new LinearLayout(this);
+      header.setOrientation(LinearLayout.HORIZONTAL);
+      header.setGravity(Gravity.CENTER_VERTICAL);
+      TextView headerGlyph = label("♫", 17, 0xffd4b365, true);
+      headerGlyph.setGravity(Gravity.CENTER);
+      GradientDrawable headerChip = new GradientDrawable();
+      headerChip.setShape(GradientDrawable.OVAL);
+      headerChip.setColor(0x2bd4b365);
+      headerChip.setStroke(dp(1), 0x55d4b365);
+      headerGlyph.setBackground(headerChip);
+      header.addView(headerGlyph, new LinearLayout.LayoutParams(dp(34), dp(34)));
+      LinearLayout headerText = new LinearLayout(this);
+      headerText.setOrientation(LinearLayout.VERTICAL);
+      headerText.setGravity(Gravity.CENTER_VERTICAL);
+      header.addView(headerText, new LinearLayout.LayoutParams(0, -1, 1f));
+      headerText.setPadding(dp(12), 0, 0, 0);
+      headerText.addView(label("Opções de música", 20, WHITE, true),
+              new LinearLayout.LayoutParams(-2, dp(30)));
+      headerText.addView(label("Sua reprodução, do seu jeito", 13, MUTED, false),
+              new LinearLayout.LayoutParams(-2, dp(24)));
+      content.addView(header, new LinearLayout.LayoutParams(-1, dp(42)));
+      View headerDivider = new View(this);
+      headerDivider.setBackgroundColor(0x33d4b365);
+      LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
+      dividerParams.topMargin = dp(12);
+      content.addView(headerDivider, dividerParams);
       AlertDialog dialog = new AlertDialog.Builder(this)
               .setView(content)
               .create();
@@ -850,6 +963,23 @@ private final List<Track> tracks = new ArrayList<Track>();
       addMoreMenuRow(content, dialog, "♡", isFavorite(state == null ? null : state.track)
                       ? "Remover dos favoritos" : "Adicionar aos favoritos",
               "Guardar esta faixa na biblioteca", "FAVORITO", hasTrack, () -> toggleFavorite());
+      final int selectedVisible = list == null ? AdapterView.INVALID_POSITION
+              : list.getSelectedItemPosition();
+      final Track selectedTrack = selectedVisible >= 0 && selectedVisible < visibleTracks.size()
+              ? tracks.get(visibleTracks.get(selectedVisible)) : null;
+      Runnable deleteSelected = null;
+      if (selectedTrack != null) deleteSelected = () -> confirmDeleteTrack(selectedTrack);
+      Runnable deleteCurrent = null;
+      if (hasTrack) {
+          final Track currentTrack = state.track;
+          deleteCurrent = () -> confirmDeleteTrack(currentTrack);
+      }
+      addMoreMenuRow(content, dialog, "×", "Excluir faixa selecionada",
+              "Apaga o arquivo do armazenamento da TV", selectedTrack == null ? "—" : "OK",
+              selectedTrack != null, deleteSelected);
+      addMoreMenuRow(content, dialog, "×", "Excluir faixa atual",
+              "Apaga a faixa em reprodução ou pausa", hasTrack ? "OK" : "—",
+              hasTrack, deleteCurrent);
       TextView close = label("Fechar", 14, GOLD_FOCUS, true);
       close.setGravity(Gravity.CENTER);
       close.setFocusable(true);
@@ -864,24 +994,37 @@ private final List<Track> tracks = new ArrayList<Track>();
           close.setTextColor(focused ? 0xff211b12 : GOLD_FOCUS);
       });
       close.setOnClickListener(v -> dialog.dismiss());
-      dialog.show();
+      showManagedDialog(dialog);
       if (dialog.getWindow() != null) {
-          dialog.getWindow().setBackgroundDrawable(roundRect(0xff17191d, 0xffa88c4e, dp(22), dp(1)));
-          dialog.getWindow().setLayout(dp(470), WindowManager.LayoutParams.WRAP_CONTENT);
+          dialog.getWindow().setBackgroundDrawable(dialogGradient());
+          dialog.getWindow().setLayout(dp(490), WindowManager.LayoutParams.WRAP_CONTENT);
       }
-      if (content.getChildCount() > 2) content.getChildAt(2).requestFocus();
+      // Post focus so the dialog window is fully laid out before requestFocus (API 19 safe).
+      // Skip header (index 0) and divider (index 1); find first visible focusable row.
+      content.post(() -> {
+          for (int i = 2; i < content.getChildCount(); i++) {
+              View focusCandidate = content.getChildAt(i);
+              if (focusCandidate != null && focusCandidate.isFocusable()
+                      && focusCandidate.isEnabled()
+                      && focusCandidate.getVisibility() == View.VISIBLE) {
+                  focusCandidate.requestFocus();
+                  break;
+              }
+          }
+      });
   }
   private void addMoreMenuRow(LinearLayout parent, AlertDialog dialog, String glyph,
           String title, String subtitle, String value, boolean enabled, Runnable action) {
       LinearLayout row = new LinearLayout(this);
       row.setGravity(Gravity.CENTER_VERTICAL);
-      row.setPadding(dp(10), 0, dp(12), 0);
+      row.setPadding(dp(12), 0, dp(14), 0);
       row.setFocusable(enabled);
       row.setClickable(enabled);
-      row.setBackground(roundRect(0x331f2228, 0x33ffffff, dp(14), dp(1)));
-      TextView icon = label(glyph, 20, enabled ? GOLD_FOCUS : MUTED, true);
+      row.setBackground(roundRect(0x2b23272e, 0x22ffffff, dp(16), dp(1)));
+      TextView icon = label(glyph, 18, enabled ? GOLD_FOCUS : MUTED, true);
       icon.setGravity(Gravity.CENTER);
-      row.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(42)));
+      icon.setBackground(roundRect(0x2bd4b365, 0x00000000, dp(12), 0));
+      row.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
       LinearLayout text = new LinearLayout(this);
       text.setOrientation(LinearLayout.VERTICAL);
       text.setGravity(Gravity.CENTER_VERTICAL);
@@ -899,14 +1042,17 @@ private final List<Track> tracks = new ArrayList<Track>();
       TextView valueView = label(value, 10, enabled ? GOLD_FOCUS : MUTED, true);
       valueView.setGravity(Gravity.CENTER);
       valueView.setSingleLine(true);
+      valueView.setBackground(roundRect(0x2bd4b365, 0x00000000, dp(10), 0));
       row.addView(valueView, new LinearLayout.LayoutParams(dp(92), dp(32)));
-      LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(58));
-      rowParams.topMargin = dp(5);
+      LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(60));
+      rowParams.topMargin = dp(6);
       parent.addView(row, rowParams);
       if (enabled) {
           row.setOnFocusChangeListener((v, focused) -> {
               row.setBackground(roundRect(focused ? 0xffe7cb83 : 0x3323262b,
-                      focused ? 0xffffe6a3 : 0x44ffffff, dp(14), dp(1)));
+                      focused ? 0xffffe6a3 : 0x44ffffff, dp(16), dp(1)));
+              icon.setBackground(roundRect(focused ? 0x00000000 : 0x2bd4b365,
+                      0x00000000, dp(12), 0));
               int primaryText = focused ? 0xff211b12 : WHITE;
               int secondaryText = focused ? 0xff55441f : MUTED;
               icon.setTextColor(focused ? 0xff55441f : GOLD_FOCUS);
@@ -941,7 +1087,7 @@ private final List<Track> tracks = new ArrayList<Track>();
          LinearLayout content = new LinearLayout(this);
          content.setOrientation(LinearLayout.VERTICAL);
          content.setPadding(dp(22), dp(20), dp(22), dp(20));
-         content.setBackground(roundRect(0xff17191d, 0xffd4b365, dp(20), dp(1)));
+         content.setBackground(dialogGradient());
          content.addView(label("Receber do celular", 22, WHITE, true),
                  new LinearLayout.LayoutParams(-1, dp(38)));
          content.addView(label("Celular e TV precisam estar na mesma rede Wi-Fi.", 14, MUTED, false),
@@ -964,13 +1110,139 @@ private final List<Track> tracks = new ArrayList<Track>();
          });
          transferDialog.show();
          if (transferDialog.getWindow() != null) {
-             transferDialog.getWindow().setBackgroundDrawable(roundRect(0xff17191d, 0xffd4b365, dp(20), dp(1)));
+             transferDialog.getWindow().setBackgroundDrawable(dialogGradient());
              transferDialog.getWindow().setLayout(dp(540), WindowManager.LayoutParams.WRAP_CONTENT);
          }
      } catch (Exception error) {
          if (transferServer != null) { transferServer.close(); transferServer = null; }
          Toast.makeText(this, "Não foi possível abrir o envio local: " + error.getMessage(), Toast.LENGTH_LONG).show();
      }
+ }
+ private void confirmDeleteTrack(final Track track) {
+     if (track == null) return;
+     LinearLayout content = new LinearLayout(this);
+     content.setOrientation(LinearLayout.VERTICAL);
+     content.setPadding(dp(22), dp(20), dp(22), dp(16));
+     content.setBackground(dialogGradient());
+     content.addView(label("Excluir do dispositivo?", 21, WHITE, true),
+             new LinearLayout.LayoutParams(-1, dp(36)));
+     content.addView(label(track.title, 17, 0xffffe3a0, true),
+             new LinearLayout.LayoutParams(-1, dp(30)));
+     content.addView(label(track.artist + " · A exclusão é definitiva.", 13, MUTED, false),
+             new LinearLayout.LayoutParams(-1, dp(26)));
+     final AlertDialog dialog = new AlertDialog.Builder(this).setView(content).create();
+     TextView confirm = label("EXCLUIR", 15, 0xffff8a80, true);
+     confirm.setGravity(Gravity.CENTER);
+     confirm.setFocusable(true);
+     confirm.setClickable(true);
+     confirm.setContentDescription("Excluir definitivamente");
+     confirm.setBackground(roundRect(0x3323262b, 0x66ff8a80, dp(14), dp(1)));
+     confirm.setOnFocusChangeListener((v, focused) -> confirm.setBackground(
+             roundRect(focused ? 0x55ff8a80 : 0x3323262b,
+                     focused ? 0xffff8a80 : 0x66ff8a80, dp(14), dp(1))));
+     confirm.setOnClickListener(v -> {
+         dialog.dismiss();
+         deleteTrackInternal(track);
+     });
+     TextView cancel = label("CANCELAR", 15, GOLD_FOCUS, true);
+     cancel.setGravity(Gravity.CENTER);
+     cancel.setFocusable(true);
+     cancel.setClickable(true);
+     cancel.setBackground(roundRect(0x3323262b, 0x66d8b766, dp(14), dp(1)));
+     cancel.setOnFocusChangeListener((v, focused) -> {
+         cancel.setBackground(roundRect(focused ? 0xffe7cb83 : 0x3323262b,
+                 focused ? 0xffffe6a3 : 0x66d8b766, dp(14), dp(1)));
+         cancel.setTextColor(focused ? 0xff211b12 : GOLD_FOCUS);
+     });
+     cancel.setOnClickListener(v -> dialog.dismiss());
+     LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(-1, dp(46));
+     confirmParams.topMargin = dp(10);
+     content.addView(confirm, confirmParams);
+     LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(-1, dp(46));
+     cancelParams.topMargin = dp(6);
+     content.addView(cancel, cancelParams);
+     showManagedDialog(dialog);
+     if (dialog.getWindow() != null) {
+         dialog.getWindow().setBackgroundDrawable(dialogGradient());
+         dialog.getWindow().setLayout(dp(490), WindowManager.LayoutParams.WRAP_CONTENT);
+     }
+     // Ação destrutiva: o foco inicial fica em CANCELAR.
+     content.post(() -> cancel.requestFocus());
+ }
+ private void deleteTrackInternal(final Track track) {
+     if (track == null) return;
+     final String uri = track.uri.toString();
+     final long id;
+     try {
+         id = Long.parseLong(track.uri.getLastPathSegment());
+     } catch (NumberFormatException notAMediaId) {
+         Toast.makeText(this, "Só é possível excluir músicas da biblioteca local",
+                 Toast.LENGTH_LONG).show();
+         return;
+     }
+     boolean isCurrent = renderedTrack != null && renderedTrack.uri.equals(track.uri);
+     // Faixa atual (tocando ou pausada): encerra a reprodução antes de o arquivo sumir do disco.
+     if (isCurrent) {
+         controller.stop();
+         renderedTrack = null;
+     }
+     String path = mediaStorePath(id);
+     boolean rowDeleted = false;
+     try {
+         rowDeleted = getContentResolver().delete(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                 MediaStore.Audio.Media._ID + "=?", new String[]{String.valueOf(id)}) > 0;
+     } catch (Exception mediaStoreRefused) { }
+     // O MediaProvider do KitKat pode remover só a linha e deixar o arquivo no disco;
+     // o rescan o reindexaria. O arquivo físico só é apagado dentro de /Music/ (a pasta
+     // de músicas); em outros diretórios (Downloads, raiz) apenas a linha é removida e
+     // o arquivo compartilhado permanece, com aviso ao usuário.
+     boolean fileDeleted = false;
+     if (path != null && path.length() > 0 && path.contains("/Music/")) {
+         try { fileDeleted = new File(path).delete(); } catch (Exception fallbackFailed) { }
+     }
+     boolean deleted = rowDeleted || fileDeleted;
+     if (!deleted) {
+         Toast.makeText(this, "Não foi possível excluir: armazenamento protegido ou somente leitura",
+                 Toast.LENGTH_LONG).show();
+         if (isCurrent) showState();
+         return;
+     }
+     if (rowDeleted && !fileDeleted) {
+         Toast.makeText(this, "Removida da biblioteca, mas o arquivo permaneceu no armazenamento",
+                 Toast.LENGTH_LONG).show();
+     }
+     int index = indexOfUri(uri);
+     if (index >= 0 && index < tracks.size() && tracks.get(index).uri.toString().equals(uri)) {
+         tracks.remove(index);
+         artists.remove(index);
+         durations.remove(index);
+         searchKeys.remove(index);
+     }
+     // Os índices posteriores mudaram: reconstruir o mapa uri → índice.
+     indexByUri.clear();
+     for (int i = 0; i < tracks.size(); i++)
+         indexByUri.put(tracks.get(i).uri.toString(), Integer.valueOf(i));
+     favorites.remove(uri);
+     playerPreferences.edit().putStringSet("favorite_uris", new HashSet<String>(favorites)).apply();
+     if (uri.equals(playerPreferences.getString("last_uri", null)))
+         playerPreferences.edit().remove("last_uri").apply();
+     Toast.makeText(this, "Excluída: " + track.title, Toast.LENGTH_SHORT).show();
+     applyFilter();       // reconstrói lista, contagem e recomendações preservando o cursor
+     syncPlaybackQueue(); // fila do serviço passa a refletir a biblioteca sem a faixa
+     showState();
+ }
+ private String mediaStorePath(long id) {
+     Cursor c = null;
+     try {
+         c = getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                 new String[]{MediaStore.Audio.Media.DATA},
+                 MediaStore.Audio.Media._ID + "=?", new String[]{String.valueOf(id)}, null);
+         if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
+     } catch (Exception ignored) {
+     } finally {
+         if (c != null) try { c.close(); } catch (Exception ignored) { }
+     }
+     return null;
  }
  private void showVolumePopover() {
      if (volumePopover == null) return;
@@ -980,13 +1252,29 @@ private final List<Track> tracks = new ArrayList<Track>();
      }
      volumePopover.setVisibility(View.VISIBLE);
      updateVolumeUi();
+     // Show thumb on the slider before focus arrives so it appears immediately (API 19 safe).
+     if (volumeSlider != null) {
+         volumeSlider.setThumb(goldThumb());
+         volumeSlider.setThumbOffset(dp(7));
+     }
      volumeSlider.requestFocus();
+     scheduleVolumeAutoHide();
  }
  private void hideVolumePopover(boolean returnFocus) {
      if (volumePopover == null || volumePopover.getVisibility() != View.VISIBLE) return;
+     volumePopover.removeCallbacks(volumePopoverAutoHide);
      volumePopover.setVisibility(View.GONE);
      if (returnFocus && volumeButton != null) volumeButton.requestFocus();
  }
+ /** Popover closes itself after four idle seconds so it never lingers over the list. */
+ private void scheduleVolumeAutoHide() {
+     if (volumePopover == null || volumePopover.getVisibility() != View.VISIBLE) return;
+     volumePopover.removeCallbacks(volumePopoverAutoHide);
+     volumePopover.postDelayed(volumePopoverAutoHide, 4000L);
+ }
+ private final Runnable volumePopoverAutoHide = new Runnable() {
+     @Override public void run() { hideVolumePopover(true); }
+ };
  private void setVolumeIndex(int index) {
      if (audioManager == null) return;
      try {
@@ -1002,9 +1290,8 @@ private final List<Track> tracks = new ArrayList<Track>();
      top.setGravity(Gravity.CENTER_VERTICAL);
      LinearLayout brand = new LinearLayout(this);
      brand.setGravity(Gravity.CENTER_VERTICAL);
-     TextView note = label("♪", 34, GOLD_FOCUS, true);
-     note.setTypeface(Typeface.DEFAULT);
-     brand.addView(note, new LinearLayout.LayoutParams(dp(36), dp(44)));
+     MusicLogoView logo = new MusicLogoView(this);
+     brand.addView(logo, new LinearLayout.LayoutParams(dp(46), dp(46)));
      LinearLayout brandText = new LinearLayout(this);
      brandText.setOrientation(LinearLayout.VERTICAL);
      brandText.setGravity(Gravity.CENTER_VERTICAL);
@@ -1013,7 +1300,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      LinearLayout.LayoutParams brandTextParams = new LinearLayout.LayoutParams(dp(136), -1);
      brandTextParams.leftMargin = dp(8);
      brand.addView(brandText, brandTextParams);
-     top.addView(brand, new LinearLayout.LayoutParams(dp(220), -1));
+     top.addView(brand, new LinearLayout.LayoutParams(dp(205), -1));
      navigationSlot = new FrameLayout(this);
      LinearLayout.LayoutParams navigationParams = new LinearLayout.LayoutParams(0, dp(46), 1);
      navigationParams.leftMargin = dp(12);
@@ -1022,7 +1309,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      tabBar = new LinearLayout(this);
      tabBar.setGravity(Gravity.CENTER);
       tabBar.setPadding(dp(9), dp(5), dp(9), dp(5));
-     tabBar.setBackground(roundRect(0xa60d1117, 0x44fff0d2, dp(24), dp(1)));
+     tabBar.setBackground(roundRect(0xa60d1117, 0x44fff0d2, dp(30), dp(1)));
      navigationSlot.addView(tabBar, new FrameLayout.LayoutParams(-1, -1));
      addTab("Ouvir agora", 0, 1.08f);
      addTab("Biblioteca", 1, 1.0f);
@@ -1247,7 +1534,7 @@ private final List<Track> tracks = new ArrayList<Track>();
          card.setBackground(roundRect(0xe8171b20, 0x55fff0d2, dp(16), dp(1)));
          card.setFocusable(true);
          card.setId(View.generateViewId());
-          LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(dp(218), dp(74));
+          LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(dp(218), dp(75));
          cardParams.rightMargin = dp(10);
          recommendationRow.addView(card, cardParams);
          FrameLayout miniArt = new FrameLayout(this);
@@ -1331,8 +1618,8 @@ private final List<Track> tracks = new ArrayList<Track>();
           r /= count; g /= count; b /= count;
           r = (int)(r * 0.30f); g = (int)(g * 0.30f); b = (int)(b * 0.30f);
           r = (int)(r * 0.82f + 0xd9 * 0.18f);
-          g = (int)(g * 0.82f + 0xad * 0.18f);
-          b = (int)(b * 0.82f + 0x55 * 0.18f);
+          g = (int)(g * 0.82f + 0xb4 * 0.18f);
+          b = (int)(b * 0.82f + 0x5e * 0.18f);
           return Color.argb(0xaa, Math.min(72, r), Math.min(60, g), Math.min(46, b));
       } catch (RuntimeException ignored) {
           return fallback;
@@ -1451,12 +1738,28 @@ private final List<Track> tracks = new ArrayList<Track>();
      return sample;
  }
  private void applyFilter() {
+     // Preserva a faixa sob o cursor ao reconstruir a lista (busca, favorito, exclusão).
+     int selectedSource = -1;
+     if (list != null && list.getSelectedItemPosition() != AdapterView.INVALID_POSITION
+             && list.getSelectedItemPosition() < visibleTracks.size())
+         selectedSource = visibleTracks.get(list.getSelectedItemPosition());
      visibleTracks.clear();
      String query = normalize(searchQuery);
      for (int i = 0; i < tracks.size(); i++)
          if (query.length() == 0 || (i < searchKeys.size() && searchKeys.get(i).contains(query)))
              visibleTracks.add(i);
      if (adapter != null) adapter.notifyDataSetChanged();
+     if (list != null) {
+         int restored = selectedSource >= 0
+                 ? visibleTracks.indexOf(Integer.valueOf(selectedSource)) : -1;
+         if (restored >= 0) {
+             list.setSelection(restored);
+         } else if (!visibleTracks.isEmpty()) {
+             int fallback = list.getSelectedItemPosition();
+             list.setSelection(fallback == AdapterView.INVALID_POSITION
+                     ? 0 : Math.min(fallback, visibleTracks.size() - 1));
+         }
+     }
      if (libraryCount != null) libraryCount.setText(visibleTracks.size()
              + (visibleTracks.size() == 1 ? " FAIXA" : " FAIXAS"));
      if (libraryEmptyState != null && visibleTracks.isEmpty()) {
@@ -1537,6 +1840,13 @@ private final List<Track> tracks = new ArrayList<Track>();
          if (volumeSlider.getMax() != maximum) volumeSlider.setMax(maximum);
          if (!volumeSlider.isPressed()) volumeSlider.setProgress(current);
      }
+     if (volumePopover != null && volumePopover.getVisibility() == View.VISIBLE
+             && current != lastVolumeUiIndex)
+         scheduleVolumeAutoHide();
+     // O refresh de 1s chama este método enquanto a música toca; reagendar sem
+     // mudança real de volume reiniciaria o timer para sempre e o popover
+     // nunca fecharia sozinho.
+     lastVolumeUiIndex = current;
  }
  private void changeVolume(int direction, int steps) {
      if (audioManager == null) return;
@@ -1654,6 +1964,14 @@ private final List<Track> tracks = new ArrayList<Track>();
      if (strokeWidth > 0) shape.setStroke(strokeWidth, strokeColor);
      return shape;
  }
+ /** Shared premium card for dialogs: graphite vertical gradient with a thin gold edge. */
+ private Drawable dialogGradient() {
+     GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+             new int[]{0xff1d2027, 0xff121419});
+     shape.setCornerRadius(dp(22));
+     shape.setStroke(dp(1), 0xffa88c4e);
+     return shape;
+ }
  private Drawable trackSelector() {
      StateListDrawable states = new StateListDrawable();
      states.addState(new int[]{android.R.attr.state_focused},
@@ -1676,6 +1994,22 @@ private final List<Track> tracks = new ArrayList<Track>();
      layers.setId(1, android.R.id.progress);
      layers.setLayerInset(0, 0, dp(8), 0, dp(8));
      layers.setLayerInset(1, 0, dp(8), 0, dp(8));
+     return layers;
+ }
+ /** Volume-only variant: thinner 12dp rail inside the 46dp slider, softer track. */
+ private Drawable volumeProgressDrawable() {
+     GradientDrawable background = new GradientDrawable();
+     background.setColor(0x40ffffff);
+     background.setCornerRadius(dp(3));
+     GradientDrawable progress = new GradientDrawable();
+     progress.setColor(GOLD);
+     progress.setCornerRadius(dp(3));
+     ClipDrawable clipped = new ClipDrawable(progress, Gravity.LEFT, ClipDrawable.HORIZONTAL);
+     LayerDrawable layers = new LayerDrawable(new Drawable[]{background, clipped});
+     layers.setId(0, android.R.id.background);
+     layers.setId(1, android.R.id.progress);
+     layers.setLayerInset(0, 0, dp(17), 0, dp(17));
+     layers.setLayerInset(1, 0, dp(17), 0, dp(17));
      return layers;
  }
  private Drawable goldThumb() {
@@ -2002,9 +2336,11 @@ private final List<Track> tracks = new ArrayList<Track>();
      } else {
          bindArtwork(heroArtwork, heroArtworkFallback, null, 480);
          bindArtwork(miniArtwork, miniArtworkFallback, null, 160);
+         // Keep the favorite button fully visible even with no track loaded;
+         // the 0.45 alpha washed the gold pill out. toggleFavorite() no-ops without a track.
          if (favoriteButton != null) {
-             favoriteButton.setEnabled(false);
-             favoriteButton.setAlpha(0.45f);
+             favoriteButton.setEnabled(true);
+             favoriteButton.setAlpha(1f);
          }
          if (renderedTrack != null) { // service cleared the track: drop the stale row highlight
              renderedTrack = null;
@@ -2019,6 +2355,21 @@ private final List<Track> tracks = new ArrayList<Track>();
      seekBar.setEnabled(state.durationMs > 0);
      if (!userSeeking) seekBar.setProgress(state.durationMs > 0
              ? (int)((long)state.positionMs * seekBar.getMax() / state.durationMs) : 0);
+     scheduleRefresh(state);
+ }
+ private void showManagedDialog(AlertDialog dialog) {
+     if (dialog == null || isFinishing()) return;
+     dismissDialogSafely(activeDialog);
+     activeDialog = dialog;
+     dialog.setOnDismissListener(d -> {
+         if (activeDialog == dialog) activeDialog = null;
+     });
+     dialog.show();
+ }
+ private void dismissDialogSafely(AlertDialog dialog) {
+     if (dialog != null && dialog.isShowing()) {
+         try { dialog.dismiss(); } catch (Exception ignored) { }
+     }
  }
  private void setKeepAwake(boolean awake) {
      if (keepAwake == awake) return;
@@ -2055,6 +2406,50 @@ private final List<Track> tracks = new ArrayList<Track>();
      return String.format(java.util.Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60);
  }
  private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+ /** Logo 2D do app Música: vinil com nota dourada — Canvas puro, sem assets, Paint reutilizado. */
+ private final class MusicLogoView extends View {
+     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+     private final RectF rect = new RectF();
+     private final Path flag = new Path();
+     MusicLogoView(Context context) { super(context); setFocusable(false); }
+     @Override protected void onDraw(Canvas canvas) {
+         super.onDraw(canvas);
+         float w = getWidth(), h = getHeight();
+         float cx = w * 0.5f, cy = h * 0.54f, r = Math.min(w, h) * 0.46f;
+         paint.setStyle(Paint.Style.FILL);
+         paint.setColor(0xdd10141b);
+         canvas.drawCircle(cx, cy, r, paint);
+         paint.setStyle(Paint.Style.STROKE);
+         paint.setColor(0x59d9b45e);
+         paint.setStrokeWidth(Math.max(1f, r * 0.075f));
+         canvas.drawCircle(cx, cy, r * 0.72f, paint);
+         canvas.drawCircle(cx, cy, r * 0.48f, paint);
+         paint.setStyle(Paint.Style.FILL);
+         paint.setColor(0xffd9b45e);
+         canvas.drawCircle(cx, cy, r * 0.27f, paint);
+         // Nota dourada: cabeça oval, haste e bandeira.
+         paint.setColor(0xffffd985);
+         float headRx = r * 0.34f, headRy = r * 0.26f;
+         float headCx = cx - r * 0.28f, headCy = cy + r * 0.42f;
+         rect.set(headCx - headRx, headCy - headRy, headCx + headRx, headCy + headRy);
+         canvas.save();
+         canvas.rotate(-16f, headCx, headCy);
+         canvas.drawOval(rect, paint);
+         canvas.restore();
+         paint.setStrokeWidth(Math.max(1.5f, r * 0.13f));
+         paint.setStrokeCap(Paint.Cap.ROUND);
+         float stemX = headCx + headRx * 0.82f;
+         float stemTop = headCy - r * 1.15f;
+         canvas.drawLine(stemX, headCy - headRy * 0.3f, stemX, stemTop, paint);
+         flag.reset();
+         flag.moveTo(stemX, stemTop);
+         flag.quadTo(stemX + r * 0.52f, stemTop + r * 0.18f,
+                 stemX + r * 0.30f, stemTop + r * 0.62f);
+         flag.lineTo(stemX, stemTop + r * 0.42f);
+         flag.close();
+         canvas.drawPath(flag, paint);
+     }
+ }
  private final class SearchIconView extends View {
      private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
      private final float scale;
@@ -2080,6 +2475,14 @@ private final List<Track> tracks = new ArrayList<Track>();
  }
  @Override protected void onStart() {
      super.onStart();
+     started = true;
+     if (padRawInput == null) {
+         padRawInput = new PadRawInput(handler, new PadRawInput.Listener() {
+             @Override public void onPadAxis(int dx, int dy) { handlePadAxis(dx, dy); }
+         });
+     }
+     padRawInput.start();
+     PlayerStateRepository.get().addObserver(stateObserver);
      handler.removeCallbacks(wallpaperRotation);
      handler.postDelayed(wallpaperRotation, MUSIC_WALLPAPER_ROTATE_MS);
      IntentFilter clockFilter = new IntentFilter(Intent.ACTION_TIME_TICK);
@@ -2098,12 +2501,20 @@ private final List<Track> tracks = new ArrayList<Track>();
      bindRequested = bindService(intent, connection, Context.BIND_AUTO_CREATE);
      bound = bindRequested;
      handler.removeCallbacks(refresh);
-     handler.post(refresh);
+     showState();
+     updateVolumeUi();
      if (!firstLoad) loadTracks(); // USB may have been plugged/unplugged while we were stopped
  }
  @Override protected void onStop() {
+     started = false;
+     if (padRawInput != null) padRawInput.stop();
+     padAxisX = 0; padAxisY = 0;
+     handler.removeCallbacks(padAxisRepeat);
+     PlayerStateRepository.get().removeObserver(stateObserver);
      handler.removeCallbacks(wallpaperRotation);
-     if (transferDialog != null) transferDialog.dismiss();
+     dismissDialogSafely(activeDialog);
+     activeDialog = null;
+     if (transferDialog != null) dismissDialogSafely(transferDialog);
      else if (transferServer != null) { transferServer.close(); transferServer = null; }
      hideVolumePopover(false);
      setSeekAdjustMode(false);
@@ -2149,9 +2560,17 @@ private final List<Track> tracks = new ArrayList<Track>();
          }
          return true;
      }
+     if (keyCode == KeyEvent.KEYCODE_MENU) {
+         // START/X do gamepad e a tecla MENU abrem as opções como o botão •••;
+         // com diálogo ativo (opções, exclusão ou envio LAN), o MENU é ignorado
+         // para não empilhar janelas e disputar foco.
+         if (activeDialog == null && transferDialog == null) showMoreMenu();
+         return true;
+     }
      return super.onKeyDown(keyCode, event);
  }
  @Override public boolean dispatchKeyEvent(KeyEvent event) {
+     event = mapGamepadKey(event);
      int keyCode = event.getKeyCode();
      boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
      boolean firstPress = down && event.getRepeatCount() == 0;
@@ -2197,6 +2616,121 @@ private final List<Track> tracks = new ArrayList<Track>();
      }
      return super.dispatchKeyEvent(event);
  }
+
+ // ---- Gamepad (REV8): A/B + Xbox One remap + eixos via evdev (PadRawInput) ----
+ private PadRawInput padRawInput;
+
+ private static KeyEvent mapGamepadKey(KeyEvent event) {
+     int code = event.getKeyCode();
+     int mapped = code == KeyEvent.KEYCODE_BUTTON_A ? KeyEvent.KEYCODE_DPAD_CENTER
+                : code == KeyEvent.KEYCODE_BUTTON_B ? KeyEvent.KEYCODE_BACK
+                : code == KeyEvent.KEYCODE_BUTTON_SELECT ? KeyEvent.KEYCODE_BACK
+                : code == KeyEvent.KEYCODE_BUTTON_START ? KeyEvent.KEYCODE_MENU
+                : code == KeyEvent.KEYCODE_BUTTON_X ? KeyEvent.KEYCODE_MENU
+                : code == KeyEvent.KEYCODE_BUTTON_L1 ? KeyEvent.KEYCODE_VOLUME_DOWN
+                : code == KeyEvent.KEYCODE_BUTTON_R1 ? KeyEvent.KEYCODE_VOLUME_UP : code;
+     if (mapped == code) return event;
+     return new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(),
+             mapped, event.getRepeatCount(), event.getMetaState(),
+             event.getDeviceId(), event.getScanCode(), event.getFlags(), event.getSource());
+ }
+
+ private int padAxisX = 0;
+ private int padAxisY = 0;
+ private final Runnable padAxisRepeat = new Runnable() {
+     @Override public void run() {
+         if (padAxisX != 0 || padAxisY != 0) {
+             dispatchSyntheticDpad(padAxisX, padAxisY);
+             handler.postDelayed(this, 220L);
+         }
+     }
+ };
+
+ private void handlePadAxis(int dx, int dy) {
+     if (dx != padAxisX || dy != padAxisY) {
+         padAxisX = dx;
+         padAxisY = dy;
+         handler.removeCallbacks(padAxisRepeat);
+         if (dx != 0 || dy != 0) {
+             dispatchSyntheticDpad(dx, dy);
+             handler.postDelayed(padAxisRepeat, 320L);
+         }
+     }
+ }
+
+ private void dispatchSyntheticDpad(int x, int y) {
+     int direction = x < 0 ? View.FOCUS_LEFT
+                   : x > 0 ? View.FOCUS_RIGHT
+                   : y < 0 ? View.FOCUS_UP
+                   : y > 0 ? View.FOCUS_DOWN : 0;
+     if (direction == 0) return;
+     // Navegação direta (ver comentário em MainActivity.dispatchSyntheticDpad).
+     // O stick do gamepad não passa pelo InputDispatcher: com diálogo ativo, o foco
+     // vive na janela do diálogo (confirmar exclusão, opções) e precisa ser navegado
+     // lá — navegar o conteúdo da activity deixaria o stick morto sobre o diálogo.
+     android.view.Window targetWindow = getWindow();
+     if (activeDialog != null && activeDialog.isShowing() && activeDialog.getWindow() != null) {
+         targetWindow = activeDialog.getWindow();
+     } else if (transferDialog != null && transferDialog.isShowing() && transferDialog.getWindow() != null) {
+         targetWindow = transferDialog.getWindow();
+     } else if (volumePopover != null && volumePopover.getVisibility() == View.VISIBLE) {
+         // O popover é uma ilha de foco: com ele aberto, o stick altera o volume
+         // (esquerda/direita no slider, como as teclas reais) ou fecha o popover
+         // (cima/baixo). Nunca navega a lista nem o player por trás dele.
+         View popoverFocus = volumePopover.findFocus();
+         if (popoverFocus != null) {
+             if (x != 0) {
+                 if (popoverFocus == volumeSlider) {
+                     setVolumeIndex(volumeSlider.getProgress() + (x > 0 ? 1 : -1));
+                 } else if (volumeSlider != null) {
+                     volumeSlider.requestFocus();
+                 }
+                 scheduleVolumeAutoHide();
+             } else {
+                 hideVolumePopover(true);
+             }
+         }
+         return;
+     }
+     View focused = targetWindow.getCurrentFocus();
+     if (focused == null) {
+         if (targetWindow == getWindow()) targetWindow.getDecorView().requestFocus();
+         return;
+     }
+     // Na biblioteca, cima/baixo rola a seleção da lista como o DPAD real; focusSearch
+     // pulava o foco direto para o seekBar e a lista "não rolava" com o gamepad (REV8).
+     if (focused == list && list.getCount() > 0
+             && (direction == View.FOCUS_DOWN || direction == View.FOCUS_UP)) {
+         int position = list.getSelectedItemPosition();
+         position = position == AdapterView.INVALID_POSITION
+                 ? 0 : position + (direction == View.FOCUS_DOWN ? 1 : -1);
+         if (position >= 0 && position < list.getCount()) {
+             list.setSelection(position);
+             return;
+         }
+         // Nas pontas (primeiro/último item) o foco volta à hierarquia, igual ao controle IR.
+     }
+     View next = focused.focusSearch(direction);
+     if (next != null && next != focused) next.requestFocus(direction);
+ }
+
+ @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+     if ((event.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) != 0) {
+         int dx = padDirection(event.getAxisValue(MotionEvent.AXIS_HAT_X),
+                 event.getAxisValue(MotionEvent.AXIS_X));
+         int dy = padDirection(event.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                 event.getAxisValue(MotionEvent.AXIS_Y));
+         handlePadAxis(dx, dy);
+         return true;
+     }
+     return super.dispatchGenericMotionEvent(event);
+ }
+
+ private static int padDirection(float hat, float stick) {
+     if (hat < -0.5f || stick < -0.4f) return -1;
+     if (hat > 0.5f || stick > 0.4f) return 1;
+     return 0;
+ }
  private final class TrackAdapter extends BaseAdapter {
      @Override public int getCount() { return visibleTracks.size(); }
      @Override public Object getItem(int position) { return tracks.get(visibleTracks.get(position)); }
@@ -2210,7 +2744,8 @@ private final List<Track> tracks = new ArrayList<Track>();
          row.title.setText(track.title.length() == 0 ? "Faixa sem título" : track.title);
          row.currentTrack = current;
          row.artist.setText(sourceIndex < artists.size() ? artists.get(sourceIndex) : "Artista desconhecido");
-         row.favorite.setText(isFavorite(track) ? "♥" : "");
+         row.favorite.setText(isFavorite(track) ? "♥" : "♡");
+         row.favorite.setTextColor(isFavorite(track) ? 0xffff9b83 : 0x66f7f3eb);
          row.length.setText(sourceIndex < durations.size() ? formatTime(durations.get(sourceIndex)) : "--:--");
          row.setHighlighted(row.hasFocus());
          bindArtwork(row.artwork, row.artFallback, track, 120, false);
@@ -2263,12 +2798,12 @@ private final List<Track> tracks = new ArrayList<Track>();
          length = label("0:00", 13, MUTED, false);
          length.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
          addView(length, new LinearLayout.LayoutParams(dp(56), -1));
-         setMinimumHeight(dp(68));
+         setMinimumHeight(dp(69));
      }
      void setHighlighted(boolean highlighted) {
          this.highlighted = highlighted;
          setBackground(highlighted
-                 ? roundRect(0xff373126, 0xffe1c36f, dp(10), dp(2))
+                 ? roundRect(0x2ef0d36b, 0xffe8c878, dp(10), dp(2))
                  : roundRect(Color.TRANSPARENT, Color.TRANSPARENT, dp(10), 0));
          title.setTextColor(highlighted ? 0xffffe3a0 : (currentTrack ? GOLD_FOCUS : WHITE));
          artist.setTextColor(highlighted ? 0xfff1e7d3 : MUTED);
@@ -2296,6 +2831,9 @@ private final List<Track> tracks = new ArrayList<Track>();
      }
      void setMuted(boolean value) {
          if (muted != value) { muted = value; invalidate(); }
+     }
+     void setGlyphColor(int value) {
+         if (color != value) { color = value; invalidate(); }
      }
      @Override protected void onDraw(Canvas canvas) {
          super.onDraw(canvas);
@@ -2346,23 +2884,30 @@ private final List<Track> tracks = new ArrayList<Track>();
          addView(caption, captionParams);
          setContentDescription(label);
          setOnFocusChangeListener((view, focused) -> {
-             int foreground = focused ? 0xff211b10 : (primary ? 0xff211b10 : WHITE);
-             icon.setTextColor(primary || focused ? 0xff211b10 : GOLD_FOCUS);
-             caption.setTextColor(foreground);
+             // Primary keeps near-black on solid gold; a focused secondary lights
+             // the glyph bright gold over the translucent ghost instead.
+             icon.setTextColor(primary ? 0xff211b10
+                     : (focused ? 0xffffe7a0 : GOLD_FOCUS));
+             caption.setTextColor(primary ? 0xff211b10
+                     : (focused ? WHITE : WHITE));
              applyFocusScale(this, focused);
          });
      }
  }
  private Drawable actionBackground(boolean primary) {
      StateListDrawable states = new StateListDrawable();
-     int radius = dp(primary ? 30 : 16);
-     states.addState(new int[]{android.R.attr.state_focused},
-             roundRect(0xfff0d36b, 0xffffe7a0, radius, dp(2)));
-     states.addState(new int[]{android.R.attr.state_pressed},
-             roundRect(0xffb89425, GOLD, radius, dp(1)));
+     // Round buttons for both roles: the primary carries the solid gold disc,
+     // secondaries stay quiet ghosts and only gain a gold ring when focused.
+     int radius = dp(28);
+     states.addState(new int[]{android.R.attr.state_focused}, primary
+             ? roundRect(0xfff0d36b, 0xffffe7a0, radius, dp(2))
+             : roundRect(0x2ef0d36b, 0xfff0d36b, radius, dp(2)));
+     states.addState(new int[]{android.R.attr.state_pressed}, primary
+             ? roundRect(0xffb89425, GOLD, radius, dp(1))
+             : roundRect(0x44f0d36b, 0xfff0d36b, radius, dp(1)));
      states.addState(new int[]{}, primary
              ? roundRect(GOLD, 0xfff0d36b, radius, dp(1))
-             : roundRect(0x99101820, 0x55ffffff, radius, dp(1)));
+             : roundRect(0x2affffff, 0x33ffffff, radius, dp(1)));
      return states;
  }
 }

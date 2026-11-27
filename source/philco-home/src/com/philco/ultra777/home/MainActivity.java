@@ -14,8 +14,14 @@ import android.content.SharedPreferences;
 import android.content.ServiceConnection;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ClipDrawable;
@@ -36,6 +42,7 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -62,6 +69,7 @@ import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
 
 import java.io.BufferedReader;
+import java.io.FileReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -103,6 +111,7 @@ public class MainActivity extends Activity {
     private static final String PREF_DESC = "weather_description";
     private static final String PREF_CODE = "weather_code";
     private static final String PREF_WEATHER_ATTEMPT = "weather_attempt_time";
+    private static final String PREF_IS_DAY = "weather_is_day";
     private static final String PREF_MEDIA_MUTE_ACTIVE = "media_mute_active";
     private static final String PREF_MEDIA_MUTE_VOLUME = "media_mute_previous_volume";
     private static final String PREF_LAST_INPUT = "last_confirmed_input_source";
@@ -123,7 +132,15 @@ public class MainActivity extends Activity {
 
     private AuroraBackdropView backdrop;
     private AlertDialog joystickControlDialog;
+    private Dialog activeModalDialog;
     private Dialog quickControlsDialog;
+    // Grade do drawer de aplicativos: re-semeadura de foco do D-pad sintético
+    // quando a janela do diálogo está ativa mas nenhuma view tem foco.
+    private GridLayout appDrawerGrid;
+    // Seletor de paisagens: enquanto visível, o foco é isolado no diálogo e o
+    // D-pad sintético (stick) é roteado para o handler dele, nunca para os tiles.
+    private Dialog scenePickerDialog;
+    private DialogInterface.OnKeyListener scenePickerKeyHandler;
     private MuteOverlayView muteOverlay;
     private boolean volumeUpUnmuteKeyHeld;
     private FrameLayout idleScreensaver;
@@ -165,14 +182,37 @@ public class MainActivity extends Activity {
     };
     private int currentWeatherCode = -1;
     private TvGlyphView volumeGlyph;
-    private ImageView weatherGlyph, wifiGlyph, saverWeatherGlyph, saverWifiGlyph;
+    private ImageView weatherGlyph, wifiGlyph, saverWeatherGlyph;
+    private TvGlyphView saverWifiGlyph;
     private TextView wifiStatusView, volumeStatusView;
     private TextView saverClockView, saverDateView, saverTemperatureView, saverWeatherView,
-            saverWifiStatusView, saverVolumeStatusView, saverCountdownView;
+            saverWifiStatusView, saverCountdownView;
     private LinearLayout saverNowPlayingBar;
     private TextView saverNowPlayingTitleView, saverNowPlayingArtistView;
     private View saverNowPlayingProgressTrack, saverNowPlayingProgressFill;
-    private TvGlyphView saverVolumeGlyph;
+    // System status dialog (telemetry): refreshed every five seconds while visible.
+    private Dialog systemStatusDialog;
+    private TextView statusRamView, statusCpuView, statusTempView, statusClockView,
+            statusGpuView, statusWifiView, statusLoadView, statusUptimeView;
+    private boolean statusSampleRunning;
+    private boolean lastNightGlyph = true;
+    // Dynamic Bar: compact contextual pill that expands briefly on real state changes.
+    private LinearLayout dynamicBar, dynamicBarCompact, dynamicBarExpanded;
+    private TvGlyphView dynCompactGlyph, dynWifiGlyphExpanded, dynVolumeGlyphExpanded;
+    private TextView dynCompactLabel, dynWifiLabel, dynVolumeLabel, dynOutputLabel, dynClockLabel, dynNowLabel;
+    private View dynVolumeTrack, dynVolumeFill;
+    private boolean dynamicBarExpandedVisible;
+    private int lastDynVolumeWidth = -1;
+    private final Runnable volumeIndicatorRefreshRunnable = new Runnable() {
+        @Override public void run() { updateVolumeIndicator(); }
+    };
+    private boolean lastPlaybackWasPlaying;
+    private String lastWifiSsid = "";
+    private int lastVolumePercent = -1;
+    private boolean lastVolumeMuted;
+    private final Runnable dynamicBarHide = new Runnable() {
+        @Override public void run() { collapseDynamicBar(); }
+    };
     private AsyncTask<Void, Void, WeatherResult> weatherTask;
     private BroadcastReceiver systemReceiver, timeReceiver;
     private final Handler foregroundHandler = new Handler();
@@ -184,6 +224,13 @@ public class MainActivity extends Activity {
                     if (homeActive && !isFinishing()) {
                         updateNowPlaying(state);
                         scheduleHomePlaybackProgress(state);
+                        boolean playing = state != null && state.status == PlaybackState.Status.PLAYING;
+                        if (playing && !lastPlaybackWasPlaying) {
+                            // Like a Dynamic Island: announce playback with a brief expansion.
+                            expandDynamicBar();
+                        }
+                        lastPlaybackWasPlaying = playing;
+                        updateDynamicBar();
                     }
                 }
             });
@@ -408,7 +455,9 @@ public class MainActivity extends Activity {
 
     private View createHome() {
         FrameLayout root = new FrameLayout(this);
-        root.setFocusableInTouchMode(true);
+        // Root is a plain layout container: if it ever takes focus (it spans the
+        // whole window), FocusFinder finds no candidate in any direction and the
+        // whole UI goes inert — seen live on the panel on 2026-11-27.
         root.setClipChildren(false);
         backdrop = new AuroraBackdropView(this);
         root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
@@ -421,6 +470,13 @@ public class MainActivity extends Activity {
         content.setClipChildren(false);
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
 
+        // Dynamic Bar floats top-center, above content but below the screensaver.
+        dynamicBar = createDynamicBar();
+        FrameLayout.LayoutParams dynamicBarParams = new FrameLayout.LayoutParams(-2, -2,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        dynamicBarParams.topMargin = dp(28);
+        root.addView(dynamicBar, dynamicBarParams);
+
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -431,7 +487,7 @@ public class MainActivity extends Activity {
         timeBlock.setOrientation(LinearLayout.VERTICAL);
         timeBlock.setGravity(Gravity.CENTER_VERTICAL);
         timeBlock.setFocusable(false);
-        clockView = text("00:00", 94, Color.WHITE, displayTypeface());
+        clockView = text("00:00", 96, Color.WHITE, displayTypeface());
         clockView.setShadowLayer(dp(2), 0, dp(2), 0x70000000);
         dateView = text("", 22, 0xFFF3F6FC, displayTypeface());
         dateView.setShadowLayer(dp(2), 0, dp(1), 0x88000000);
@@ -474,14 +530,14 @@ public class MainActivity extends Activity {
         status.setOrientation(LinearLayout.HORIZONTAL);
         wifiGlyph = createWifiImage();
         volumeGlyph = new TvGlyphView(this, TvGlyphView.VOLUME, Color.WHITE);
-        wifiStatusView = text("Wi-Fi", 13, 0xFFE5EAF5, Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        volumeStatusView = text("Áudio", 13, 0xFFE5EAF5, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        wifiStatusView = text("Wi-Fi", 14, 0xFFE5EAF5, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        volumeStatusView = text("Áudio", 14, 0xFFE5EAF5, Typeface.create("sans-serif-medium", Typeface.NORMAL));
         LinearLayout.LayoutParams wifiIconParams = new LinearLayout.LayoutParams(dp(26), dp(26));
         wifiIconParams.rightMargin = dp(7);
         status.addView(wifiGlyph, wifiIconParams);
         status.addView(wifiStatusView, wrap());
         LinearLayout.LayoutParams volIconParams = new LinearLayout.LayoutParams(dp(26), dp(26));
-        volIconParams.leftMargin = dp(27);
+        volIconParams.leftMargin = dp(28);
         volIconParams.rightMargin = dp(7);
         status.addView(volumeGlyph, volIconParams);
         status.addView(volumeStatusView, wrap());
@@ -490,17 +546,18 @@ public class MainActivity extends Activity {
         right.addView(status, statusParams);
 
         LinearLayout weather = createWeatherCard();
-        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(360), dp(112));
+        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(360), dp(111));
         weatherParams.topMargin = dp(12);
         right.addView(weather, weatherParams);
 
         nowPlayingBar = createNowPlayingBar();
         LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(360), dp(58));
-        nowPlayingParams.topMargin = dp(9);
+        nowPlayingParams.topMargin = dp(10);
         right.addView(nowPlayingBar, nowPlayingParams);
 
         brandView = text("PHILCO  /  ULTRA 777", 13, 0xDDEEF2FF,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        brandView.setAllCaps(true);
         brandView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         LinearLayout brandRow = new LinearLayout(this);
         brandRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -550,122 +607,323 @@ public class MainActivity extends Activity {
         overlay.setFocusable(true);
         overlay.setFocusableInTouchMode(true);
         overlay.setClickable(true);
-        overlay.setBackgroundColor(0x99000000);
+        // Minimalist standby: translucent backdrop so the wallpaper breathes softly behind the clock.
+        GradientDrawable field =
+                new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0xBF0B0E15, 0xCF05070B});
+        overlay.setBackgroundDrawable(field);
 
+        // Centered composition: clock, date, concise weather — calm and uncluttered.
         LinearLayout center = new LinearLayout(this);
         center.setOrientation(LinearLayout.VERTICAL);
-        center.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        center.setGravity(Gravity.CENTER_HORIZONTAL);
         center.setClipChildren(false);
         center.setClipToPadding(false);
-        saverClockView = text("00:00", 116, Color.WHITE,
-                Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        saverClockView.setGravity(Gravity.LEFT);
-        saverClockView.setShadowLayer(dp(3), 0, dp(2), 0xAA000000);
-        saverDateView = text("", 22, 0xFFF4F6FA,
-                Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        saverDateView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        saverDateView.setPadding(0, 0, 0, 0);
-        saverDateView.setShadowLayer(dp(2), 0, dp(1), 0x99000000);
+        saverClockView = text("00:00", 150, Color.WHITE,
+                Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        saverClockView.setGravity(Gravity.CENTER_HORIZONTAL);
         center.addView(saverClockView, wrap());
+        saverDateView = text("", 24, 0xA6FFFFFF,
+                Typeface.create("sans-serif-light", Typeface.NORMAL));
+        saverDateView.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams date = wrap();
-        date.topMargin = dp(2);
+        date.topMargin = dp(8);
         center.addView(saverDateView, date);
 
         LinearLayout weather = new LinearLayout(this);
         weather.setOrientation(LinearLayout.HORIZONTAL);
-        weather.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        weather.setGravity(Gravity.CENTER_VERTICAL);
         saverWeatherGlyph = new ImageView(this);
         saverWeatherGlyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
         saverWeatherGlyph.setImageResource(R.drawable.weather_cloud);
-        weather.addView(saverWeatherGlyph, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        saverTemperatureView = text("--°C", 27, Color.WHITE, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        saverWeatherGlyph.setAlpha(0.78f);
+        weather.addView(saverWeatherGlyph, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        saverTemperatureView = text("--°C", 18, 0xCCFFFFFF, Typeface.create("sans-serif-light", Typeface.NORMAL));
         LinearLayout.LayoutParams temperature = wrap();
         temperature.leftMargin = dp(8);
         weather.addView(saverTemperatureView, temperature);
-        saverWeatherView = text("", 18, 0xE8FFFFFF, Typeface.create("sans-serif", Typeface.NORMAL));
+        saverWeatherView = text("", 15, 0x99FFFFFF, Typeface.create("sans-serif-light", Typeface.NORMAL));
         LinearLayout.LayoutParams condition = wrap();
-        condition.leftMargin = dp(10);
+        condition.leftMargin = dp(8);
         weather.addView(saverWeatherView, condition);
         LinearLayout.LayoutParams weatherParams = wrap();
-        weatherParams.topMargin = dp(15);
+        weatherParams.topMargin = dp(22);
         center.addView(weather, weatherParams);
-        FrameLayout.LayoutParams centerParams = new FrameLayout.LayoutParams(-2, -2,
-                Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        centerParams.leftMargin = dp(64);
-        centerParams.rightMargin = 0;
+        FrameLayout.LayoutParams centerParams = new FrameLayout.LayoutParams(-2, -2);
+        centerParams.gravity = Gravity.CENTER;
+        centerParams.bottomMargin = dp(20);
         overlay.addView(center, centerParams);
 
-        LinearLayout status = new LinearLayout(this);
-        status.setOrientation(LinearLayout.HORIZONTAL);
-        status.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        status.setPadding(dp(13), dp(8), dp(13), dp(8));
-        status.setBackgroundDrawable(weatherGlassBackground(false));
-        saverWifiGlyph = createWifiImage();
-        status.addView(saverWifiGlyph, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        saverWifiStatusView = text("Wi-Fi", 12, 0xFFF1F5FC, Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams wifiText = wrap();
-        wifiText.leftMargin = dp(5);
-        status.addView(saverWifiStatusView, wifiText);
-        saverVolumeGlyph = new TvGlyphView(this, TvGlyphView.VOLUME, Color.WHITE);
-        LinearLayout.LayoutParams volumeIcon = new LinearLayout.LayoutParams(dp(24), dp(24));
-        volumeIcon.leftMargin = dp(15);
-        status.addView(saverVolumeGlyph, volumeIcon);
-        saverVolumeStatusView = text("0 / 100", 12, 0xFFF1F5FC, Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams volumeText = wrap();
-        volumeText.leftMargin = dp(5);
-        status.addView(saverVolumeStatusView, volumeText);
-        FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(-2, -2,
+        // Status is a bare Wi-Fi glyph with real signal levels: information without chrome.
+        saverWifiGlyph = new TvGlyphView(this, TvGlyphView.WIFI, 0xFFF2F6FC);
+        saverWifiGlyph.setAlpha(0.55f);
+        FrameLayout.LayoutParams wifiParams = new FrameLayout.LayoutParams(dp(20), dp(20),
                 Gravity.TOP | Gravity.RIGHT);
-        statusParams.topMargin = dp(36);
-        statusParams.rightMargin = dp(64);
-        overlay.addView(status, statusParams);
+        wifiParams.topMargin = dp(36);
+        wifiParams.rightMargin = dp(44);
+        overlay.addView(saverWifiGlyph, wifiParams);
 
-        saverCountdownView = text("", 16, 0xFFF4F6FA, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        saverCountdownView = text("", 14, 0x73FFFFFF, Typeface.create("sans-serif-light", Typeface.NORMAL));
         saverCountdownView.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams countdownParams = new FrameLayout.LayoutParams(-1, -2,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        countdownParams.bottomMargin = dp(48);
+        countdownParams.bottomMargin = dp(32);
         overlay.addView(saverCountdownView, countdownParams);
+
+        // Now playing, chromeless: centered lines and a hairline progress bar.
         saverNowPlayingBar = new LinearLayout(this);
-        saverNowPlayingBar.setOrientation(LinearLayout.HORIZONTAL);
-        saverNowPlayingBar.setGravity(Gravity.CENTER_VERTICAL);
-        saverNowPlayingBar.setPadding(dp(14), dp(8), dp(16), dp(8));
-        saverNowPlayingBar.setBackground(weatherGlassBackground(false));
-        TextView musicGlyph = text("♫", 24, 0xFFFFD678, Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        musicGlyph.setGravity(Gravity.CENTER);
-        saverNowPlayingBar.addView(musicGlyph, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        LinearLayout nowPlayingText = new LinearLayout(this);
-        nowPlayingText.setOrientation(LinearLayout.VERTICAL);
-        nowPlayingText.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams nowPlayingTextParams = new LinearLayout.LayoutParams(dp(390), dp(48));
-        nowPlayingTextParams.leftMargin = dp(12);
-        saverNowPlayingBar.addView(nowPlayingText, nowPlayingTextParams);
-        saverNowPlayingTitleView = text("", 17, Color.WHITE,
-                Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        saverNowPlayingBar.setOrientation(LinearLayout.VERTICAL);
+        saverNowPlayingBar.setGravity(Gravity.CENTER_HORIZONTAL);
+        saverNowPlayingBar.setPadding(dp(24), 0, dp(24), 0);
+        saverNowPlayingTitleView = text("", 17, 0xE6FFFFFF,
+                Typeface.create("sans-serif-light", Typeface.NORMAL));
         saverNowPlayingTitleView.setSingleLine(true);
         saverNowPlayingTitleView.setEllipsize(TextUtils.TruncateAt.END);
-        nowPlayingText.addView(saverNowPlayingTitleView, new LinearLayout.LayoutParams(-1, dp(25)));
-        saverNowPlayingArtistView = text("", 13, 0xFFE7D7B5, Typeface.create("sans-serif", Typeface.NORMAL));
+        saverNowPlayingTitleView.setGravity(Gravity.CENTER);
+        saverNowPlayingBar.addView(saverNowPlayingTitleView, new LinearLayout.LayoutParams(-2, dp(26)));
+        saverNowPlayingArtistView = text("", 14, 0x8CFFFFFF, Typeface.create("sans-serif-light", Typeface.NORMAL));
         saverNowPlayingArtistView.setSingleLine(true);
         saverNowPlayingArtistView.setEllipsize(TextUtils.TruncateAt.END);
-        nowPlayingText.addView(saverNowPlayingArtistView, new LinearLayout.LayoutParams(-1, dp(18)));
+        saverNowPlayingArtistView.setGravity(Gravity.CENTER);
+        saverNowPlayingBar.addView(saverNowPlayingArtistView, new LinearLayout.LayoutParams(-2, dp(19)));
         saverNowPlayingProgressTrack = new View(this);
-        saverNowPlayingProgressTrack.setBackgroundColor(0x66505050);
+        saverNowPlayingProgressTrack.setBackgroundColor(0x24FFFFFF);
         FrameLayout progress = new FrameLayout(this);
         progress.addView(saverNowPlayingProgressTrack,
-                new FrameLayout.LayoutParams(-1, dp(3), Gravity.CENTER_VERTICAL));
+                new FrameLayout.LayoutParams(-1, dp(2), Gravity.CENTER_VERTICAL));
         saverNowPlayingProgressFill = new View(this);
-        saverNowPlayingProgressFill.setBackgroundColor(0xFFFFD678);
-        FrameLayout.LayoutParams fillParams = new FrameLayout.LayoutParams(0, dp(3), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        saverNowPlayingProgressFill.setBackgroundColor(0xFFFFC857);
+        FrameLayout.LayoutParams fillParams = new FrameLayout.LayoutParams(0, dp(2), Gravity.LEFT | Gravity.CENTER_VERTICAL);
         progress.addView(saverNowPlayingProgressFill, fillParams);
-        saverNowPlayingBar.addView(progress, new LinearLayout.LayoutParams(dp(132), dp(20)));
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(240), dp(2));
+        progressParams.topMargin = dp(11);
+        saverNowPlayingBar.addView(progress, progressParams);
         saverNowPlayingBar.setVisibility(View.GONE);
-        FrameLayout.LayoutParams nowPlayingBarParams = new FrameLayout.LayoutParams(-2, dp(66),
+        FrameLayout.LayoutParams nowPlayingBarParams = new FrameLayout.LayoutParams(-2, -2,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        nowPlayingBarParams.bottomMargin = dp(34);
+        nowPlayingBarParams.bottomMargin = dp(88);
         overlay.addView(saverNowPlayingBar, nowPlayingBarParams);
         updateIdleScreensaverContent();
         return overlay;
+    }
+
+    /** Dynamic Bar: compact contextual pill showing non-redundant status; expands briefly on events. */
+    private LinearLayout createDynamicBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setGravity(Gravity.CENTER_HORIZONTAL);
+        bar.setFocusable(false);
+        bar.setClickable(false);
+
+        dynamicBarCompact = new LinearLayout(this);
+        dynamicBarCompact.setOrientation(LinearLayout.HORIZONTAL);
+        dynamicBarCompact.setGravity(Gravity.CENTER_VERTICAL);
+        dynamicBarCompact.setMinimumWidth(dp(260));
+        dynamicBarCompact.setPadding(dp(14), dp(7), dp(16), dp(7));
+        dynamicBarCompact.setBackgroundDrawable(barPanel(0xB80E121A, 0x28FFFFFF, dp(30), dp(1)));
+        dynCompactGlyph = new TvGlyphView(this, TvGlyphView.MUSIC, 0xFFE8C878);
+        dynCompactGlyph.setBackgroundDrawable(barPanel(0x14FFFFFF, 0, dp(12), 0));
+        dynamicBarCompact.addView(dynCompactGlyph, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        dynCompactLabel = text("", 13, 0xFFEDEFF4, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        dynCompactLabel.setSingleLine(true);
+        dynCompactLabel.setEllipsize(TextUtils.TruncateAt.END);
+        dynCompactLabel.setMaxWidth(dp(574));
+        LinearLayout.LayoutParams compactLabelParams = wrap();
+        compactLabelParams.leftMargin = dp(8);
+        dynamicBarCompact.addView(dynCompactLabel, compactLabelParams);
+        bar.addView(dynamicBarCompact, wrap());
+
+        dynamicBarExpanded = new LinearLayout(this);
+        dynamicBarExpanded.setOrientation(LinearLayout.VERTICAL);
+        dynamicBarExpanded.setGravity(Gravity.CENTER_HORIZONTAL);
+        dynamicBarExpanded.setPadding(dp(20), dp(10), dp(20), dp(10));
+        dynamicBarExpanded.setBackgroundDrawable(barPanel(0xF00D1117, 0x4DE8C878, dp(22), dp(1)));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        dynVolumeGlyphExpanded = new TvGlyphView(this, TvGlyphView.VOLUME, 0xFFEDEFF4);
+        row.addView(dynVolumeGlyphExpanded, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        dynVolumeLabel = text("--", 13, 0xFFEDEFF4, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        LinearLayout.LayoutParams volumeLabel = wrap();
+        volumeLabel.leftMargin = dp(7);
+        row.addView(dynVolumeLabel, volumeLabel);
+        dynVolumeTrack = new View(this);
+        dynVolumeTrack.setBackgroundColor(0x2EFFFFFF);
+        FrameLayout volumeTrack = new FrameLayout(this);
+        volumeTrack.addView(dynVolumeTrack, new FrameLayout.LayoutParams(-1, dp(4), Gravity.CENTER_VERTICAL));
+        dynVolumeFill = new View(this);
+        dynVolumeFill.setBackgroundColor(0xFFE8C878);
+        volumeTrack.addView(dynVolumeFill, new FrameLayout.LayoutParams(0, dp(4), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        LinearLayout.LayoutParams volumeTrackParams = new LinearLayout.LayoutParams(dp(84), dp(10));
+        volumeTrackParams.leftMargin = dp(8);
+        row.addView(volumeTrack, volumeTrackParams);
+
+        row.addView(barDivider());
+
+        dynOutputLabel = text("Alto-falante da TV", 13, 0xFFD8DEE9, Typeface.create("sans-serif-light", Typeface.NORMAL));
+        dynOutputLabel.setSingleLine(true);
+        dynOutputLabel.setEllipsize(TextUtils.TruncateAt.END);
+        dynOutputLabel.setMaxWidth(dp(140));
+        row.addView(dynOutputLabel, wrap());
+
+        row.addView(barDivider());
+
+        dynWifiGlyphExpanded = new TvGlyphView(this, TvGlyphView.WIFI, 0xFFEDEFF4);
+        row.addView(dynWifiGlyphExpanded, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        dynWifiLabel = text("Wi-Fi", 13, 0xFFEDEFF4, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        dynWifiLabel.setSingleLine(true);
+        dynWifiLabel.setEllipsize(TextUtils.TruncateAt.END);
+        dynWifiLabel.setMaxWidth(dp(140));
+        LinearLayout.LayoutParams wifiLabel = wrap();
+        wifiLabel.leftMargin = dp(7);
+        row.addView(dynWifiLabel, wifiLabel);
+        dynamicBarExpanded.addView(row, wrap());
+
+        dynNowLabel = text("", 13, 0xCCE8C878, Typeface.create("sans-serif-light", Typeface.NORMAL));
+        dynNowLabel.setSingleLine(true);
+        dynNowLabel.setEllipsize(TextUtils.TruncateAt.END);
+        dynNowLabel.setGravity(Gravity.CENTER);
+        dynNowLabel.setMaxWidth(dp(480));
+        LinearLayout.LayoutParams nowParams = new LinearLayout.LayoutParams(-2, dp(20));
+        nowParams.topMargin = dp(6);
+        dynamicBarExpanded.addView(dynNowLabel, nowParams);
+        dynamicBarExpanded.setVisibility(View.GONE);
+        bar.addView(dynamicBarExpanded, new LinearLayout.LayoutParams(dp(570), LinearLayout.LayoutParams.WRAP_CONTENT));
+        updateDynamicBar();
+        return bar;
+    }
+
+    private GradientDrawable barPanel(int fill, int stroke, int radius, int strokeWidth) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(radius);
+        shape.setStroke(strokeWidth, stroke);
+        return shape;
+    }
+
+    private View barDivider() {
+        View divider = new View(this);
+        divider.setBackgroundColor(0x24FFFFFF);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(dp(1), dp(26));
+        dividerParams.leftMargin = dp(14);
+        dividerParams.rightMargin = dp(14);
+        divider.setLayoutParams(dividerParams);
+        return divider;
+    }
+
+    private void expandDynamicBar() {
+        if (dynamicBar == null || isIdleScreensaverVisible()) return;
+        foregroundHandler.removeCallbacks(dynamicBarHide);
+        if (!dynamicBarExpandedVisible) {
+            dynamicBarExpandedVisible = true;
+            lastDynVolumeWidth = -1;
+            dynamicBarCompact.setVisibility(View.GONE);
+            dynamicBarExpanded.setVisibility(View.VISIBLE);
+            dynamicBar.setScaleY(0.88f);
+            dynamicBar.setAlpha(0.6f);
+            dynamicBar.animate().cancel();
+            dynamicBar.animate().scaleY(1f).alpha(1f).setDuration(170L).start();
+        }
+        updateDynamicBar();
+        foregroundHandler.postDelayed(dynamicBarHide, 3200L);
+    }
+
+    private void collapseDynamicBar() {
+        if (dynamicBar == null || !dynamicBarExpandedVisible) return;
+        dynamicBarExpandedVisible = false;
+        dynamicBar.animate().cancel();
+        dynamicBar.animate().scaleY(0.94f).alpha(0f).setDuration(190L).withEndAction(new Runnable() {
+            @Override public void run() {
+                if (dynamicBar == null) return;
+                dynamicBar.setAlpha(1f);
+                dynamicBar.setScaleY(1f);
+                dynamicBarExpanded.setVisibility(View.GONE);
+                dynamicBarCompact.setVisibility(View.VISIBLE);
+                updateDynamicBar();
+            }
+        }).start();
+    }
+
+    private String audioOutputLabel() {
+        try {
+            AudioManager audio = (AudioManager)getSystemService(Context.AUDIO_SERVICE);
+            if (audio == null) return "Alto-falante";
+            if (audio.isBluetoothA2dpOn()) return "Bluetooth";
+            if (audio.isWiredHeadsetOn()) return "Fone de ouvido";
+            return "Alto-falante da TV";
+        } catch (Throwable t) {
+            return "Alto-falante";
+        }
+    }
+
+    private void updateDynamicBar() {
+        if (dynamicBar == null) return;
+        PlaybackState state = PlayerStateRepository.get().getState();
+        boolean hasTrack = state != null && state.track != null
+                && (state.status == PlaybackState.Status.PLAYING || state.status == PlaybackState.Status.PAUSED);
+        boolean playing = hasTrack && state.status == PlaybackState.Status.PLAYING;
+        int bars = wifiSignal == null ? 0 : (wifiSignal.connected ? Math.max(1, wifiSignal.bars) : 0);
+        int wifiTint = wifiSignal == null ? 0xFFB9C1CD : wifiStateColor(wifiSignal);
+        String wifiText = wifiSignal != null && wifiSignal.connected
+                ? (TextUtils.isEmpty(lastWifiSsid) ? "Wi-Fi" : lastWifiSsid)
+                : "Offline";
+        boolean silent = lastVolumeMuted || lastVolumePercent == 0;
+        int volumeLevel = silent ? 0 : (lastVolumePercent <= 50 ? 2 : 4);
+        String output = audioOutputLabel();
+
+        if (dynCompactGlyph != null && dynCompactLabel != null) {
+            if (hasTrack) {
+                dynCompactGlyph.setVisibility(View.VISIBLE);
+                dynCompactGlyph.setColor(playing ? 0xFFE8C878 : 0xFFB8C2D1);
+                String title = state.track.title == null ? "Música" : state.track.title;
+                dynCompactLabel.setText(title + (playing ? "  ·  tocando" : "  ·  pausada"));
+                dynCompactLabel.setTextColor(playing ? 0xFFEDEFF4 : 0xB3EDEFF4);
+            } else {
+                dynCompactGlyph.setVisibility(View.GONE);
+                String source = brandView != null ? brandView.getText().toString() : "";
+                int dot = source.lastIndexOf('·');
+                String activeSource = dot >= 0 && dot + 1 < source.length()
+                        ? source.substring(dot + 1).trim() : "PhilcoOS";
+                String compactText = activeSource + "  ·  " + output;
+                if (wifiSignal != null && !wifiSignal.connected) compactText += "  ·  Sem Wi-Fi";
+                dynCompactLabel.setText(compactText);
+                dynCompactLabel.setTextColor(0xCCE8EDF6);
+            }
+        }
+        if (!dynamicBarExpandedVisible) return;
+
+        if (dynWifiGlyphExpanded != null) { dynWifiGlyphExpanded.setLevel(bars); dynWifiGlyphExpanded.setColor(wifiTint); }
+        if (dynVolumeGlyphExpanded != null) { dynVolumeGlyphExpanded.setLevel(volumeLevel); dynVolumeGlyphExpanded.setMuted(silent); }
+        if (dynWifiLabel != null) {
+            dynWifiLabel.setText(wifiText + (wifiSignal != null && wifiSignal.connected
+                    ? " · " + wifiSignal.bars + "/4" : ""));
+            dynWifiLabel.setTextColor(wifiTint);
+        }
+        if (dynVolumeLabel != null) {
+            dynVolumeLabel.setText(lastVolumeMuted ? "Mudo" : Math.max(0, lastVolumePercent) + "%");
+        }
+        if (dynOutputLabel != null) dynOutputLabel.setText(output);
+        if (dynNowLabel != null) {
+            dynNowLabel.setText(hasTrack
+                    ? "♫  " + state.track.title + " — " + state.track.artist
+                        + (playing ? "  ·  tocando" : "  ·  pausada")
+                    : "");
+            dynNowLabel.setVisibility(hasTrack ? View.VISIBLE : View.GONE);
+        }
+        if (dynVolumeFill != null && dynVolumeTrack != null) {
+            int trackWidth = dynVolumeTrack.getWidth();
+            if (trackWidth > 0) {
+                int targetWidth = (int)(trackWidth * Math.max(0, Math.min(100, lastVolumePercent)) / 100f);
+                if (targetWidth != lastDynVolumeWidth) {
+                    lastDynVolumeWidth = targetWidth;
+                    FrameLayout.LayoutParams params =
+                            (FrameLayout.LayoutParams)dynVolumeFill.getLayoutParams();
+                    params.width = targetWidth;
+                    dynVolumeFill.setLayoutParams(params);
+                }
+            }
+        }
     }
 
     private boolean isIdleScreensaverVisible() {
@@ -689,6 +947,8 @@ public class MainActivity extends Activity {
         saverClockView.setTypeface(saverFace);
         saverDateView.setTypeface(saverFace);
         if (homeContent != null) homeContent.setVisibility(View.GONE);
+        // The Dynamic Bar belongs to the active Home, not to the standby clock.
+        if (dynamicBar != null) dynamicBar.setVisibility(View.GONE);
         updateMuteOverlay(false);
         idleScreensaver.animate().cancel();
         idleScreensaver.setAlpha(0f);
@@ -727,6 +987,11 @@ public class MainActivity extends Activity {
         idleScreensaver.setAlpha(1f);
         idleScreensaver.setVisibility(View.GONE);
         if (homeContent != null) homeContent.setVisibility(View.VISIBLE);
+        if (dynamicBar != null) {
+            dynamicBar.setAlpha(1f);
+            dynamicBar.setScaleY(1f);
+            dynamicBar.setVisibility(View.VISIBLE);
+        }
         if (backdrop != null && homeSceneBeforeSaver >= 0) backdrop.setScene(homeSceneBeforeSaver);
         homeSceneBeforeSaver = -1;
         saverTransitioning = false;
@@ -747,30 +1012,30 @@ public class MainActivity extends Activity {
     }
 
     private void updateIdleScreensaverContent() {
-        if (saverClockView == null) return;
+        if (saverClockView == null || !isIdleScreensaverVisible()) return;
         if (clockView != null) saverClockView.setText(clockView.getText());
         if (temperatureView != null) saverTemperatureView.setText(temperatureView.getText());
-        if (cityView != null && weatherDescriptionView != null) {
-            String city = cityView.getText().toString();
+        if (weatherDescriptionView != null) {
             String condition = weatherDescriptionView.getText().toString();
-            saverWeatherView.setText(city + (TextUtils.isEmpty(condition) ? "" : " · " + condition));
+            if (condition.indexOf("Buscando") >= 0 || condition.indexOf("Sem dados") >= 0
+                    || condition.indexOf("Último dado") >= 0) {
+                saverWeatherView.setText("");
+            } else {
+                saverWeatherView.setText(condition);
+            }
         }
         if (saverWeatherGlyph != null)
-            saverWeatherGlyph.setImageResource(screensaverWeatherDrawableForCode(getCurrentWeatherCode()));
+            applyWeatherGlyph(saverWeatherGlyph, getCurrentWeatherCode(), isNightNow());
         applyWifiSignalToViews();
-        if (volumeGlyph != null) {
-            saverVolumeGlyph.setLevel(getCurrentVolumeLevel());
-            saverVolumeGlyph.setMuted(isCurrentVolumeMuted());
-            saverVolumeStatusView.setText(volumeStatusView == null ? "Áudio" : volumeStatusView.getText());
-        }
         updateSaverNowPlaying(PlayerStateRepository.get().getState());
     }
 
     private void updateSaverNowPlaying(PlaybackState state) {
         if (saverNowPlayingBar == null) return;
-        boolean active = state != null && state.track != null
+        boolean visible = isIdleScreensaverVisible();
+        boolean active = visible && state != null && state.track != null
                 && (state.status == PlaybackState.Status.PLAYING || state.status == PlaybackState.Status.PAUSED);
-        saverNowPlayingBar.setVisibility(active && isIdleScreensaverVisible() ? View.VISIBLE : View.GONE);
+        saverNowPlayingBar.setVisibility(active ? View.VISIBLE : View.GONE);
         if (!active) return;
         saverNowPlayingTitleView.setText(state.track.title);
         saverNowPlayingArtistView.setText(state.track.artist + (state.status == PlaybackState.Status.PLAYING
@@ -894,7 +1159,7 @@ public class MainActivity extends Activity {
         card.setId(R.id.weather_box);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setPadding(dp(14), dp(10), dp(16), dp(10));
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
         card.setFocusable(true);
         card.setFocusableInTouchMode(true);
         card.setClickable(true);
@@ -943,7 +1208,7 @@ public class MainActivity extends Activity {
         cityView.setSingleLine(true);
         cityView.setEllipsize(TextUtils.TruncateAt.END);
         cityRow.addView(cityView, new LinearLayout.LayoutParams(0, dp(22), 1f));
-        weatherUpdatedView = text("--:--", 10, 0xFFE5EDF5,
+        weatherUpdatedView = text("--:--", 11, 0xFFE5EDF5,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
         weatherUpdatedView.setSingleLine(true);
         weatherUpdatedView.setIncludeFontPadding(false);
@@ -952,10 +1217,10 @@ public class MainActivity extends Activity {
         GradientDrawable updateBadge = new GradientDrawable();
         updateBadge.setShape(GradientDrawable.RECTANGLE);
         updateBadge.setCornerRadius(dp(7));
-        updateBadge.setColor(0x227A8EA3);
-        updateBadge.setStroke(dp(1), 0x337FE5F2);
+        updateBadge.setColor(0x337A8EA3);
+        updateBadge.setStroke(dp(1), 0x557FE5F2);
         weatherUpdatedView.setBackgroundDrawable(updateBadge);
-        cityRow.addView(weatherUpdatedView, new LinearLayout.LayoutParams(dp(88), dp(22)));
+        cityRow.addView(weatherUpdatedView, new LinearLayout.LayoutParams(dp(96), dp(22)));
         currentPanel.addView(cityRow, new LinearLayout.LayoutParams(-1, dp(22)));
 
         LinearLayout temperatureRow = new LinearLayout(this);
@@ -970,7 +1235,7 @@ public class MainActivity extends Activity {
         highLowPanel.setOrientation(LinearLayout.VERTICAL);
         LinearLayout highLowMaxRow = new LinearLayout(this);
         highLowMaxRow.setGravity(Gravity.CENTER_VERTICAL);
-        highLowMaxLabelView = text("Máx.", 14, Color.WHITE, Typeface.create("sans-serif", Typeface.BOLD));
+        highLowMaxLabelView = text("Máx.", 14, 0xB8E8EEF6, Typeface.create("sans-serif", Typeface.NORMAL));
         highLowMaxLabelView.setSingleLine(true);
         highLowMaxLabelView.setIncludeFontPadding(false);
         highLowMaxLabelView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
@@ -984,7 +1249,7 @@ public class MainActivity extends Activity {
         highLowPanel.addView(highLowMaxRow, new LinearLayout.LayoutParams(dp(84), dp(20)));
         LinearLayout highLowMinRow = new LinearLayout(this);
         highLowMinRow.setGravity(Gravity.CENTER_VERTICAL);
-        highLowMinLabelView = text("Min.", 14, Color.WHITE, Typeface.create("sans-serif", Typeface.BOLD));
+        highLowMinLabelView = text("Min.", 14, 0xB8E8EEF6, Typeface.create("sans-serif", Typeface.NORMAL));
         highLowMinLabelView.setSingleLine(true);
         highLowMinLabelView.setIncludeFontPadding(false);
         highLowMinLabelView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
@@ -999,16 +1264,18 @@ public class MainActivity extends Activity {
         temperatureRow.addView(highLowPanel, new LinearLayout.LayoutParams(dp(84), dp(40)));
         currentPanel.addView(temperatureRow, new LinearLayout.LayoutParams(-1, dp(50)));
 
-        TextView attribution = text(getString(R.string.weather_attribution), 8, 0xDDEBF3FF,
+        TextView attribution = text(getString(R.string.weather_attribution), 10, 0xCCEBF3FF,
                 Typeface.create("sans-serif", Typeface.NORMAL));
         attribution.setSingleLine(true);
         attribution.setIncludeFontPadding(false);
-        currentPanel.addView(attribution, new LinearLayout.LayoutParams(-1, dp(10)));
+        currentPanel.addView(attribution, new LinearLayout.LayoutParams(-1, dp(14)));
         card.addView(currentPanel, new LinearLayout.LayoutParams(0, -1, 1f));
 
         card.setNextFocusLeftId(R.id.shortcut_scenes);
         card.setNextFocusRightId(R.id.shortcut_settings);
-        card.setNextFocusUpId(R.id.shortcut_standby);
+        // Up lands on the FIRST shortcut (Scenes); landing on Standby would dim the
+        // screen on an accidental press — real navigation bug caught via uiautomator dump.
+        card.setNextFocusUpId(R.id.shortcut_scenes);
         card.setNextFocusDownId(R.id.tile_smarttube);
         return card;
     }
@@ -1054,9 +1321,9 @@ public class MainActivity extends Activity {
                 R.id.tile_apps, new View.OnClickListener() {
                     @Override public void onClick(View v) { showAppDrawer(); }
                 });
-        addTile(row, "Ajustes", "→ Música", TvGlyphView.SETTINGS, 0xFFD6E2F2,
+        addTile(row, "Música", "Player local", TvGlyphView.MUSIC, 0xFFFFC857,
                 R.id.tile_settings, new View.OnClickListener() {
-                    @Override public void onClick(View v) { showQuickControls(); }
+                    @Override public void onClick(View v) { openMusicPage(); }
                 });
         dockScroll.addView(row, new FrameLayout.LayoutParams(-2, -1));
         return dockScroll;
@@ -1091,8 +1358,8 @@ public class MainActivity extends Activity {
         tile.setClickable(true);
         tile.setContentDescription(title + ". " + subtitle);
         tile.setPadding(dp(9), dp(10), dp(9), dp(8));
-        tile.setBackgroundDrawable(glassBackground(false, accent, 22));
-        tile.setOnFocusChangeListener(focusListener(accent, 22));
+        tile.setBackgroundDrawable(glassBackground(false, accent, 23));
+        tile.setOnFocusChangeListener(focusListener(accent, 23));
         tile.setOnClickListener(action);
         int[] ids = {R.id.tile_smarttube, R.id.tile_ar, R.id.tile_cable, R.id.tile_av,
                 R.id.tile_hdmi1, R.id.tile_hdmi2, R.id.tile_apps, R.id.tile_settings};
@@ -1108,7 +1375,7 @@ public class MainActivity extends Activity {
         tile.setNextFocusUpId(R.id.weather_box);
         tile.setNextFocusDownId(id);
         if (id == R.id.tile_settings) {
-            tile.setContentDescription("Ajustes. Sistema. Pressione direita para abrir Música.");
+            tile.setContentDescription("Música. Player local. Pressione direita para abrir o player de música.");
             tile.setOnKeyListener(new View.OnKeyListener() {
                 @Override public boolean onKey(View view, int keyCode, KeyEvent event) {
                     if (keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
@@ -1132,23 +1399,40 @@ public class MainActivity extends Activity {
                 ? createHdmiPortIcon(glyph == TvGlyphView.HDMI1 ? "1" : "2", accent)
                 : new TvGlyphView(this, glyph, accent);
         tile.addView(icon, new LinearLayout.LayoutParams(dp(60), dp(60)));
-        TextView titleView = text(title, 15, Color.WHITE,
-                Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        titleView.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams titleParams = wrap();
-        titleParams.topMargin = dp(5);
-        tile.addView(titleView, titleParams);
-        TextView subView = text(subtitle, 11, 0xFFDCE2F0,
+        if (id == R.id.tile_settings) {
+            // Music tile: the name carries a chevron so the full-screen page to the
+            // right is discoverable without a contentDescription change.
+            LinearLayout titleRow = new LinearLayout(this);
+            titleRow.setGravity(Gravity.CENTER);
+            TextView musicName = text(title, 15, Color.WHITE,
+                    Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleRow.addView(musicName, wrap());
+            TextView chevron = text("›", 17, accent,
+                    Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            chevron.setPadding(dp(3), 0, 0, 0);
+            titleRow.addView(chevron, wrap());
+            LinearLayout.LayoutParams musicTitleParams = wrap();
+            musicTitleParams.topMargin = dp(5);
+            tile.addView(titleRow, musicTitleParams);
+        } else {
+            TextView titleView = text(title, 15, Color.WHITE,
+                    Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleView.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams titleParams = wrap();
+            titleParams.topMargin = dp(5);
+            tile.addView(titleView, titleParams);
+        }
+        TextView subView = text(subtitle, 12, 0xFFDCE2F0,
                 Typeface.create("sans-serif", Typeface.NORMAL));
         subView.setGravity(Gravity.CENTER);
         tile.addView(subView, wrap());
-        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(130), dp(134));
+        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(130), dp(135));
         tileParams.leftMargin = (id == R.id.tile_smarttube ? 0 : dp(16));
         tileParams.rightMargin = 0;
         row.addView(tile, tileParams);
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(final View view, boolean focused) {
-                view.setBackgroundDrawable(glassBackground(focused, accent, 22));
+                view.setBackgroundDrawable(glassBackground(focused, accent, 23));
                 view.animate().cancel();
                 boolean edgeTile = view.getId() == R.id.tile_smarttube
                         || view.getId() == R.id.tile_settings;
@@ -1195,7 +1479,7 @@ public class MainActivity extends Activity {
         }
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{start, end});
-        shape.setCornerRadius(dp(20));
+        shape.setCornerRadius(dp(22));
         shape.setStroke(dp(focused ? 3f : 1f), focused ? 0xFFFFE8A0 : 0x66FFFFFF);
         return shape;
     }
@@ -1212,7 +1496,7 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setPadding(dp(9), dp(3), dp(9), dp(3));
-        bar.setBackgroundDrawable(glassBackground(false, 0xFFD6BC75, 16));
+        bar.setBackgroundDrawable(glassBackground(false, 0xFFD6BC75, 17));
         bar.setVisibility(View.GONE);
         bar.setClickable(true);
         bar.setOnClickListener(v -> openMusicPage());
@@ -1246,7 +1530,7 @@ public class MainActivity extends Activity {
         nowPlayingTitleView.setEllipsize(TextUtils.TruncateAt.END);
         labels.addView(nowPlayingTitleView, new LinearLayout.LayoutParams(-1, -2));
 
-        nowPlayingStatusView = text("", 11, 0xFFE5D39C,
+        nowPlayingStatusView = text("", 12, 0xFFE5D39C,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
         nowPlayingStatusView.setSingleLine(true);
         nowPlayingStatusView.setEllipsize(TextUtils.TruncateAt.END);
@@ -1382,13 +1666,13 @@ public class MainActivity extends Activity {
         button.setId(id);
         button.setGravity(Gravity.CENTER);
         button.setOrientation(LinearLayout.HORIZONTAL);
-        button.setPadding(dp(14), dp(8), dp(14), dp(8));
+        button.setPadding(dp(16), dp(10), dp(16), dp(10));
         button.setFocusable(true);
         button.setFocusableInTouchMode(true);
         button.setClickable(true);
         button.setContentDescription(label);
-        button.setBackgroundDrawable(glassBackground(false, accent, 15));
-        button.setOnFocusChangeListener(focusListener(accent, 15));
+        button.setBackgroundDrawable(glassBackground(false, accent, 20));
+        button.setOnFocusChangeListener(focusListener(accent, 20));
         button.setOnClickListener(action);
         TvGlyphView icon = new TvGlyphView(this, glyph, accent);
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
@@ -1447,6 +1731,12 @@ public class MainActivity extends Activity {
         SimpleDateFormat homeDateFormat = new SimpleDateFormat("EEEE '·' dd/MM/yyyy",
                 new Locale("pt", "BR"));
         homeDateFormat.setTimeZone(displayZone);
+        // Weather icons must follow the real day/night cycle, not just the last fetch.
+        boolean night = isNightNow();
+        if (night != lastNightGlyph) {
+            lastNightGlyph = night;
+            if (currentWeatherCode >= 0) setWeatherIcon(currentWeatherCode);
+        }
         String date = homeDateFormat.format(now.getTime());
         if (date.length() > 0) date = date.substring(0, 1).toUpperCase(new Locale("pt", "BR")) + date.substring(1);
         dateView.setText(date);
@@ -1461,6 +1751,7 @@ public class MainActivity extends Activity {
                     .toUpperCase(new Locale("pt", "BR")) + saverDate.substring(1);
             saverDateView.setText(saverDate);
         }
+        if (dynClockLabel != null) dynClockLabel.setText(clockView.getText());
     }
 
     private void updateWeatherDisplay(String status) {
@@ -1521,15 +1812,24 @@ public class MainActivity extends Activity {
 
     private void setWeatherIcon(int code) {
         currentWeatherCode = code;
-        if (weatherGlyph != null) weatherGlyph.setImageResource(weatherDrawableForCode(code));
-        if (saverWeatherGlyph != null)
-            saverWeatherGlyph.setImageResource(screensaverWeatherDrawableForCode(code));
+        boolean night = isNightNow();
+        applyWeatherGlyph(weatherGlyph, code, night);
+        applyWeatherGlyph(saverWeatherGlyph, code, night);
         if (weatherCard != null) weatherCard.setBackgroundDrawable(weatherGlassBackground(weatherCard.hasFocus()));
     }
 
-    private int screensaverWeatherDrawableForCode(int code) {
-        if (code == 0) return R.drawable.weather_sunny;
-        if (code == 1 || code == 2) return R.drawable.weather_partly_cloudy_day;
+    /** Day/night aware icon: swaps sun glyphs for a moon when it is dark outside. */
+    private void applyWeatherGlyph(ImageView view, int code, boolean night) {
+        if (view == null) return;
+        if (night && (code == 0 || code == 1)) {
+            view.setImageDrawable(moonDrawable(view.getWidth() > 0 ? view.getWidth() : dp(26)));
+            return;
+        }
+        view.setImageResource(night ? nightWeatherDrawableForCode(code) : weatherDrawableForCode(code));
+    }
+
+    private int nightWeatherDrawableForCode(int code) {
+        if (code == 2) return R.drawable.weather_cloud;
         if (code == 45 || code == 48) return R.drawable.weather_foggy;
         if ((code >= 71 && code <= 77) || code == 85 || code == 86)
             return R.drawable.weather_snowy;
@@ -1551,6 +1851,45 @@ public class MainActivity extends Activity {
         return R.drawable.weather_3d_cloud;
     }
 
+    /**
+     * True when it is dark outside. Prefers the is_day flag returned by Open-Meteo
+     * (local to the forecast city); falls back to a local 06:00–18:00 window when
+     * the flag has never been fetched.
+     */
+    private boolean isNightNow() {
+        int flag = preferences().getInt(PREF_IS_DAY, -1);
+        if (flag == 0) return true;
+        if (flag == 1) return false;
+        Calendar now = Calendar.getInstance();
+        int hour = now.get(Calendar.HOUR_OF_DAY);
+        return hour < 6 || hour >= 18;
+    }
+
+    /** Cached crescent moon drawn on canvas; used for clear/partly nights. */
+    private Bitmap moonBitmap;
+    private int moonBitmapSize;
+
+    private Drawable moonDrawable(int sizePx) {
+        if (sizePx <= 0) sizePx = dp(26);
+        if (moonBitmap == null || moonBitmapSize != sizePx) {
+            moonBitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+            moonBitmapSize = sizePx;
+            Canvas canvas = new Canvas(moonBitmap);
+            float center = sizePx / 2f;
+            float radius = sizePx * 0.36f;
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(0xFFE8EDF6);
+            canvas.drawCircle(center, center, radius, paint);
+            paint.setColor(Color.TRANSPARENT);
+            paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+            canvas.drawCircle(center + radius * 0.62f, center - radius * 0.34f, radius * 0.86f, paint);
+            paint.setXfermode(null);
+        }
+        BitmapDrawable drawable = new BitmapDrawable(getResources(), moonBitmap);
+        drawable.setFilterBitmap(true);
+        return drawable;
+    }
+
     private void cardDescription(String city, String temperature, String condition) {
         View card = findViewById(R.id.weather_box);
         if (card != null) card.setContentDescription("Clima em " + city + ": " + temperature + ", " + condition + ". OK atualiza; pressione e segure para trocar a cidade.");
@@ -1558,11 +1897,12 @@ public class MainActivity extends Activity {
 
     private void askForCity() {
         try {
+            if (isFinishing()) return;
             final EditText input = new EditText(this);
             input.setSingleLine(true);
             input.setHint("Ex.: Joinville, SC");
             input.setText(preferences().getString(PREF_CITY, DEFAULT_CITY));
-            new AlertDialog.Builder(this).setTitle("Cidade do clima")
+            final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Cidade do clima")
                     .setMessage("A previsão usa Open-Meteo por HTTPS e fica em cache neste aparelho.")
                     .setView(input).setNegativeButton("Cancelar", null)
                     .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
@@ -1578,7 +1918,8 @@ public class MainActivity extends Activity {
                                 refreshWeather(true, true);
                             } catch (Throwable t) { Log.e(TAG, "Could not save weather city", t); toast("Não foi possível salvar a cidade."); }
                         }
-                    }).show();
+                    }).create();
+            showModalDialog(dialog);
         } catch (Throwable t) { Log.e(TAG, "Could not open the city selector", t); toast("Clima: não foi possível abrir as opções."); }
     }
 
@@ -1626,6 +1967,7 @@ public class MainActivity extends Activity {
                             SharedPreferences.Editor weatherEditor = prefs.edit()
                                     .putString(PREF_TEMP, result.temperature + "°C")
                                     .putString(PREF_DESC, result.description).putInt(PREF_CODE, result.code)
+                                    .putInt(PREF_IS_DAY, result.isDay ? 1 : 0)
                                     .putString(PREF_WEATHER, result.temperature + "°C · " + result.description)
                                     .putBoolean(PREF_DAILY_FETCHED, true)
                                     .putLong(PREF_TIME, System.currentTimeMillis());
@@ -1672,7 +2014,7 @@ public class MainActivity extends Activity {
             lat = place.getDouble("latitude"); lon = place.getDouble("longitude");
         }
         String forecast = readHttps("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
-                + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min"
+                + "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min"
                 + "&forecast_days=1&temperature_unit=celsius&timezone=auto");
         JSONObject response = new JSONObject(forecast);
         JSONObject current = response.getJSONObject("current");
@@ -1680,6 +2022,7 @@ public class MainActivity extends Activity {
         result.ok = true;
         result.temperature = (int)Math.round(current.getDouble("temperature_2m"));
         result.code = current.getInt("weather_code");
+        result.isDay = current.optInt("is_day", 1) != 0;
         result.description = describeWeather(result.code);
         JSONObject daily = response.optJSONObject("daily");
         if (daily != null) {
@@ -1714,7 +2057,7 @@ public class MainActivity extends Activity {
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Connection", "close");
             if (connection instanceof HttpsURLConnection)
-                ((HttpsURLConnection)connection).setSSLSocketFactory(new Tls12SocketFactory(getApplicationContext()));
+                ((HttpsURLConnection)connection).setSSLSocketFactory(Tls12SocketFactory.getInstance(getApplicationContext()));
             else throw new SecurityException("Weather provider must use HTTPS");
             int response = connection.getResponseCode();
             if (response < 200 || response >= 300) throw new java.io.IOException("Weather HTTP status " + response);
@@ -1748,25 +2091,238 @@ public class MainActivity extends Activity {
         return "Condição variável";
     }
 
+    /** Offline trivia shown on the standby bar; rotates once per day of the year. */
+    private static final String[] DAY_FACTS = {
+            "O primeiro controle remoto de TV, de 1950, era chamado de Lazy Bones e ligado por cabo.",
+            "Uma TV de plasma dos anos 90 consumia mais energia que uma geladeira moderna.",
+            "O sinal de TV digital brasileiro usa o padrão ISDB-Tb, também adotado no Japão e em países da América do Sul.",
+            "Pixel vem de picture element, ou elemento de imagem.",
+            "O HDMI transmite vídeo e áudio pelo mesmo cabo desde 2002.",
+            "A palavra televisão vem do grego tele (longe) e do latim visio (visão).",
+            "O Wi-Fi usa as mesmas ondas de micro-ondas do forno, só que com potência milhares de vezes menor.",
+            "O Android foi anunciado em 2007, no mesmo ano do primeiro iPhone.",
+            "O primeiro vídeo do YouTube se chama Me at the zoo e tem 19 segundos.",
+            "LCD significa Liquid Crystal Display, ou display de cristal líquido.",
+            "LED na verdade é uma TV LCD com iluminação de diodos emissores de luz.",
+            "O som surround 5.1 usa seis canais: cinco caixas e um subwoofer.",
+            "A resolução Full HD tem exatamente 2.073.600 pixels.",
+            "O Bluetooth foi batizado em homenagem a um rei dinamarquês do século X.",
+            "O HDR aumenta o contraste entre o preto e o branco da imagem, não só o brilho.",
+            "Um cabo de rede pode alcançar 100 metros sem perda de sinal.",
+            "O protocolo da internet completou 50 anos em 2019.",
+            "Antes do controle remoto, trocar de canal exigia levantar do sofá.",
+            "O YouTube responde por mais da metade do tráfego de vídeo do mundo.",
+            "O primeiro computador eletrônico pesava 30 toneladas.",
+            "Cada segunda do vídeo a 60 fps tem 60 imagens completas.",
+            "A Lua se afasta da Terra cerca de 3,8 centímetros por ano.",
+            "A luz do Sol leva pouco mais de 8 minutos para chegar aqui.",
+            "O processador desta TV tem quatro núcleos projetados para imagem em tempo real.",
+            "O primeiro SMS da história dizia apenas Merry Christmas.",
+            "A Nuvem de Magalhães é visível a olho nu no céu do sul do Brasil.",
+            "O vento é ar em movimento, gerado pelo aquecimento desigual do planeta.",
+            "Um raio pode chegar a 30 mil graus Celsius, cinco vezes mais quente que a superfície do Sol.",
+            "O brilho das estrelas que você vê pode ter partido delas há séculos.",
+            "O som não viaja no vácuo: no espaço, ninguém ouviria uma explosão.",
+            "A água cobre cerca de 71% da superfície da Terra.",
+            "O coração de uma baleia-azul é do tamanho de um carro pequeno.",
+            "Um dia em Vênus dura mais que um ano de Vênus.",
+            "O mel não estraga: potes com milhares de anos continuam comestíveis.",
+            "A Amazonas é o rio com maior volume de água do planeta.",
+            "Os polvos têm três corações e sangue azul.",
+            "A velocidade da luz é de 299.792 km por segundo.",
+            "A Grande Muralha da China não é visível da Lua a olho nu.",
+            "O café foi introduzido no Brasil em 1727.",
+            "Existem mais árvores na Terra do que estrelas na Via Láctea.",
+            "O gelo flutua porque água congelada é menos densa que a líquida.",
+            "O primeiro e-mail da história foi enviado em 1971.",
+            "As abelhas se comunicam dançando para indicar onde há flores.",
+            "A Torre Eiffel cresce até 15 centímetros no verão, pelo calor.",
+            "O desenho animado mais longo da TV americana estreou em 1989.",
+            "Cerca de 90% dos dados do mundo foram criados nos últimos anos.",
+            "O maior Tyrannosaurus rex já escavado media mais de 12 metros de comprimento.",
+            "A Atmosfera terrestre espalha a luz azul: por isso o céu é azul.",
+            "Os relâmpagos produzem ozônio e ajudam a renovar a camada que protege do Sol.",
+            "Um único fio de seda da aranha é mais resistente que o aço do mesmo peso.",
+            "A palavra robot vem do tcheco robota, que significa trabalho forçado.",
+            "O coração humano bate cerca de 100 mil vezes por dia.",
+            "A Antártica é o maior deserto do mundo.",
+            "O primeiro jogo de videogame popular, Pong, foi lançado em 1972.",
+            "As nuvens podem pesar milhões de quilos e continuar no ar.",
+            "O idioma mais falado do mundo por falantes nativos é o mandarim.",
+            "O som viaja 4 vezes mais rápido na água do que no ar.",
+            "A primeira mensagem telefônica foi Dá-me aqui o telefone, Sr. Watson.",
+            "Um raio cai na Terra cerca de 100 vezes por segundo.",
+            "O universo visível tem mais estrelas do que grãos de areia na Terra.",
+            "O atalho Ctrl+C e Ctrl+v foi criado em 1983.",
+            "As girafas têm a mesma quantidade de vértebras no pescoço que os humanos: sete.",
+            "O Sol representa 99,86% de toda a massa do Sistema Solar.",
+            "A energia que a Terra recebe do Sol em uma hora daria para abastecer o mundo por um ano.",
+            "O papel é reciclável cerca de sete vezes antes de as fibras se desmancharem.",
+            "A luz de uma vela é chamada de luminosidade de uma candela.",
+            "O primeiro alarme-relógio tocava às 4 da manhã.",
+            "As impressões digitais de um coala são quase idênticas às humanas.",
+            "O satélite artificial mais antigo em órbita tem mais de 60 anos.",
+            "O Brasil tem o maior acervo de floresta tropical do planeta.",
+            "A palavra widget vem de gadget, termo do século XX para dispositivo pequeno.",
+            "Venus é o planeta mais quente do Sistema Solar, não Mercúrio.",
+            "Os olhos humanos conseguem distinguir cerca de 10 milhões de cores.",
+            "O primeiro mouse de computador era feito de madeira.",
+            "As formigas não têm pulmões; respiram por pequenos orifícios.",
+            "O telescópio espacial Hubble orbita a Terra há mais de três décadas.",
+            "O vidro é 100% reciclável e perde nada de qualidade no processo.",
+            "A tarde mais longa do ano no sul do Brasil passa de 14 horas de luz.",
+            "O primeiro e-mail entre dois países foi enviado em 1976 pela rainha Elizabeth II.",
+            "Um trovão é ouvido até 40 quilômetros de distância.",
+            "Os pinguins vivem naturalmente apenas no hemisfério sul.",
+            "A palavra byte é a contração de binary term.",
+            "O tempo de uma máquina de lavar elétrica moderna é menor que o das antigas por causa dos motores de indução.",
+            "O mar pode estar a até 11 quilômetros de profundidade, na Fossa das Marianas.",
+            "O maior deserto de areia, o Saara, é só o terceiro maior deserto da Terra.",
+            "A bússola foi inventada na China, há mais de 2 mil anos.",
+            "O nome Android foi inspirado em robôs com forma humana, os androides.",
+            "A luz do brilho de Sirius, a estrela mais brilhante do céu, é reflexo da sua temperatura altíssima."
+    };
+
+    private String factOfTheDay() {
+        Calendar now = Calendar.getInstance();
+        int dayOfYear = now.get(Calendar.DAY_OF_YEAR);
+        return DAY_FACTS[dayOfYear % DAY_FACTS.length];
+    }
+
     private void showScenePicker() {
         try {
+            if (isFinishing()) return;
             final String[] scenes = {"Lago alpino", "Luz dourada", "Mar de nuvens",
                     "Árvore ao entardecer", "Luz entre nuvens", "Montanha ao nascer do sol",
                     "Montanha azul", "Montanha noturna", "Lago glacial", "Leão monocromático",
                     "Montanhas douradas", "Cruz na neblina", "Céu violeta", "Mar ao entardecer",
                     "Praia violeta"};
-            int selected = preferences().getInt(PREF_SCENE, AuroraBackdropView.AURORA);
-            new AlertDialog.Builder(this).setTitle("Paisagem da tela inicial")
-                    .setSingleChoiceItems(scenes, selected, new DialogInterface.OnClickListener() {
-                        @Override public void onClick(DialogInterface dialog, int which) {
-                            try {
-                                preferences().edit().putInt(PREF_SCENE, which).apply();
-                                backdrop.setScene(which);
-                                dialog.dismiss();
-                            } catch (Throwable t) { Log.e(TAG, "Could not change landscape", t); toast("Não foi possível trocar a paisagem."); }
+            final int original = preferences().getInt(PREF_SCENE, AuroraBackdropView.AURORA);
+            final int[] current = {original};
+            final Dialog dialog = new Dialog(this);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setCancelable(true);
+            // Cancel (BACK) restores the previous landscape; OK commits the previewed one.
+            dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
+                @Override public void onCancel(DialogInterface ignored) {
+                    if (backdrop != null) backdrop.setScene(original);
+                }
+            });
+
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(24), dp(16), dp(24), dp(14));
+            panel.setBackgroundDrawable(panelGlassBackground());
+            panel.addView(text("Paisagem da tela inicial", 23, Color.WHITE,
+                    Typeface.create("sans-serif-medium", Typeface.NORMAL)));
+            TextView hint = text("◀ ▶ navega com prévia ao vivo · OK aplica · VOLTAR cancela", 13,
+                    0xB8E8EEF6, Typeface.create("sans-serif", Typeface.NORMAL));
+            LinearLayout.LayoutParams hintParams = wrap();
+            hintParams.topMargin = dp(4);
+            panel.addView(hint, hintParams);
+
+            FrameLayout previewFrame = new FrameLayout(this);
+            final AuroraBackdropView preview = new AuroraBackdropView(this);
+            preview.setScene(original);
+            previewFrame.addView(preview, new FrameLayout.LayoutParams(-1, dp(180)));
+            GradientDrawable frameBackground = new GradientDrawable();
+            frameBackground.setCornerRadius(dp(12));
+            frameBackground.setColor(0x14000000);
+            frameBackground.setStroke(dp(1), 0x40FFFFFF);
+            previewFrame.setBackgroundDrawable(frameBackground);
+            LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, dp(182));
+            previewParams.topMargin = dp(12);
+            panel.addView(previewFrame, previewParams);
+
+            LinearLayout caption = new LinearLayout(this);
+            caption.setOrientation(LinearLayout.HORIZONTAL);
+            caption.setGravity(Gravity.CENTER_VERTICAL);
+            TextView leftArrow = text("◀", 15, 0x9CEBF1F8, Typeface.create("sans-serif", Typeface.NORMAL));
+            caption.addView(leftArrow, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            final TextView captionName = text(scenes[original], 17, Color.WHITE,
+                    Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            captionName.setSingleLine(true);
+            captionName.setEllipsize(TextUtils.TruncateAt.END);
+            captionName.setGravity(Gravity.CENTER);
+            caption.addView(captionName, new LinearLayout.LayoutParams(0, dp(24), 1f));
+            TextView rightArrow = text("▶", 15, 0x9CEBF1F8, Typeface.create("sans-serif", Typeface.NORMAL));
+            caption.addView(rightArrow, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            LinearLayout.LayoutParams captionParams = new LinearLayout.LayoutParams(-1, dp(24));
+            captionParams.topMargin = dp(12);
+            panel.addView(caption, captionParams);
+
+            final TextView indexLabel = text((original + 1) + " de " + scenes.length, 12, 0xB8E8EEF6,
+                    Typeface.create("sans-serif", Typeface.NORMAL));
+            indexLabel.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams indexParams = new LinearLayout.LayoutParams(-1, dp(16));
+            indexParams.topMargin = dp(3);
+            panel.addView(indexLabel, indexParams);
+
+            final DialogInterface.OnKeyListener pickerKeys = new DialogInterface.OnKeyListener() {
+                @Override public boolean onKey(DialogInterface ignored, int keyCode, KeyEvent event) {
+                    if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+                        current[0] = (current[0] + direction + scenes.length) % scenes.length;
+                        preview.setScene(current[0]);
+                        captionName.setText(scenes[current[0]]);
+                        indexLabel.setText((current[0] + 1) + " de " + scenes.length);
+                        return true;
+                    }
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+                        try {
+                            preferences().edit().putInt(PREF_SCENE, current[0]).apply();
+                            if (backdrop != null) backdrop.setScene(current[0]);
+                        } catch (Throwable t) {
+                            Log.e(TAG, "Could not change landscape", t);
+                            toast("Não foi possível trocar a paisagem.");
                         }
-                    }).setNegativeButton("Fechar", null).show();
+                        dialog.dismiss();
+                        return true;
+                    }
+                    return false;
+                }
+            };
+            dialog.setOnKeyListener(pickerKeys);
+            scenePickerDialog = dialog;
+            scenePickerKeyHandler = pickerKeys;
+            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override public void onDismiss(DialogInterface ignored) {
+                    if (scenePickerDialog == dialog) scenePickerDialog = null;
+                    scenePickerKeyHandler = null;
+                }
+            });
+
+            dialog.setContentView(panel);
+            dialog.show();
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawableResource(android.R.color.transparent);
+                WindowManager.LayoutParams attrs = window.getAttributes();
+                attrs.dimAmount = 0.66f;
+                window.setAttributes(attrs);
+                window.setLayout(Math.min(dp(620), getResources().getDisplayMetrics().widthPixels - dp(64)),
+                        WindowManager.LayoutParams.WRAP_CONTENT);
+            }
         } catch (Throwable t) { Log.e(TAG, "Could not show landscape picker", t); toast("Paisagens indisponíveis."); }
+    }
+
+    private void showModalDialog(final AlertDialog dialog) {
+        if (dialog == null || isFinishing()) return;
+        dismissDialogSafely(activeModalDialog);
+        activeModalDialog = dialog;
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface ignored) {
+                if (activeModalDialog == dialog) activeModalDialog = null;
+            }
+        });
+        dialog.show();
+    }
+
+    private void dismissDialogSafely(Dialog dialog) {
+        if (dialog != null && dialog.isShowing()) {
+            try { dialog.dismiss(); } catch (Throwable ignored) { }
+        }
     }
 
     private void updateSystemIndicators() {
@@ -1815,6 +2371,10 @@ public class MainActivity extends Activity {
                 return;
             }
             setWifiSignal(info == null ? WifiSignal.unavailable() : WifiSignal.fromRssi(info.getRssi()));
+            if (info != null) {
+                String ssid = info.getSSID() == null ? "" : info.getSSID().replace("\"", "");
+                if (!"<unknown ssid>".equalsIgnoreCase(ssid)) lastWifiSsid = ssid;
+            }
         } catch (Throwable t) {
             Log.w(TAG, "Could not read Wi-Fi state", t);
             setWifiSignal(WifiSignal.unavailable());
@@ -1825,6 +2385,7 @@ public class MainActivity extends Activity {
         wifiSignal = signal == null ? WifiSignal.unavailable() : signal;
         applyWifiSignalToViews();
         updateIdleScreensaverContent();
+        updateDynamicBar();
     }
 
     private int wifiDrawableForBars(int bars) {
@@ -1842,16 +2403,33 @@ public class MainActivity extends Activity {
         if (wifiSignal == null) return;
         int image = wifiDrawableForBars(wifiSignal.bars);
         String label = wifiSignal.label;
+        int tint = wifiStateColor(wifiSignal);
         if (wifiGlyph != null) {
             wifiGlyph.setImageResource(image);
+            wifiGlyph.setColorFilter(tint);
             wifiGlyph.setContentDescription(label);
         }
-        if (wifiStatusView != null) wifiStatusView.setText(label);
+        if (wifiStatusView != null) {
+            wifiStatusView.setText(label);
+            wifiStatusView.setTextColor(tint);
+        }
         if (saverWifiGlyph != null) {
-            saverWifiGlyph.setImageResource(image);
+            // Vector glyph: the arc count itself encodes signal strength (0–4).
+            saverWifiGlyph.setLevel(wifiSignal.connected ? Math.max(1, wifiSignal.bars) : 0);
+            saverWifiGlyph.setColor(tint);
             saverWifiGlyph.setContentDescription(label);
         }
-        if (saverWifiStatusView != null) saverWifiStatusView.setText(label);
+        if (saverWifiStatusView != null) {
+            saverWifiStatusView.setText(label);
+            saverWifiStatusView.setTextColor(tint);
+        }
+    }
+
+    /** Visual-only state coding: white when healthy, amber when degraded, grey when offline. */
+    private static int wifiStateColor(WifiSignal signal) {
+        if (!signal.connected) return 0xFFB9C1CD;
+        if (!signal.rssiAvailable || signal.bars <= 2) return 0xFFE8C083;
+        return 0xFFF2F6FC;
     }
 
     @SuppressLint("WrongConstant") // "tv" is Realtek's vendor Context service name.
@@ -1876,7 +2454,10 @@ public class MainActivity extends Activity {
                                 volumeStatusView.setText((muted ? "Mudo · " : "") + current + " / 100");
                                 volumeGlyph.setContentDescription("Volume da TV " + current + " de 100"
                                         + (muted ? ", mudo" : ""));
+                                lastVolumePercent = current;
+                                lastVolumeMuted = muted;
                                 updateIdleScreensaverContent();
+                                updateDynamicBar();
                             }
                         });
                     } catch (final Throwable t) {
@@ -1956,6 +2537,12 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (padRawInput == null) {
+            padRawInput = new PadRawInput(foregroundHandler, new PadRawInput.Listener() {
+                @Override public void onPadAxis(int dx, int dy) { handlePadAxis(dx, dy); }
+            });
+        }
+        padRawInput.start();
         try {
             homeActive = true;
             PlayerStateRepository playbackRepository = PlayerStateRepository.get();
@@ -2000,6 +2587,9 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if (padRawInput != null) padRawInput.stop();
+        padAxisX = 0; padAxisY = 0;
+        foregroundHandler.removeCallbacks(padAxisRepeat);
         dismissQuickControlsForStandby("activity pause");
         homeActive = false;
         PlayerStateRepository.get().removeObserver(homePlaybackObserver);
@@ -2012,6 +2602,7 @@ public class MainActivity extends Activity {
         foregroundHandler.removeCallbacks(homeIdleMonitor);
         foregroundHandler.removeCallbacks(periodicWeatherRefresh);
         foregroundHandler.removeCallbacks(connectivityWeatherRefresh);
+        foregroundHandler.removeCallbacks(dynamicBarHide);
         if (isIdleScreensaverVisible()) finishDismissIdleScreensaver();
         else restoreBacklightAfterIdle();
         unregisterSafely(timeReceiver); timeReceiver = null;
@@ -2027,12 +2618,26 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         try {
-            foregroundHandler.removeCallbacks(homeIdleMonitor);
-            foregroundHandler.removeCallbacks(homePlaybackProgressTick);
+            if (padRawInput != null) { padRawInput.stop(); padRawInput = null; }
+            PlayerStateRepository.get().removeObserver(homePlaybackObserver);
+            foregroundHandler.removeCallbacksAndMessages(null);
+            sourceHandler.removeCallbacksAndMessages(null);
+            pendingInputVerification = null;
+            dismissDialogSafely(joystickControlDialog); joystickControlDialog = null;
+            dismissDialogSafely(quickControlsDialog); quickControlsDialog = null;
+            dismissDialogSafely(systemStatusDialog); systemStatusDialog = null;
+            dismissDialogSafely(activeModalDialog); activeModalDialog = null;
+            dismissDialogSafely(scenePickerDialog); scenePickerDialog = null;
+            scenePickerKeyHandler = null;
+            if (weatherTask != null) {
+                try { weatherTask.cancel(true); } catch (Throwable ignored) { }
+                weatherTask = null;
+            }
             if (homeMusicBound) {
                 try { unbindService(homeMusicConnection); } catch (Throwable ignored) { }
                 homeMusicBound = false;
             }
+            homeMusicService = null;
             restoreBacklightAfterIdle();
             unregisterSafely(systemReceiver); systemReceiver = null;
             unregisterSafely(timeReceiver); timeReceiver = null;
@@ -2352,6 +2957,16 @@ public class MainActivity extends Activity {
                     if (launchOemTvSettings("sound")) dialog.dismiss();
                 }
             });
+            final TextView systemStatusButton = quickPanelButton("Status do sistema", 0xFFB9E39A);
+            LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, dp(44));
+            statusParams.topMargin = dp(6);
+            panel.addView(systemStatusButton, statusParams);
+            systemStatusButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    dialog.dismiss();
+                    showSystemStatusDialog();
+                }
+            });
             final TextView restoreInputButton = quickPanelButton("Ao ligar: restaurar última entrada", 0xFF80DEEA);
             final Runnable updateRestoreInputLabel = new Runnable() {
                 @Override public void run() {
@@ -2408,10 +3023,14 @@ public class MainActivity extends Activity {
             pictureSettingsButton.setNextFocusLeftId(pictureSettingsButton.getId());
             pictureSettingsButton.setNextFocusRightId(soundSettingsButton.getId());
             soundSettingsButton.setNextFocusUpId(pictureSettingsButton.getId());
-            soundSettingsButton.setNextFocusDownId(restoreInputButton.getId());
+            soundSettingsButton.setNextFocusDownId(systemStatusButton.getId());
             soundSettingsButton.setNextFocusLeftId(pictureSettingsButton.getId());
             soundSettingsButton.setNextFocusRightId(soundSettingsButton.getId());
-            restoreInputButton.setNextFocusUpId(soundSettingsButton.getId());
+            systemStatusButton.setNextFocusUpId(soundSettingsButton.getId());
+            systemStatusButton.setNextFocusDownId(restoreInputButton.getId());
+            systemStatusButton.setNextFocusLeftId(systemStatusButton.getId());
+            systemStatusButton.setNextFocusRightId(systemStatusButton.getId());
+            restoreInputButton.setNextFocusUpId(systemStatusButton.getId());
             restoreInputButton.setNextFocusDownId(powerActionsButton == null
                     ? restoreInputButton.getId() : powerActionsButton.getId());
             restoreInputButton.setNextFocusLeftId(restoreInputButton.getId());
@@ -2655,6 +3274,256 @@ public class MainActivity extends Activity {
         thumb.setStroke(dp(focused ? 3 : 2), focused ? Color.WHITE : 0xFF70DCD2);
         thumb.setSize(dp(focused ? 28 : 22), dp(focused ? 28 : 22));
         return thumb;
+    }
+
+    /** Live telemetry panel: RAM, CPU load, uptime, Wi-Fi and GPU driver info. */
+    private void showSystemStatusDialog() {
+        try {
+            if (isFinishing()) return;
+            if (systemStatusDialog != null && systemStatusDialog.isShowing()) return;
+            final Dialog dialog = new Dialog(this);
+            systemStatusDialog = dialog;
+            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override public void onDismiss(DialogInterface dismissed) {
+                    if (systemStatusDialog == dialog) systemStatusDialog = null;
+                    foregroundHandler.removeCallbacks(systemStatusAutoRefresh);
+                }
+            });
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setCancelable(true);
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(26), dp(18), dp(26), dp(16));
+            panel.setBackgroundDrawable(panelGlassBackground());
+            panel.addView(text("Status do sistema", 25, Color.WHITE,
+                    Typeface.create("sans-serif-medium", Typeface.NORMAL)));
+            TextView subtitle = text("Telemetria do aparelho · atualiza a cada 5 s", 13, 0xB8E8EEF6,
+                    Typeface.create("sans-serif", Typeface.NORMAL));
+            LinearLayout.LayoutParams subtitleParams = wrap();
+            subtitleParams.topMargin = dp(4);
+            panel.addView(subtitle, subtitleParams);
+
+            statusRamView = addStatusRow(panel, "Memória");
+            statusCpuView = addStatusRow(panel, "Uso de CPU");
+            statusTempView = addStatusRow(panel, "Temperatura");
+            statusClockView = addStatusRow(panel, "Frequência de CPU");
+            statusGpuView = addStatusRow(panel, "GPU");
+            statusWifiView = addStatusRow(panel, "Wi-Fi");
+            statusLoadView = addStatusRow(panel, "Carga média");
+            statusUptimeView = addStatusRow(panel, "Tempo ligado");
+
+            final TextView refreshButton = quickPanelButton("Atualizar agora", 0xFFB9E39A);
+            LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(-1, dp(44));
+            refreshParams.topMargin = dp(14);
+            panel.addView(refreshButton, refreshParams);
+            refreshButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) { sampleSystemStatus(); }
+            });
+            TextView footer = text("VOLTAR fechar", 12, 0xFFA8B5C8,
+                    Typeface.create("sans-serif", Typeface.NORMAL));
+            LinearLayout.LayoutParams footerParams = wrap();
+            footerParams.topMargin = dp(8);
+            footerParams.gravity = Gravity.CENTER_HORIZONTAL;
+            panel.addView(footer, footerParams);
+
+            dialog.setContentView(panel);
+            dialog.show();
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawableResource(android.R.color.transparent);
+                WindowManager.LayoutParams attrs = window.getAttributes();
+                attrs.dimAmount = 0.66f;
+                window.setAttributes(attrs);
+                window.setLayout(Math.min(dp(650), getResources().getDisplayMetrics().widthPixels - dp(64)),
+                        WindowManager.LayoutParams.WRAP_CONTENT);
+            }
+            sampleSystemStatus();
+            foregroundHandler.postDelayed(systemStatusAutoRefresh, 5000L);
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not open the system status dialog", t);
+            toast("Não foi possível abrir o status do sistema.");
+        }
+    }
+
+    private final Runnable systemStatusAutoRefresh = new Runnable() {
+        @Override public void run() {
+            if (systemStatusDialog == null || !systemStatusDialog.isShowing()) return;
+            sampleSystemStatus();
+            foregroundHandler.postDelayed(this, 5000L);
+        }
+    };
+
+    private TextView addStatusRow(LinearLayout panel, String label) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(text(label, 14, 0xB8E8EEF6, Typeface.create("sans-serif", Typeface.NORMAL)),
+                new LinearLayout.LayoutParams(dp(160), -2));
+        TextView valueView = text("Medindo…", 14, 0xFFEDEFF4, Typeface.create("sans-serif", Typeface.NORMAL));
+        valueView.setSingleLine(true);
+        valueView.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(valueView, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(10);
+        panel.addView(row, params);
+        return valueView;
+    }
+
+    private void sampleSystemStatus() {
+        if (statusSampleRunning) return;
+        statusSampleRunning = true;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String[] sample = readSystemStatusSample();
+                statusSampleRunning = false;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { applySystemStatusSample(sample); }
+                });
+            }
+        }, "status-sample").start();
+    }
+
+    /** Worker-side snapshot. Order: RAM, CPU, temperature, clock, GPU, Wi-Fi, load, uptime. */
+    private String[] readSystemStatusSample() {
+        String[] out = new String[8];
+
+        // Memory: Android 4.4 kernels here expose MemFree/Buffers/Cached but not MemAvailable.
+        long total = -1, free = -1, buffers = -1, cached = -1;
+        BufferedReader reader = null;
+        try {
+            reader = new BufferedReader(new FileReader("/proc/meminfo"));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] fields = line.split("\\s+");
+                if (fields.length < 2) continue;
+                long value;
+                try { value = Long.parseLong(fields[1]); } catch (NumberFormatException bad) { continue; }
+                if ("MemTotal:".equals(fields[0])) total = value;
+                else if ("MemFree:".equals(fields[0])) free = value;
+                else if ("Buffers:".equals(fields[0])) buffers = value;
+                else if ("Cached:".equals(fields[0])) cached = value;
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (reader != null) try { reader.close(); } catch (Throwable ignored) { }
+        }
+        if (total > 0 && free >= 0) {
+            long available = free + Math.max(0, buffers) + Math.max(0, cached);
+            long used = Math.max(0, total - available);
+            int percent = (int)(used * 100 / total);
+            out[0] = used / 1024 + " MB de " + total / 1024 + " MB usados (" + percent + "%)";
+        } else out[0] = "Indisponível";
+
+        // CPU load: two samples of /proc/stat, 350 ms apart.
+        long[] first = readCpuTicks();
+        try { Thread.sleep(350); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        long[] second = readCpuTicks();
+        if (first != null && second != null && second[1] > first[1]) {
+            long busy = (second[0] - first[0]) * 100 / (second[1] - first[1]);
+            out[1] = Math.max(0, Math.min(100, (int)busy)) + "%";
+        } else out[1] = "Indisponível";
+
+        // Temperature/frequency: sysprobe audit found no thermal or cpufreq nodes on this kernel.
+        String thermal = readSmallFile("/sys/class/thermal/thermal_zone0/temp");
+        if (thermal != null) {
+            try {
+                int milli = Integer.parseInt(thermal.trim().split("\\s+")[0]);
+                out[2] = (milli < 1000 ? milli : milli / 1000) + " °C";
+            } catch (NumberFormatException bad) { out[2] = null; }
+        }
+        if (out[2] == null) out[2] = "Indisponível no kernel";
+        String clock = readSmallFile("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq");
+        if (clock != null) {
+            try {
+                int khz = Integer.parseInt(clock.trim().split("\\s+")[0]);
+                out[3] = khz / 1000 + " MHz";
+            } catch (NumberFormatException bad) { out[3] = null; }
+        }
+        if (out[3] == null) out[3] = "Indisponível no kernel";
+
+        // GPU: only the PowerVR driver banner is exposed; usage counters are not.
+        String pvr = readSmallFile("/proc/pvr/version");
+        if (pvr != null && pvr.trim().length() > 0) {
+            String banner = pvr.trim().split("\n")[0];
+            if (banner.length() > 48) banner = banner.substring(0, 48) + "…";
+            out[4] = banner;
+        } else out[4] = "Indisponível no kernel";
+
+        try {
+            WifiManager manager = (WifiManager)getSystemService(Context.WIFI_SERVICE);
+            WifiInfo info = manager == null ? null : manager.getConnectionInfo();
+            if (info == null || info.getNetworkId() == -1 || info.getRssi() == Integer.MAX_VALUE) {
+                out[5] = "Desconectado";
+            } else {
+                int bars = WifiManager.calculateSignalLevel(info.getRssi(), 4);
+                out[5] = "Conectado · " + info.getRssi() + " dBm · sinal " + bars + "/4"
+                        + (info.getLinkSpeed() > 0 ? " · " + info.getLinkSpeed() + " Mbps" : "");
+            }
+        } catch (Throwable t) { out[5] = "Indisponível"; }
+
+        String loadavg = readSmallFile("/proc/loadavg");
+        if (loadavg != null && loadavg.trim().length() > 0) {
+            String[] fields = loadavg.trim().split("\\s+");
+            out[6] = fields.length >= 3 ? fields[0] + " / " + fields[1] + " / " + fields[2] : loadavg.trim();
+        } else out[6] = "Indisponível";
+
+        String uptime = readSmallFile("/proc/uptime");
+        if (uptime != null) {
+            try {
+                long seconds = (long)Double.parseDouble(uptime.trim().split("\\s+")[0]);
+                long days = seconds / 86400, hours = (seconds % 86400) / 3600, minutes = (seconds % 3600) / 60;
+                out[7] = (days > 0 ? days + " d " : "") + hours + " h " + minutes + " min";
+            } catch (NumberFormatException bad) { out[7] = null; }
+        }
+        if (out[7] == null) out[7] = "Indisponível";
+        return out;
+    }
+
+    private long[] readCpuTicks() {
+        String line = readSmallFile("/proc/stat");
+        if (line == null) return null;
+        for (String candidate : line.split("\n")) {
+            if (!candidate.startsWith("cpu ")) continue;
+            String[] fields = candidate.trim().split("\\s+");
+            if (fields.length < 5) return null;
+            try {
+                long idle = Long.parseLong(fields[4]);
+                long iowait = fields.length > 5 ? Long.parseLong(fields[5]) : 0;
+                long total = 0;
+                for (int i = 1; i < fields.length; i++) total += Long.parseLong(fields[i]);
+                return new long[]{total - idle - iowait, total};
+            } catch (NumberFormatException bad) { return null; }
+        }
+        return null;
+    }
+
+    private String readSmallFile(String path) {
+        BufferedReader reader = null;
+        try {
+            reader = new BufferedReader(new FileReader(path));
+            StringBuilder body = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null && body.length() < 4096)
+                body.append(line).append('\n');
+            return body.length() > 0 ? body.toString() : null;
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (reader != null) try { reader.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private void applySystemStatusSample(String[] sample) {
+        if (sample == null || sample.length < 8 || systemStatusDialog == null
+                || !systemStatusDialog.isShowing()) return;
+        if (statusRamView != null) statusRamView.setText(sample[0]);
+        if (statusCpuView != null) statusCpuView.setText(sample[1]);
+        if (statusTempView != null) statusTempView.setText(sample[2]);
+        if (statusClockView != null) statusClockView.setText(sample[3]);
+        if (statusGpuView != null) statusGpuView.setText(sample[4]);
+        if (statusWifiView != null) statusWifiView.setText(sample[5]);
+        if (statusLoadView != null) statusLoadView.setText(sample[6]);
+        if (statusUptimeView != null) statusUptimeView.setText(sample[7]);
     }
 
     private TextView quickPanelButton(String label, int accent) {
@@ -3016,6 +3885,17 @@ public class MainActivity extends Activity {
             panel.addView(footer, footerParams);
             dialog.setContentView(panel);
             dialog.show();
+            // Registro como modal ativo: sem isto o D-pad sintético roteia o
+            // movimento para a janela da Home e os tiles se mexem junto.
+            dismissDialogSafely(activeModalDialog);
+            activeModalDialog = dialog;
+            appDrawerGrid = grid;
+            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override public void onDismiss(DialogInterface ignored) {
+                    if (activeModalDialog == dialog) activeModalDialog = null;
+                    appDrawerGrid = null;
+                }
+            });
             Window window = dialog.getWindow();
             if (window != null) {
                 int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(72), dp(1120));
@@ -3061,6 +3941,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        event = mapGamepadKey(event);
         if (isIdleScreensaverVisible()) {
             if (event.getAction() == KeyEvent.ACTION_DOWN) dismissIdleScreensaver();
             return true;
@@ -3076,7 +3957,149 @@ public class MainActivity extends Activity {
         return super.dispatchTouchEvent(event);
     }
 
+    // ---- Gamepad (REV8): A/B + Xbox One remap + eixos via evdev (PadRawInput) ----
+    private PadRawInput padRawInput;
+
+    private static KeyEvent mapGamepadKey(KeyEvent event) {
+        int code = event.getKeyCode();
+        int mapped = code == KeyEvent.KEYCODE_BUTTON_A ? KeyEvent.KEYCODE_DPAD_CENTER
+                   : code == KeyEvent.KEYCODE_BUTTON_B ? KeyEvent.KEYCODE_BACK
+                   : code == KeyEvent.KEYCODE_BUTTON_SELECT ? KeyEvent.KEYCODE_BACK
+                   : code == KeyEvent.KEYCODE_BUTTON_START ? KeyEvent.KEYCODE_MENU
+                   : code == KeyEvent.KEYCODE_BUTTON_X ? KeyEvent.KEYCODE_MENU
+                   : code == KeyEvent.KEYCODE_BUTTON_L1 ? KeyEvent.KEYCODE_VOLUME_DOWN
+                   : code == KeyEvent.KEYCODE_BUTTON_R1 ? KeyEvent.KEYCODE_VOLUME_UP : code;
+        if (mapped == code) return event;
+        return new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(),
+                mapped, event.getRepeatCount(), event.getMetaState(),
+                event.getDeviceId(), event.getScanCode(), event.getFlags(), event.getSource());
+    }
+
+    private int padAxisX = 0;
+    private int padAxisY = 0;
+    private final Runnable padAxisRepeat = new Runnable() {
+        @Override public void run() {
+            if (padAxisX != 0 || padAxisY != 0) {
+                dispatchSyntheticDpad(padAxisX, padAxisY);
+                foregroundHandler.postDelayed(this, 360L);
+            }
+        }
+    };
+
+    private void handlePadAxis(int dx, int dy) {
+        if (dx != padAxisX || dy != padAxisY) {
+            padAxisX = dx;
+            padAxisY = dy;
+            foregroundHandler.removeCallbacks(padAxisRepeat);
+            if (dx != 0 || dy != 0) {
+                if (isIdleScreensaverVisible()) dismissIdleScreensaver();
+                dispatchSyntheticDpad(dx, dy);
+                foregroundHandler.postDelayed(padAxisRepeat, 450L);
+            }
+        }
+    }
+
+    private void dispatchSyntheticDpad(int x, int y) {
+        int direction = x < 0 ? View.FOCUS_LEFT
+                      : x > 0 ? View.FOCUS_RIGHT
+                      : y < 0 ? View.FOCUS_UP
+                      : y > 0 ? View.FOCUS_DOWN : 0;
+        if (direction == 0) return;
+        // Seletor de paisagens: enquanto aberto, o foco vive no próprio diálogo.
+        // Nada navega a Home (tiles não se mexem); ◀ ▶ mudam a prévia pelo mesmo
+        // handler das teclas reais, OK aplica e fecha, ▲ ▼ são ignorados.
+        if (scenePickerDialog != null && scenePickerDialog.isShowing()) {
+            if (scenePickerKeyHandler != null) {
+                int keyCode = x < 0 ? KeyEvent.KEYCODE_DPAD_LEFT
+                              : x > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT
+                              : y < 0 ? KeyEvent.KEYCODE_DPAD_UP : KeyEvent.KEYCODE_DPAD_DOWN;
+                scenePickerKeyHandler.onKey(scenePickerDialog, keyCode,
+                        new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
+            }
+            return;
+        }
+        // Navegação direta: no KitKat a busca de foco direcional acontece no
+        // ViewRootImpl somente para eventos reais do pipeline; chaves sintéticas
+        // via dispatchKeyEvent não navegam. Reproduzimos aqui o mesmo mecanismo.
+        android.view.Window targetWindow = getWindow();
+        if (systemStatusDialog != null && systemStatusDialog.isShowing() && systemStatusDialog.getWindow() != null)
+            targetWindow = systemStatusDialog.getWindow();
+        else if (quickControlsDialog != null && quickControlsDialog.isShowing() && quickControlsDialog.getWindow() != null)
+            targetWindow = quickControlsDialog.getWindow();
+        else if (joystickControlDialog != null && joystickControlDialog.isShowing() && joystickControlDialog.getWindow() != null)
+            targetWindow = joystickControlDialog.getWindow();
+        else if (activeModalDialog != null && activeModalDialog.isShowing() && activeModalDialog.getWindow() != null)
+            targetWindow = activeModalDialog.getWindow();
+        View focused = targetWindow.getCurrentFocus();
+        boolean mainWindow = targetWindow == getWindow();
+        if (focused == null) {
+            // Focus lost (touch mode, window switch): re-seed on the default tile
+            // and still apply this movement, instead of parking it on the decor
+            // (a full-screen dead end just like the root container was). Dentro
+            // de um diálogo, re-semeia no primeiro item do drawer para o
+            // movimento permanecer no diálogo.
+            View seed = mainWindow ? findViewById(R.id.tile_smarttube) : null;
+            if (seed == null && appDrawerGrid != null) seed = appDrawerGrid.getChildAt(0);
+            if (seed == null) {
+                if (mainWindow) targetWindow.getDecorView().requestFocus();
+                return;
+            }
+            seed.requestFocus();
+            focused = seed;
+        }
+        View next = focused.focusSearch(direction);
+        if (next != null && next != focused) {
+            next.requestFocus(direction);
+        } else if (mainWindow && swallowsWindowFocus(focused)) {
+            // Proven dead end: a focusable view spanning the whole window has no
+            // directional candidate, so every key is dropped and the TV goes
+            // inert. Re-seed on the default tile and apply the movement once.
+            View seed = findViewById(R.id.tile_smarttube);
+            if (seed != null && seed != focused) {
+                seed.requestFocus();
+                View retry = seed.focusSearch(direction);
+                if (retry != null && retry != seed) retry.requestFocus(direction);
+            }
+        }
+    }
+
+    // A view spanning the entire window (root container, saver overlay) can hold
+    // focus while offering FocusFinder no way out in any direction.
+    private boolean swallowsWindowFocus(View v) {
+        if (v == null) return false;
+        return v.getWidth() >= getResources().getDisplayMetrics().widthPixels
+                && v.getHeight() >= getResources().getDisplayMetrics().heightPixels;
+    }
+
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if ((event.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) != 0) {
+            if (isIdleScreensaverVisible()) {
+                dismissIdleScreensaver();
+                return true;
+            }
+            // Eixos ficam por conta do PadRawInput (evdev). Neste firmware o
+            // framework entrega MotionEvents de joystick esparsos e com settle
+            // (0,0) fantasma ~20 ms depois do evento real — comprovado em
+            // logcat em 27/11/2026 — o que zerava a direção e matava a
+            // repetição do stick no meio do movimento.
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    private static int padDirection(float hat, float stick) {
+        if (hat < -0.5f || stick < -0.4f) return -1;
+        if (hat > 0.5f || stick > 0.4f) return 1;
+        return 0;
+    }
+
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            // Dynamic Bar: mirror the real volume change without intercepting the key.
+            expandDynamicBar();
+            foregroundHandler.removeCallbacks(volumeIndicatorRefreshRunnable);
+            foregroundHandler.postDelayed(volumeIndicatorRefreshRunnable, 380L);
+        }
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && volumeUpUnmuteKeyHeld) return true;
         if (preferences().getBoolean(PREF_MEDIA_MUTE_ACTIVE, false)
                 && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
@@ -3102,6 +4125,7 @@ public class MainActivity extends Activity {
     private static final class WeatherResult {
         boolean ok;
         boolean hasDailyRange;
+        boolean isDay = true;
         int temperature, temperatureMax, temperatureMin, code;
         String description, error;
         static WeatherResult error(String value) { WeatherResult result = new WeatherResult(); result.error = value; return result; }

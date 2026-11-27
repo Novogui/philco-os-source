@@ -26,7 +26,19 @@ import org.conscrypt.Conscrypt;
 /** Enables the platform's TLS 1.2 implementation on KitKat without bypassing certificate checks. */
 final class Tls12SocketFactory extends SSLSocketFactory {
     private static final Provider PROVIDER = Conscrypt.newProvider();
+    private static volatile Tls12SocketFactory instance;
     private final SSLSocketFactory delegate;
+
+    static Tls12SocketFactory getInstance(Context context) throws Exception {
+        Tls12SocketFactory current = instance;
+        if (current != null) return current;
+        synchronized (Tls12SocketFactory.class) {
+            if (instance == null) {
+                instance = new Tls12SocketFactory(context.getApplicationContext());
+            }
+            return instance;
+        }
+    }
 
     Tls12SocketFactory(Context appContext) throws Exception {
         SSLContext context = SSLContext.getInstance("TLSv1.2", PROVIDER);
