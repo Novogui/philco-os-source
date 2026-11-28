@@ -6,9 +6,13 @@
     <item name="tile_hdmi1" type="id" />
     <item name="tile_hdmi2" type="id" />
     <item name="tile_apps" type="id" />
+    <item name="tile_games" type="id" />
     <item name="tile_settings" type="id" />
     <item name="weather_box" type="id" />
     <item name="shortcut_scenes" type="id" />
     <item name="shortcut_settings" type="id" />
     <item name="shortcut_standby" type="id" />
+    <item name="shortcut_remote" type="id" />
+    <item name="music_card" type="id" />
+    <item name="news_strip" type="id" />
 </resources>

@@ -39,6 +39,11 @@
             android:name=".media.MusicPlaybackService"
             android:exported="false" />
 
+        <!-- Etapa 7B: centro de comando HTTP sob demanda, somente na rede local. -->
+        <service
+            android:name=".remote.RemoteCommandService"
+            android:exported="false" />
+
         <activity android:name=".media.MusicActivity" android:exported="false" />
 
         <!-- Shell-only one-shot Realtek tuning; the app UI exposes no tuning menu. -->

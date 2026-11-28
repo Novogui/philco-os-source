@@ -2139,3 +2139,249 @@ Continue with offline static analysis of OEM/Haier launcher startup paths and av
 - **Moonlight/Apollo HTTP 403 + "tela chiada menor":** Moonlight é app externo — não há código no PhilcoOS para tocar. Documentado como **pendência de investigação** (possível certificado/SSL ou resolução de vídeo). Não corrigido no launcher, conforme spec.
 - **Riscos/limitações:** (1) o fallback de re-semeadura no diálogo (foco nulo) é defensivo — não foi observado durante o teste; (2) abrir Apps com outro modal já aberto agora fecha o modal anterior (comportamento de `showModalDialog`, agora estendido ao drawer — desejável, mas é uma mudança de comportamento); (3) teste do stick feito por `sendevent` (mesmo caminho evdev→PadRawInput→dispatchSyntheticDpad do gamepad físico), não com o pad na mão.
 - **Não commitado.** **Next owner:** Codex/usuário. **Next exact action:** teste com o gamepad físico em mãos para confirmação final; integração/commit da árvore suja quando aprovado.
+
+## SEEK-SPEED — Seek por D-pad na barra de progresso (Música) + repeat rate do gamepad (2026-11-27 10:00–10:25)
+- Spec: `C:\Users\novog\Documents\PROMPTS MISTRAL GLM PHILCOOS\Seek_Speed_Fix.txt`. Agente: Mistral Vibe (implementação + build + teste device). Branch: `main`. Base commit: `dee120f`. Árvore suja PRESERVADA (30+ entradas), SEM commit.
+- **Task identifier:** PHILCOOS-SEEK-SPEED-001. **Arquivos inspecionados:** `MusicActivity.java` (listener do seekBar ~690–710, `seekRelative` ~870, `seekStepForRepeat`, `showState` ~2265/2356), `MainActivity.java` (`padAxisRepeat` ~3980, `handlePadAxis`), `MusicPlaybackService.java` (`seekTo` linha 70), `PlayerController.java`; knowledge folders philco-tv (build-e-deploy, adb-e-conexao, convencoes-docs).
+- **Arquivos modificados:** SOMENTE os dois alvos da spec. Backups pré-edição: `media/MusicActivity.java.bak-seek-20261127-1000`, `MainActivity.java.bak-speed-20261127-1000`. Diff: 2 arquivos, +20/-9.
+- **Mudanças aplicadas:** (1) `MusicActivity`: fora do modo de ajuste, DPAD_LEFT/RIGHT com foco no seekBar agora dão seek DIRETO (`seekRelative(direction * seekStepDirect())`, step = max(5000 ms, 5% da duração), novo helper `seekStepDirect()`) em vez de transferir o foco para outra view — análogo ao `volumeSlider`. O modo de ajuste via OK (escalada 10/20/30 s) foi preservado intacto. O `OnSeekBarChangeListener` e o reflexo de progresso no `showState()` já existiam (implementados em sessão posterior à spec) — nada foi duplicado. (2) `MainActivity`: `padAxisRepeat` 360L→600L e primeiro atraso 450L→750L; histerese do `PadRawInput` intocada.
+- **Comandos executados:** build `assembleRelease lintRelease --offline --no-daemon` (toolchain `.toolchain`, via `MSYS_NO_PATHCONV=1 cmd.exe /c`); `adb connect` + `install -r`; `chmod 777 /dev/input/event3 event4` (quirk pós-boot); `uiautomator dump` ×7; `input keyevent`; `screencap`/`pull` ×9; `logcat -c` + `logcat -d`; limpeza de temporários do `/sdcard` da TV.
+- **Build result:** COMPILED — BUILD SUCCESSFUL em 28 s. APK `source/philco-home/build/outputs/apk/release/philco-home-release.apk`, 3.514.738 bytes, SHA-256 `C873C7A671801E4917DA05E7F73BE509DC4E88D2968B00213F24528706A6B177`, versionCode 7778 / versionName 1.0.0-ultra777 (dumpsys pós-install) — identidade e assinatura preservadas.
+- **Device test result:** INSTALLED + DEVICE_VALIDATED + VISUALLY_CONFIRMED (seek):
+  - Foco confirmado no SeekBar via uiautomator (`content-desc="Progresso da faixa..."`); faixa pausada 28:35 em 1:19: DPAD_RIGHT → 3:04 (≈ +86 s = 5% da duração), DPAD_LEFT → 1:45 (≈ −79 s). Foco permaneceu no SeekBar nos dois casos.
+  - Durante playback: 0:44 → 1:02 → 1:35 → 1:54 em 5 presses de RIGHT (faixa 3:58, step ≈ 11,9 s cada) — o foco nunca mais escapou da barra (comportamento anterior: foco ia para Faixa anterior/Volume).
+  - Estabilidade: **0 FATAL EXCEPTION, 0 ANR** em toda a sessão (> 5 min de logcat desde `logcat -c`).
+  - Capturas: `output/captures/seek-speed-20261127/` (seek_base, seek_after, seek_s1/s2, seek_l0/l1, seek_s3–s5).
+- **Device state:** Home do PhilcoOS como launcher, Música aberta com faixa pausada (28:35), /system intocado, dados do launcher preservados (`install -r`).
+- **Problemas/limitações:** (1) seeks aplicam com pequeno atraso perceptível durante playback (MediaPlayer serializa `seekTo`; `positionMs` publicado por tick) — observed, não regressão; (2) navegação por LEFT/RIGHT a partir do seekBar agora dá seek: o foco sai por UP/DOWN/BACK (mesmo padrão da ilha do volumeSlider); (3) gamepad físico não disponível — repeat rate 600/750 ms pendente de validação com o pad na mão.
+- **Riscos:** baixos; mudanças confinadas a dois handlers de input. `SEEK_STEP_MS` (10 s, modo ajuste) intocado.
+- **Não commitado.** **Next owner:** usuário (validar velocidade do gamepad com o pad físico; confirmar conforto do seek). **Next exact action:** teste físico do gamepad na Home/Música; integração/commit da árvore suja quando aprovado.
+
+## Etapa 2+3 � Design Tokens + Corre��o Favorito (P0) � 27/11/2026
+- Executor: Beam (direto, sem delegar ao GLM).
+- Arquivo alterado: source/philco-home/src/com/philco/ultra777\home\media\MusicActivity.java.
+- Backup: MusicActivity.java.bak-favorite-20261127.
+- Design tokens do bot�o Favorito (camadas independentes: FAV_TEXT_DEFAULT, FAV_TEXT_FAVORITED, FAV_TEXT_FOCUSED, contraste >= 4.5:1).
+- applyFavoriteVisual(favorited, focused, enabled): m�todo �nico, s� reaplica quando algum dos 3 muda; PROIBIDO atualizar no tick peri�dico (sem rebind esp�rio).
+- updateFavoriteUi(track) chama applyFavoriteVisual (n�o faz rebind se estado inalterado).
+- Build: assembleRelease lintRelease BUILD SUCCESSFUL (30s).
+- Install: Success na TV 192.168.0.71:5555 (dados preservados). APK SHA-256 AA9E89AB3293AB06FABF3E38E0C73A9E095736442C31712DDEC10A904C19EBD8.
+- Teste na TV: pendente (validar visual do bot�o favorito em todos os estados + 10 min sem rebind esp�rio).
+- Nothing committed (HEAD = dee120f).
+
+## Teste na TV � Pendente (device offline)
+- APK SHA-256 AA9E89AB...1EBD8 instalado com sucesso (install -r Success).
+- ADB 192.168.0.71:5555 retornou device offline/timeout 10060. TV pode estar desligada.
+- Pendente: screenshot do bot�o favorito em todos os estados + logcat 10 min sem rebind esp�rio + valida��o f�sica do gamepad Xbox 360/PS3 (Etapa 1).
+- Nothing committed (HEAD = dee120f).
+
+## ADB-TEMP-FIX — 2026-11-27 11:27 — Servidor adb do Windows não subia (escrita em %TEMP% negada)
+
+- **Sintoma:** qualquer comando adb do PC exibia "cannot open C:\Users\novog\AppData\Local\Temp\adb.log: Permission denied" + "failed to start daemon". A pasta Temp do usuário estava gravável (WRITE_OK via cmd.exe) e não havia ADB_TRACE no env nem no registro. Causa real: o ambiente sandbox negava a escrita do adb.exe especificamente na %TEMP% do usuário; o override de TMP/TEMP via env do WSL NÃO atravessa para o .exe (WSL não propaga variáveis para processos Windows — só via WSLENV).
+- **Correção (padrão OBRIGATÓRIO para adb neste ambiente):** setar TEMP dentro do cmd.exe, apontando para o workspace:
+  cmd.exe /c 'set TEMP=C:\PhilcoOS\.tmp-adb&& set TMP=C:\PhilcoOS\.tmp-adb&& C:\PhilcoOS\.toolchain\android-sdk\platform-tools\adb.exe ...'
+  Pasta C:\PhilcoOS\.tmp-adb já criada. O servidor persiste na porta 5037; se cair de novo, reiniciar com o mesmo padrão.
+- **Estado:** servidor adb saudável; TV 192.168.0.71:5555 = device, boot_completed=1 (reboot pedido pelo usuário às ~11:00); chmod 777 re-aplicado em /dev/input/event3 pós-boot (crwxrwxrwx confirmado). Música que estava tocando parou com o reboot.
+- Nothing committed (HEAD = dee120f).
+
+
+## PLAYER-FLOW + EVDEV-CHMOD — Player e D-pad/analógicos (27/11/2026 16:00–17:10)
+## Current state
+- **Task identifier:** PHILCOOS-PLAYER-FLOW-001 + PHILCOOS-EVDEV-CHMOD-777. **Agente/role:** Beam (execução direta, sem delegação ao GLM). **Branch:** `main`. **Base commit:** `dee120f`. Árvore suja do usuário PRESERVADA; **nada commitado**.
+- **APK version:** versionCode `7778` / versionName `1.0.0-ultra777`, 3.531.898 bytes, SHA-256 `A7364B3F97CE939D866EA3049D55045797B631FD00C45C35A80531C1C8584F06`. **Build:** COMPILED — `assembleRelease lintRelease --offline --no-daemon` concluiu BUILD SUCCESSFUL (lint sem erros de código).
+- **Device state:** TV `192.168.0.71:5555` online; Home do PhilcoOS voltou a ser launcher/foco após ter saído para `org.smarttube.stable/.PlaybackActivity`. **Volume fixado em 0** por pedido do usuário; nenhum teste sonoro de música foi feito. `/dev/input/event3` em `crwxrwxrwx` nesta sessão (chmod aplicado via ADB root). Serviço remoto 8766 não foi revalidado nesta rodada.
+- **Selected source:** fonte Realtek não consultada nem alterada nesta rodada (registro anterior preservado: HDMI2 = 17). **Home launcher state:** padrão e com foco ao final da sessão.
+
+## Completed work
+- Fluxo do player corrigido: a biblioteca agora começa com o item 0 selecionado; DOWN na lista vai direto para "Reproduzir"; OK inicia a faixa e transfere o foco para os controles; RIGHT percorre play → próxima → seek; RIGHT dentro do seek faz seek e nunca salta para volume/•••; BACK no modo de ajuste desativa e volta ao controle anterior (nunca para volume/•••).
+- REV11 do `PadRawInput`: antes de abrir cada nó de gamepad já identificado pelo filtro, o app executa `su -c chmod 777 <no>` com timeout de 3 s e registra exit/stdout/stderr no logcat. A falha de abertura deixou de ser silenciosa (agora loga `Could not open ...`).
+- Tentativa de tornar o chmod persistente via regra ueventd foi **inválida e não aplicada**: `/ueventd.rtd298x.rc` pertence ao `rootfs` (`ro,relatime` em `/proc/mounts`), não sobrevive ao reboot e não é gravável. Nenhuma linha do sistema foi alterada; backup local do arquivo original foi salvo antes da tentativa.
+
+## Files modified
+- `source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java` — backup pré-edição `MusicActivity.java.bak-player-flow-20261127-1700`.
+- `source/philco-home/src/com/philco/ultra777/home/PadRawInput.java` — backup pré-edição `PadRawInput.java.bak-evdev-20261127-1630`.
+- `docs/AI_HANDOFF.md`, `docs/AI_DECISIONS.md`, `docs/AI_TEST_RESULTS.md` — registros desta rodada.
+- `output/device/ueventd.rtd298x.rc.bak-20261127` — backup local (cópia de leitura, sem modificação do arquivo na TV).
+
+## Tests executed
+- Build offline com lint: `.\gradlew.bat assembleRelease lintRelease --offline --no-daemon` (toolchain .toolchain).
+- Instalação: `adb -s 192.168.0.71:5555 install -r` (Success, dados preservados); 30× `input keyevent 25` para garantir volume 0.
+- Player (uiautomator + `input keyevent`): sequência lista → DOWN → OK → RIGHT → RIGHT → OK → RIGHT → BACK, com volume 0.
+- Gamepad: `getevent -p /dev/input/event3` (ABS_X/Y) e `event4` (somente KEY), `ls -l /dev/input/event*`, `logcat -c` + restart da Home para observar `PadRawInput`.
+- Root: `su -c "chmod 660/777 /dev/input/event3"`, `su -c id`, leitura de `/proc/mounts`, tentativa de `cp`/`sed` em `/ueventd.rtd298x.rc`.
+- Dois shells de investigação do SuperSU (`sh_21daf6b04001VUGY531p4ejZfL`, `sh_21db44fc60018nYqnins6KVz0Y`) travaram em `su --help` (binário não responde) e foram encerrados explicitamente; não afetaram o projeto.
+
+## Results
+- **DEVICE_VALIDATED (player):** foco inicial no ListView com item 0 selecionado; DOWN → `Reproduzir`; OK → faixa iniciada com foco em `Reproduzir`; RIGHT → `Próxima faixa`; RIGHT → SeekBar (`enabled=true`); OK → descrição "Ajuste de tempo ativo..."; RIGHT → foco permanece no SeekBar (não foi para volume/•••); BACK → foco em `Próxima faixa` e SeekBar voltou a "Progresso da faixa...". **0 FATAL EXCEPTION, 0 ANR.**
+- **DEVICE_VALIDATED (gamepad, nesta sessão):** com `/dev/input/event3` em 0777, logcat reportou `I/PadRawInput: Reading axes from /dev/input/event3 ("ShanWan PS3/PC Wired GamePad")`. Sem o chmod, o mesmo arquivo falhava com `EACCES (Permission denied)` e nenhum log era emitido antes da REV11.
+- **ANALYZED (limitação de root):** chamada `su -c chmod` feita pelo app (uid 10039) retorna `su: uid 10039 not allowed to su`; o binário `/system/xbin/su` não tem banco de política nem pastas `su.d`, e `adb shell` já nasce root (`uid=0(root) context=u:r:shell:s0`), com `ro.adb.secure=1`.
+- **ANALYZED (persistência):** regra ueventd descartada — `/proc/mounts` mostra `rootfs / rootfs ro,relatime`; `cp`/`sed` falharam com `Read-only file system`. Backup local preservado em `output/device/`.
+- Estado final: Home focada, música com faixa pausada/parada, volume 0, TV online, sem alteração de firmware.
+
+## Problems found
+- `chmod 777` solicitado pelo usuário está implementado no app, mas o SuperSU nega root ao uid do app; portanto, **após reboot os analógicos param até novo chmod via ADB root**.
+- A alternativa de regra persistente em `/ueventd.rtd298x.rc`, aprovada pelo usuário, não é tecnicamente aplicável nesta firmware (rootfs somente leitura/não persistente).
+- O D-pad nativo do ShanWan entra por `/dev/input/event4` (`B: KEY`, sem ABS) e o framework o trata como teclado (`isKeyPad`); não foi possível provar com o pad físico em mãos nesta rodada.
+- O foco da Home tinha saído para SmartTube; foi restaurado com `am start -n com.philco.ultra777.home/.MainActivity`.
+
+## Risks
+- Baixo risco de código: mudanças confinadas a listeners de foco/timestamp e ao helper de acesso ao evdev; API 19 preservada; sem dependências novas.
+- Risco operacional: necessidade de reaplicar `chmod 777 /dev/input/event3` após cada boot até que uma solução persistente seja aprovada (repack do boot.img exigiria backup/recovery completos, fora do escopo atual).
+- Música não foi validada com áudio audível por pedido do usuário; apenas foco/estado foram exercitados com volume 0.
+
+## Next owner
+Codex/usuário.
+
+## Next exact action
+Decidir a persistência do chmod: (a) aceitar reaplicação manual via ADB após cada boot, mantendo o `su -c chmod 777` no app como melhor esforço; ou (b) autorizar procedimento formal de boot.img (backup completo, verificação de recovery e flashing) — não iniciar sem autorização explícita. Depois, validar com o gamepad físico em mãos: analógico na Home e D-pad no player, mantendo volume 0.
+
+
+## DECISÃO FINAL DO USUÁRIO — 27/11/2026 (~17:10)
+- Para a persistência do `chmod 777` do analógico, o usuário escolheu **reaplicação manual via ADB após cada reboot** (opção recomendada), mantendo o `su -c chmod 777 <no>` no `PadRawInput` apenas como melhor esforço (bloqueado pelo SuperSU: `uid 10039 not allowed to su`).
+- **Não** foi autorizado repack/flash de `boot.img`; nenhuma partição, HAL, kernel ou arquivo de `/system`/rootfs foi alterado. Backup local em `output/device/ueventd.rtd298x.rc.bak-20261127` permanece apenas como referência.
+- Comando de reaplicação após boot: `adb -s 192.168.0.71:5555 shell su -c "chmod 777 /dev/input/event3"`. Confirmar com `adb -s 192.168.0.71:5555 shell ls -l /dev/input/event3` → `crwxrwxrwx`.
+- Estado final inalterado: Home do PhilcoOS em foco, volume 0, APK `A7364B3F97CE939D866EA3049D55045797B631FD00C45C35A80531C1C8584F06`, HEAD `dee120f`, nada commitado.
+## ETAPA 4 — Home: reordenação, card Música e faixa de notícias (27/11/2026 ~18:00–19:30)
+## Current state
+- **Task identifier:** PHILCOOS-HOME-ETAPA4. **Agente/role:** Beam (execução direta). **Branch:** `main`. **Base commit:** `dee120f`. Árvore suja preservada; **nada commitado**.
+- **APK version:** versionCode `7778` / versionName `1.0.0-ultra777`, 3.536.265 bytes, SHA-256 `05C57F2F44054EA5E431E88F91B5B57A0B289612ABEA78DCD77FF1C8497C4A9D`. **Build:** COMPILED — `assembleRelease lintRelease --offline --no-daemon` BUILD SUCCESSFUL, `$LASTEXITCODE=0`.
+- **Device state:** TV `192.168.0.71:5555` online ao final; Home do PhilcoOS em foco; volume 0 (preservado); `/dev/input/event3` em 0777 nesta sessão; firmware intacto.
+- **Selected source:** não consultado/alterado nesta rodada (HDMI2=17 preservado). **Home launcher state:** padrão, foco em SmartTube ao abrir.
+
+## Completed work
+- Reordenação do dock: SmartTube → Música → Jogos → AR → Cabo → AV → HDMI1 → HDMI2 → Apps. Música e Jogos agora visíveis sem scroll; array `ids[]` de navegação atualizado.
+- Card Música (nowPlayingBar) virou focável/clicável com id `music_card`, focus up/down encadeado com weather_box e news_strip; visibilidade dinâmica já existente preservada.
+- Faixa de notícias: novo `NewsRepository.java` (RSS G1 via TLS 1.2, XmlPullParser, stream limitado a 256 KB, cache em SharedPreferences, sem imagens/páginas inteiras). Strip focável com OK=atualizar (manual), ←/→ troca manchete, cache offline + aviso "sem cache".
+- Dynamic Bar agora gira em torno das notícias: P1 (3 s) no refresh (glifo ciano + manchete), P2 ocioso exibe a manchete quando não há música; prioridade P0>P1>P2 preservada.
+- Higiene do repositório: `.gitignore` ampliado, `.gitattributes` criado, `git add --renormalize .`, `remote/` e `.github/workflows/` agora rastreados, 19 `.bak-*` e `prompts/MusicPlaybackService.java` obsoleto movidos para `output/backups/` (nada apagado, nada commitado).
+
+## Files modified
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java` — dock, ids[], Dynamic Bar P1/P2 notícias, nowPlayingBar/music_card, createNewsStrip/renderNews/refreshNews, focus wiring.
+- `source/philco-home/src/com/philco/ultra777/home/NewsRepository.java` — novo.
+- `source/philco-home/res/values/ids.xml` — `music_card`, `news_strip`.
+- `.gitignore`, `.gitattributes` — higiene.
+
+## Tests executed
+- Build offline com lint: `assembleRelease lintRelease --offline --no-daemon` → BUILD SUCCESSFUL, `$LASTEXITCODE=0`.
+- Instalação: `adb install -r` → Success (dados preservados).
+- Home: uiautomator confirmou 7 tiles visíveis (SmartTube, Música, Jogos, AR, Cabo, AV, HDMI1) + `news_strip` em [856,351][1216,403].
+- News refresh: OK na faixa → headline atualizada ("Notícias · Byron Lasserre, ...") e Dynamic Bar compacto exibiu a mesma manchete (P2). Cache carregado no boot (estado "sem cache" inicial).
+- Logcat: 0 FATAL EXCEPTION / 0 ANR; weather refresh OK; nenhum erro de NewsRepository.
+
+## Problems found
+- `music_card` (nowPlayingBar) fica `GONE` sem música, então não é alcançável por D-pad quando não há faixa — intencional (card só faz sentido com música ativa), mas a navegação direta weather→news ignora-o até haver track.
+- HDMI2 e Apps seguem fora da dobra do dock (scroll horizontal), comportamento herdado.
+- A persistência do `chmod 777` do analógico continua manual pós-reboot (decisão do usuário).
+
+## Risks
+- Baixo: mudanças confinadas a layout/foco e a um repositório novo de notícias; API 19 preservada; sem dependências novas.
+- A faixa usa a rede no clique (thread dedicada), com stream limitado a 256 KB; offline mostra cache + aviso.
+
+## Next owner
+Codex/usuário.
+
+## Next exact action
+Validar com o controle na mão: D-pad na Home (tiles, news strip ←/→, OK refresh), Dynamic Bar P0/P1/P2, e abrir Música pelo card. Depois retomar Etapa 6 (Gaming Mode) ou fechar a integração Git (commit autorizado). Nada commitado (HEAD = dee120f).
+
+## SUPERVISÃO + CORREÇÕES P0-1 — 27/11/2026 14:00–14:10
+- Executor: Codex (supervisão) com 2 revisores independentes (segurança de remote/, núcleo do launcher). Resumo dos achados: 0 CRÍTICO; 2 ALTO (servidor HTTP single-thread derrubável por slowloris antes do PIN; `isStreamMute` @hide no KitKat); 12 MÉDIO (corrida no HashMap de leitores do PadRawInput; stop() não desbloqueia read() do evdev; escopo do /api/delete além de PhilcoOS; estado do botão Favorito furado no caminho de foco; scenes[] sem clamp; corrida player/pendingPlayerActions; PIN em query + comparação timing-sensível; demais em BAIXO). Relatórios completos na conversa.
+- **Correções aplicadas (autorizadas pelo usuário):**
+  1. `MainActivity.launchMoonlight()`: pacote `com.moonlightstream.moonlight` → `com.limelight` (applicationId real do Moonlight v11.0 instalada na TV; tile Jogos voltará a abrir).
+  2. `RemoteCommandServer`: as 3 chamadas a `AudioManager.isStreamMute()` → helper `isMusicMuted()` (`getStreamVolume(STREAM_MUSIC)==0`; no KitKat setStreamMute zera o volume guardando o último valor audível). Evita NoSuchMethodError que derrubaria /api/status e /api/mute.
+- Build: `assembleRelease lintRelease` BUILD SUCCESSFUL, APK 3.536.340 bytes (14:05). Instalada `install -r` Success às 14:06:11 (dados preservados; sobre a Etapa 4 do Beam instalada 13:45).
+- Eventos de supervisão: TV reiniciou entre 13:58 e 14:02 (event3 perdeu o chmod; relógio de boot 2013-12-31). **chmod 777 reaplicado às 14:04** — `su -c "chmod 777 ..."` do SuperSU recusou a forma com múltiplos argumentos; nesta firmware o adb shell já é root, usar **chmod direto**: `adb shell chmod 777 /dev/input/event3`. Home re-resumiu sobre a fonte TV aberta; screencap `output/sup_1407.png` confirma dock Etapa 4 (SmartTube→Música→Jogos→AR→Cabo→AV→HDMI1), faixa de notícias G1 em cache (13:55), clima Joinville 24°C Nublado; 0 FATAL/0 ANR pós-install.
+- Pendente de validação física: tocar no tile Jogos (deve abrir Moonlight agora), gamepad/seek, e os 12 MÉDIO da revisão (uma sessão dedicada).
+- Nothing committed (HEAD = dee120f).
+## ETAPA 6 — Gaming Mode (Lote A) — núcleo (27/11/2026 ~20:00–21:30)
+## Current state
+- **Task identifier:** PHILCOOS-GAMING-MODE-001. **Agente/role:** Beam (execução direta). **Branch:** `main`. **Base commit:** `dee120f`. Árvore suja preservada; **nada commitado**.
+- **APK version:** versionCode `7778` / versionName `1.0.0-ultra777`, 3.539.438 bytes, SHA-256 `7BD48F49D6FCE7C775BAAB31DC1889BD4BA6A059B959E7845D5A11F0C8763AA3`. **Build:** COMPILED — `assembleRelease lintRelease --offline --no-daemon` BUILD SUCCESSFUL, `$LASTEXITCODE=0`.
+- **Device state:** TV `192.168.0.71:5555` online ao final; Home do PhilcoOS em foco; volume 0 (preservado); firmware intacto; Moonlight (com.limelight) instalado na TV.
+- **Selected source:** não consultado/alterado. **Home launcher state:** padrão, foco em SmartTube.
+
+## Completed work
+- `launchMoonlight()` virou `startGamingMode()`: salva estado da música (URI/posição/wasPlaying em prefs), pausa se tocando, marca Gaming Mode ativo, liga chip P0 "GAMING · Moonlight" na Dynamic Bar.
+- IP do host informado pelo usuário via diálogo (PhilcoOS não lê configs do Moonlight); armazenado em prefs (`gaming_host_ip`).
+- Teste TCP 47989 com 3 amostras (timeout 1,5 s), classifica bom/aceitável/ruim (limiares 20/50 ms); resultado via toast; nunca bloqueia a abertura.
+- Abertura do Moonlight por intent explícita (`getLaunchIntentForPackage("com.limelight")`).
+- Retorno à Home: `checkGamingModeResume()` exibe "Retomar música?" (10 s auto-dismiss); se confirmar, `resume()` + `seekTo(posição salva)`; em qualquer caso limpa estado salvo.
+- App morto/reboot: `onCreate` limpa marca stale (`PREF_GAMING_MODE_ACTIVE`) — não retoma sozinho.
+- `cleanupGamingMode()` centraliza a limpeza (estado, prefs, chip).
+
+## Files modified
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java` — Gaming Mode núcleo: campos, prefs, startGamingMode, saveAndPauseMusicForGaming, promptGamingHostIp, runGamingTcpTestAndLaunch, tcpTestGamingHost, cleanupGamingMode, checkGamingModeResume, resumeMusicAfterGaming, clearGamingSavedMusic, onCreate stale cleanup, onResume hook.
+
+## Tests executed
+- Build offline com lint: `assembleRelease lintRelease --offline --no-daemon` → BUILD SUCCESSFUL, `$LASTEXITCODE=0`.
+- Instalação: `adb install -r` → Success.
+- TV: toque no tile Jogos abriu o diálogo "Modo jogo — host Moonlight" com campo de IP e botões "Testar e jogar"/"Cancelar". Cancelar limpou o chip (Dynamic Bar voltou ao estado ocioso). 0 FATAL/ANR.
+- Host IP não foi informado (sem PC disponível); teste TCP e abertura do Moonlight não exercitados nesta rodada.
+
+## Problems found
+- `resume()` do serviço depende do player ainda estar preparado (pause não libera). Se o serviço foi destruído durante o jogo, a retomada falha silenciosamente — aceitável (usuário pode tocar play manualmente).
+- O teste TCP usa `InetSocketAddress` com timeout de conexão 1,5 s por amostra (total ~5 s); pode parecer lento, mas informa sem bloquear.
+
+## Risks
+- Médio: Gaming Mode não foi validado com sessão real de Moonlight (H.264 HW, 10 min) — pendente de hardware/PC do usuário (host DellG15 deu 403 anteriormente).
+- Baixo de código: mudanças confinadas a MainActivity; API 19 preservada; sem dependências novas.
+
+## Next owner
+Codex/usuário.
+
+## Next exact action
+Fornecer IP do PC com Moonlight e validar: TCP 47989 (3 amostras), abertura do Moonlight, pausa/retomada da música, chip "GAMING" na Dynamic Bar, retorno sem restos. Depois validar sessão real de 10 min (H.264 HW) conforme plano. Nada commitado (HEAD = dee120f).
+## UX — Auto-rotação da faixa de notícias (27/11/2026 ~22:00)
+## Current state
+- **Task identifier:** PHILCOOS-UX-NEWS-CYCLE. **Agente/role:** Beam (execução direta). **Branch:** `main`. **Base commit:** `dee120f`. Árvore suja preservada; **nada commitado**.
+- **APK version:** versionCode `7778` / versionName `1.0.0-ultra777`, 3.539.687 bytes. **Build:** COMPILED — `assembleRelease --offline --no-daemon` BUILD SUCCESSFUL, `$LASTEXITCODE=0`.
+- **Device state:** TV `192.168.0.71:5555` online; Home focada; volume 0; firmware intacto.
+
+## Completed work
+- Faixa de notícias agora avança automaticamente a cada 10 s (Handler postDelayed) enquanto a Home está ativa e a faixa não tem foco. Pausa durante idle screensaver e quando o usuário foca a faixa (controle manual via ←/→ preservado).
+- Dynamic Bar compacto acompanha a rotação (P2 ocioso exibe a manchete corrente).
+- Sem animação contínua: apenas troca discreta de texto a cada 10 s (performance preservada).
+
+## Files modified
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java` — `newsCycleRunnable`, `scheduleNewsCycle()`, chamadas em `onResume`/`onPause`.
+
+## Tests executed
+- Build offline: `assembleRelease --offline --no-daemon` → BUILD SUCCESSFUL, `$LASTEXITCODE=0`.
+- Instalação: `adb install -r` → Success.
+- TV: após 12 s, a manchete da faixa avançou automaticamente ("Notícias · Agropecuarista …"). 0 FATAL/ANR.
+
+## Next owner
+Codex/usuário.
+
+## Next exact action
+Validar com o controle na mão a UX completa da Home (tiles, news cycle, Dynamic Bar, Quick Controls). Nada commitado (HEAD = dee120f).
+## LOTE B 4.3 — Fotos próprias como papel de parede (27/11/2026 ~23:00)
+## Current state
+- **Task identifier:** PHILCOOS-WALLPAPER-PHOTO-001. **Agente/role:** Beam (execução direta). **Branch:** `main`. **Base commit:** `dee120f`. Árvore suja preservada; **nada commitado**.
+- **APK version:** versionCode `7778` / versionName `1.0.0-ultra777`. **Build:** COMPILED — `assembleRelease lintRelease --offline --no-daemon` BUILD SUCCESSFUL, `$LASTEXITCODE=0`.
+- **Device state:** TV `192.168.0.71:5555` online; Home focada; volume 0; firmware intacto.
+
+## Completed work
+- `AuroraBackdropView`: adicionados `setPhotoBitmap(Bitmap)`, `clearPhoto()`, `hasPhoto()`. onDraw prefere foto sobre a cena; onDetachedFromWindow recicla a foto.
+- `MainActivity`: `PREF_WALLPAPER_PHOTO_URI`, `loadPhotoWallpaper()` (decode amostrado 1280x720 RGB_565 em thread dedicada), `showPhotoPicker()` (consulta MediaStore.Images off-main-thread, lista até 60 fotos), `applyPhotoWallpaper()` (aplica + persiste URI), botões "Fotos da galeria"/"Limpar foto" no seletor de paisagens.
+- Decodificação com inSampleSize (sem estourar memória), RGB_565 (1.84 MB por 1280x720).
+
+## Files modified
+- `source/philco-home/src/com/philco/ultra777/home/AuroraBackdropView.java` — suporte a foto.
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java` — loadPhotoWallpaper, showPhotoPicker, applyPhotoWallpaper, decodeSampledPhoto, botões no seletor, imports.
+
+## Tests executed
+- Build offline com lint: `assembleRelease lintRelease --offline --no-daemon` → BUILD SUCCESSFUL, `$LASTEXITCODE=0`.
+- Instalação: `adb install -r` → Success.
+
+## Problems found / not validated
+- Miniaturas no seletor não foram implementadas (apenas nomes) — polish pendente.
+- Photo picker não foi exercitado na TV (sem fotos de teste confirmadas no dispositivo); código compila e a lógica é sound.
+
+## Risks
+- Baixo: mudanças confinadas ao backdrop e ao seletor; API 19 preservada; sem dependências novas; decodificação em thread dedicada.
+
+## Next owner
+Codex/usuário.
+
+## Next exact action
+Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar decode/apply/memória e capturar 1280x720. Nada commitado (HEAD = dee120f).

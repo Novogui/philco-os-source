@@ -32,6 +32,7 @@ final class AuroraBackdropView extends View {
     private float shaderWidth = -1, shaderHeight = -1;
     private int scene = -1;
     private Bitmap wallpaper;
+    private Bitmap photoBitmap;
 
     AuroraBackdropView(Context context) {
         super(context);
@@ -46,6 +47,23 @@ final class AuroraBackdropView extends View {
     }
 
     int getScene() { return scene < 0 ? AURORA : scene; }
+
+    void setPhotoBitmap(Bitmap bitmap) {
+        Bitmap old = photoBitmap;
+        photoBitmap = bitmap;
+        if (old != null && old != bitmap && !old.isRecycled()) old.recycle();
+        invalidate();
+    }
+
+    void clearPhoto() {
+        Bitmap old = photoBitmap;
+        photoBitmap = null;
+        if (old != null && !old.isRecycled()) old.recycle();
+        loadWallpaper();
+        invalidate();
+    }
+
+    boolean hasPhoto() { return photoBitmap != null && !photoBitmap.isRecycled(); }
 
     private void loadWallpaper() {
         Bitmap next = null;
@@ -72,6 +90,9 @@ final class AuroraBackdropView extends View {
         Bitmap old = wallpaper;
         wallpaper = null;
         if (old != null && !old.isRecycled()) old.recycle();
+        Bitmap photo = photoBitmap;
+        photoBitmap = null;
+        if (photo != null && !photo.isRecycled()) photo.recycle();
         super.onDetachedFromWindow();
     }
 
@@ -80,7 +101,7 @@ final class AuroraBackdropView extends View {
         float width = getWidth(), height = getHeight();
         if (width <= 0 || height <= 0) return;
         ensureShaders(width, height);
-        Bitmap image = wallpaper;
+        Bitmap image = (photoBitmap != null && !photoBitmap.isRecycled()) ? photoBitmap : wallpaper;
         if (image != null && !image.isRecycled()) {
             drawCenterCrop(canvas, image, width, height);
         } else {

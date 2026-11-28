@@ -7,6 +7,7 @@ import android.annotation.SuppressLint;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.ContentUris;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -15,6 +16,7 @@ import android.content.ServiceConnection;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -38,7 +40,9 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.database.Cursor;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
@@ -58,6 +62,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -67,6 +72,7 @@ import org.json.JSONObject;
 import com.philco.ultra777.home.media.PlaybackState;
 import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
+import com.philco.ultra777.home.remote.RemoteCommandService;
 
 import java.io.BufferedReader;
 import java.io.FileReader;
@@ -102,8 +108,14 @@ public class MainActivity extends Activity {
     private static final String PREF_LON = "weather_lon";
     private static final String PREF_COORD_CITY = "weather_coord_city";
     private static final String PREF_SCENE = "wallpaper_scene";
+    private static final String PREF_WALLPAPER_PHOTO_URI = "wallpaper_photo_uri";
     private static final String PREF_SAVER_SCENE = "idle_saver_scene";
     private static final String PREF_SAVER_BACKLIGHT_ORIGINAL = "idle_saver_original_backlight";
+    private static final String PREF_GAMING_MODE_ACTIVE = "gaming_mode_active";
+    private static final String PREF_GAMING_SAVED_TRACK_URI = "gaming_saved_track_uri";
+    private static final String PREF_GAMING_SAVED_POSITION_MS = "gaming_saved_position_ms";
+    private static final String PREF_GAMING_SAVED_WAS_PLAYING = "gaming_saved_was_playing";
+    private static final String PREF_GAMING_HOST_IP = "gaming_host_ip";
     private static final String PREF_TEMP = "weather_temperature";
     private static final String PREF_TEMP_MAX = "weather_temperature_max";
     private static final String PREF_TEMP_MIN = "weather_temperature_min";
@@ -130,6 +142,23 @@ public class MainActivity extends Activity {
     private static final String SOURCE_CHANGE_ACTION = "com.realtek.TVSignalAlarm.SourceChange";
     private static final String VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION";
 
+    // ── Design Tokens (único ponto de verdade para cores/tipografia) ──
+    // Paleta Glass & Aurora (prototipo HTML), adaptada para API 19 / 512 MB RAM.
+    private static final int TOKEN_GOLD        = 0xFFD9B45E; // ouro principal
+    private static final int TOKEN_GOLD_LIGHT  = 0xFFF2D68D; // ouro claro
+    private static final int TOKEN_BG          = 0xFF080D11; // fundo escuro
+    private static final int TOKEN_PANEL_FILL  = 0xFF12171D; // painel vidro escuro
+    private static final int TOKEN_PANEL_STROKE= 0xFF3A424B; // borda painel
+    private static final int TOKEN_MUTED       = 0xFFAEB2B6; // texto secundário
+    private static final int TOKEN_CYAN        = 0xFF57D6D0; // destaque ciano
+    private static final int TOKEN_GREEN       = 0xFF50D3A0; // destaque verde
+    private static final int TOKEN_TEXT_WHITE  = 0xFFF5F3EE; // texto principal
+    private static final int TOKEN_TEXT_DIM    = 0xFFB9C1CD; // texto suave
+    private static final int TOKEN_FOCUS_RING  = 0xFFFFFFFF; // anel de foco D-pad
+    private static final android.graphics.Typeface TYPE_DISPLAY      = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
+    private static final android.graphics.Typeface TYPE_DISPLAY_THIN = android.graphics.Typeface.create("sans-serif-thin", android.graphics.Typeface.NORMAL);
+    private static final android.graphics.Typeface TYPE_DISPLAY_LIGHT= android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL);
+
     private AuroraBackdropView backdrop;
     private AlertDialog joystickControlDialog;
     private Dialog activeModalDialog;
@@ -154,6 +183,32 @@ public class MainActivity extends Activity {
     private ProgressBar nowPlayingProgress;
     private LinearLayout weatherCard;
     private LinearLayout nowPlayingBar;
+    private LinearLayout newsStrip;
+    private TextView newsHeadlineView;
+    private TextView newsMetaView;
+    private NewsRepository.Snapshot newsSnapshot;
+    private int newsIndex;
+    private long dynP1NewsExpireMs = 0;
+    private boolean newsRefreshing;
+    private final Runnable newsCycleRunnable = new Runnable() {
+        @Override public void run() {
+            if (!homeActive || isIdleScreensaverVisible()) { scheduleNewsCycle(); return; }
+            if (newsStrip != null && newsStrip.hasFocus()) { scheduleNewsCycle(); return; }
+            if (newsSnapshot != null && newsSnapshot.hasTitles()) {
+                int n = newsSnapshot.titles.size();
+                if (n > 1) {
+                    newsIndex = (newsIndex + 1) % n;
+                    renderNews();
+                    updateDynamicBar();
+                }
+            }
+            scheduleNewsCycle();
+        }
+    };
+    private void scheduleNewsCycle() {
+        foregroundHandler.removeCallbacks(newsCycleRunnable);
+        if (homeActive) foregroundHandler.postDelayed(newsCycleRunnable, 10000L);
+    }
     private MusicPlaybackService homeMusicService;
     private boolean homeMusicBound;
     private final Runnable homePlaybackProgressTick = new Runnable() {
@@ -210,6 +265,34 @@ public class MainActivity extends Activity {
     private String lastWifiSsid = "";
     private int lastVolumePercent = -1;
     private boolean lastVolumeMuted;
+    // Etapa 2: arbitragem de prioridades P0/P1/P2 na Dynamic Bar.
+    private boolean dynP0Muted = false;
+    private boolean dynP0WifiOff = false;
+    private boolean dynP0Gaming = false;
+    // Etapa 6 — Gaming Mode
+    private boolean gamingModeActive = false;
+    private String gamingSavedTrackUri = null;
+    private long gamingSavedPositionMs = 0L;
+    private boolean gamingSavedWasPlaying = false;
+    private String gamingHostIp = null;
+    private AlertDialog gamingResumeDialog = null;
+    private boolean dynP0Transfer = false;
+    private boolean dynP0Remote = false;
+    private String dynRemotePin = null;
+    private boolean remoteReceiverRegistered = false;
+    private final BroadcastReceiver remoteStateReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            boolean active = intent.getBooleanExtra(RemoteCommandService.EXTRA_ACTIVE, false);
+            boolean uploading = intent.getBooleanExtra(RemoteCommandService.EXTRA_UPLOADING, false);
+            String pin = intent.getStringExtra(RemoteCommandService.EXTRA_PIN);
+            dynRemotePin = pin;
+            setDynP0Remote(active);
+            setDynP0Transfer(uploading);
+            updateVolumeIndicator();
+        }
+    };
+    private long dynP1MusicExpireMs = 0;
+    private long dynP1VolumeExpireMs = 0;
     private final Runnable dynamicBarHide = new Runnable() {
         @Override public void run() { collapseDynamicBar(); }
     };
@@ -327,12 +410,20 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         try {
+            // Limpa marca de Gaming Mode stale (app morto/reboot): nao retoma sozinho.
+            SharedPreferences earlyPrefs = preferences();
+            if (earlyPrefs.getBoolean(PREF_GAMING_MODE_ACTIVE, false)) {
+                earlyPrefs.edit().putBoolean(PREF_GAMING_MODE_ACTIVE, false).apply();
+                gamingModeActive = false;
+                setDynP0Gaming(false);
+            }
             getWindow().requestFeature(Window.FEATURE_NO_TITLE);
             getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                     WindowManager.LayoutParams.FLAG_FULLSCREEN);
             setContentView(createHome());
             SharedPreferences prefs = preferences();
             backdrop.setScene(prefs.getInt(PREF_SCENE, AuroraBackdropView.AURORA));
+            loadPhotoWallpaper();
             updateClock();
             updateWeatherDisplay(null);
             updateSystemIndicators();
@@ -555,6 +646,11 @@ public class MainActivity extends Activity {
         nowPlayingParams.topMargin = dp(10);
         right.addView(nowPlayingBar, nowPlayingParams);
 
+        newsStrip = createNewsStrip();
+        LinearLayout.LayoutParams newsParams = new LinearLayout.LayoutParams(dp(360), dp(52));
+        newsParams.topMargin = dp(8);
+        right.addView(newsStrip, newsParams);
+
         brandView = text("PHILCO  /  ULTRA 777", 13, 0xDDEEF2FF,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
         brandView.setAllCaps(true);
@@ -619,12 +715,12 @@ public class MainActivity extends Activity {
         center.setGravity(Gravity.CENTER_HORIZONTAL);
         center.setClipChildren(false);
         center.setClipToPadding(false);
-        saverClockView = text("00:00", 150, Color.WHITE,
-                Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        saverClockView = text("00:00", 150, TOKEN_TEXT_WHITE,
+                TYPE_DISPLAY_THIN);
         saverClockView.setGravity(Gravity.CENTER_HORIZONTAL);
         center.addView(saverClockView, wrap());
-        saverDateView = text("", 24, 0xA6FFFFFF,
-                Typeface.create("sans-serif-light", Typeface.NORMAL));
+        saverDateView = text("", 24, TOKEN_MUTED,
+                TYPE_DISPLAY_LIGHT);
         saverDateView.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams date = wrap();
         date.topMargin = dp(8);
@@ -638,11 +734,11 @@ public class MainActivity extends Activity {
         saverWeatherGlyph.setImageResource(R.drawable.weather_cloud);
         saverWeatherGlyph.setAlpha(0.78f);
         weather.addView(saverWeatherGlyph, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        saverTemperatureView = text("--°C", 18, 0xCCFFFFFF, Typeface.create("sans-serif-light", Typeface.NORMAL));
+        saverTemperatureView = text("--°C", 18, TOKEN_TEXT_WHITE, TYPE_DISPLAY_LIGHT);
         LinearLayout.LayoutParams temperature = wrap();
         temperature.leftMargin = dp(8);
         weather.addView(saverTemperatureView, temperature);
-        saverWeatherView = text("", 15, 0x99FFFFFF, Typeface.create("sans-serif-light", Typeface.NORMAL));
+        saverWeatherView = text("", 15, TOKEN_MUTED, TYPE_DISPLAY_LIGHT);
         LinearLayout.LayoutParams condition = wrap();
         condition.leftMargin = dp(8);
         weather.addView(saverWeatherView, condition);
@@ -655,7 +751,7 @@ public class MainActivity extends Activity {
         overlay.addView(center, centerParams);
 
         // Status is a bare Wi-Fi glyph with real signal levels: information without chrome.
-        saverWifiGlyph = new TvGlyphView(this, TvGlyphView.WIFI, 0xFFF2F6FC);
+        saverWifiGlyph = new TvGlyphView(this, TvGlyphView.WIFI, TOKEN_TEXT_WHITE);
         saverWifiGlyph.setAlpha(0.55f);
         FrameLayout.LayoutParams wifiParams = new FrameLayout.LayoutParams(dp(20), dp(20),
                 Gravity.TOP | Gravity.RIGHT);
@@ -663,7 +759,7 @@ public class MainActivity extends Activity {
         wifiParams.rightMargin = dp(44);
         overlay.addView(saverWifiGlyph, wifiParams);
 
-        saverCountdownView = text("", 14, 0x73FFFFFF, Typeface.create("sans-serif-light", Typeface.NORMAL));
+        saverCountdownView = text("", 14, TOKEN_MUTED, TYPE_DISPLAY_LIGHT);
         saverCountdownView.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams countdownParams = new FrameLayout.LayoutParams(-1, -2,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -675,13 +771,12 @@ public class MainActivity extends Activity {
         saverNowPlayingBar.setOrientation(LinearLayout.VERTICAL);
         saverNowPlayingBar.setGravity(Gravity.CENTER_HORIZONTAL);
         saverNowPlayingBar.setPadding(dp(24), 0, dp(24), 0);
-        saverNowPlayingTitleView = text("", 17, 0xE6FFFFFF,
-                Typeface.create("sans-serif-light", Typeface.NORMAL));
+        saverNowPlayingTitleView = text("", 17, TOKEN_TEXT_WHITE, TYPE_DISPLAY_LIGHT);
         saverNowPlayingTitleView.setSingleLine(true);
         saverNowPlayingTitleView.setEllipsize(TextUtils.TruncateAt.END);
         saverNowPlayingTitleView.setGravity(Gravity.CENTER);
         saverNowPlayingBar.addView(saverNowPlayingTitleView, new LinearLayout.LayoutParams(-2, dp(26)));
-        saverNowPlayingArtistView = text("", 14, 0x8CFFFFFF, Typeface.create("sans-serif-light", Typeface.NORMAL));
+        saverNowPlayingArtistView = text("", 14, TOKEN_MUTED, TYPE_DISPLAY_LIGHT);
         saverNowPlayingArtistView.setSingleLine(true);
         saverNowPlayingArtistView.setEllipsize(TextUtils.TruncateAt.END);
         saverNowPlayingArtistView.setGravity(Gravity.CENTER);
@@ -692,7 +787,7 @@ public class MainActivity extends Activity {
         progress.addView(saverNowPlayingProgressTrack,
                 new FrameLayout.LayoutParams(-1, dp(2), Gravity.CENTER_VERTICAL));
         saverNowPlayingProgressFill = new View(this);
-        saverNowPlayingProgressFill.setBackgroundColor(0xFFFFC857);
+        saverNowPlayingProgressFill.setBackgroundColor(TOKEN_GOLD);
         FrameLayout.LayoutParams fillParams = new FrameLayout.LayoutParams(0, dp(2), Gravity.LEFT | Gravity.CENTER_VERTICAL);
         progress.addView(saverNowPlayingProgressFill, fillParams);
         LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(240), dp(2));
@@ -720,11 +815,11 @@ public class MainActivity extends Activity {
         dynamicBarCompact.setGravity(Gravity.CENTER_VERTICAL);
         dynamicBarCompact.setMinimumWidth(dp(260));
         dynamicBarCompact.setPadding(dp(14), dp(7), dp(16), dp(7));
-        dynamicBarCompact.setBackgroundDrawable(barPanel(0xB80E121A, 0x28FFFFFF, dp(30), dp(1)));
-        dynCompactGlyph = new TvGlyphView(this, TvGlyphView.MUSIC, 0xFFE8C878);
+        dynamicBarCompact.setBackgroundDrawable(barPanel(TOKEN_PANEL_FILL, TOKEN_PANEL_STROKE, dp(30), dp(1)));
+        dynCompactGlyph = new TvGlyphView(this, TvGlyphView.MUSIC, TOKEN_GOLD);
         dynCompactGlyph.setBackgroundDrawable(barPanel(0x14FFFFFF, 0, dp(12), 0));
         dynamicBarCompact.addView(dynCompactGlyph, new LinearLayout.LayoutParams(dp(38), dp(38)));
-        dynCompactLabel = text("", 13, 0xFFEDEFF4, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        dynCompactLabel = text("", 13, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
         dynCompactLabel.setSingleLine(true);
         dynCompactLabel.setEllipsize(TextUtils.TruncateAt.END);
         dynCompactLabel.setMaxWidth(dp(574));
@@ -737,14 +832,14 @@ public class MainActivity extends Activity {
         dynamicBarExpanded.setOrientation(LinearLayout.VERTICAL);
         dynamicBarExpanded.setGravity(Gravity.CENTER_HORIZONTAL);
         dynamicBarExpanded.setPadding(dp(20), dp(10), dp(20), dp(10));
-        dynamicBarExpanded.setBackgroundDrawable(barPanel(0xF00D1117, 0x4DE8C878, dp(22), dp(1)));
+        dynamicBarExpanded.setBackgroundDrawable(barPanel(TOKEN_PANEL_FILL, TOKEN_PANEL_STROKE, dp(22), dp(1)));
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
-        dynVolumeGlyphExpanded = new TvGlyphView(this, TvGlyphView.VOLUME, 0xFFEDEFF4);
+        dynVolumeGlyphExpanded = new TvGlyphView(this, TvGlyphView.VOLUME, TOKEN_TEXT_WHITE);
         row.addView(dynVolumeGlyphExpanded, new LinearLayout.LayoutParams(dp(18), dp(18)));
-        dynVolumeLabel = text("--", 13, 0xFFEDEFF4, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        dynVolumeLabel = text("--", 13, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
         LinearLayout.LayoutParams volumeLabel = wrap();
         volumeLabel.leftMargin = dp(7);
         row.addView(dynVolumeLabel, volumeLabel);
@@ -753,7 +848,7 @@ public class MainActivity extends Activity {
         FrameLayout volumeTrack = new FrameLayout(this);
         volumeTrack.addView(dynVolumeTrack, new FrameLayout.LayoutParams(-1, dp(4), Gravity.CENTER_VERTICAL));
         dynVolumeFill = new View(this);
-        dynVolumeFill.setBackgroundColor(0xFFE8C878);
+        dynVolumeFill.setBackgroundColor(TOKEN_GOLD);
         volumeTrack.addView(dynVolumeFill, new FrameLayout.LayoutParams(0, dp(4), Gravity.LEFT | Gravity.CENTER_VERTICAL));
         LinearLayout.LayoutParams volumeTrackParams = new LinearLayout.LayoutParams(dp(84), dp(10));
         volumeTrackParams.leftMargin = dp(8);
@@ -761,7 +856,7 @@ public class MainActivity extends Activity {
 
         row.addView(barDivider());
 
-        dynOutputLabel = text("Alto-falante da TV", 13, 0xFFD8DEE9, Typeface.create("sans-serif-light", Typeface.NORMAL));
+        dynOutputLabel = text("Alto-falante da TV", 13, TOKEN_TEXT_DIM, TYPE_DISPLAY_LIGHT);
         dynOutputLabel.setSingleLine(true);
         dynOutputLabel.setEllipsize(TextUtils.TruncateAt.END);
         dynOutputLabel.setMaxWidth(dp(140));
@@ -769,9 +864,9 @@ public class MainActivity extends Activity {
 
         row.addView(barDivider());
 
-        dynWifiGlyphExpanded = new TvGlyphView(this, TvGlyphView.WIFI, 0xFFEDEFF4);
+        dynWifiGlyphExpanded = new TvGlyphView(this, TvGlyphView.WIFI, TOKEN_TEXT_WHITE);
         row.addView(dynWifiGlyphExpanded, new LinearLayout.LayoutParams(dp(18), dp(18)));
-        dynWifiLabel = text("Wi-Fi", 13, 0xFFEDEFF4, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        dynWifiLabel = text("Wi-Fi", 13, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
         dynWifiLabel.setSingleLine(true);
         dynWifiLabel.setEllipsize(TextUtils.TruncateAt.END);
         dynWifiLabel.setMaxWidth(dp(140));
@@ -780,7 +875,7 @@ public class MainActivity extends Activity {
         row.addView(dynWifiLabel, wifiLabel);
         dynamicBarExpanded.addView(row, wrap());
 
-        dynNowLabel = text("", 13, 0xCCE8C878, Typeface.create("sans-serif-light", Typeface.NORMAL));
+        dynNowLabel = text("", 13, TOKEN_GOLD_LIGHT, TYPE_DISPLAY_LIGHT);
         dynNowLabel.setSingleLine(true);
         dynNowLabel.setEllipsize(TextUtils.TruncateAt.END);
         dynNowLabel.setGravity(Gravity.CENTER);
@@ -873,22 +968,87 @@ public class MainActivity extends Activity {
         String output = audioOutputLabel();
 
         if (dynCompactGlyph != null && dynCompactLabel != null) {
-            if (hasTrack) {
-                dynCompactGlyph.setVisibility(View.VISIBLE);
-                dynCompactGlyph.setColor(playing ? 0xFFE8C878 : 0xFFB8C2D1);
-                String title = state.track.title == null ? "Música" : state.track.title;
-                dynCompactLabel.setText(title + (playing ? "  ·  tocando" : "  ·  pausada"));
-                dynCompactLabel.setTextColor(playing ? 0xFFEDEFF4 : 0xB3EDEFF4);
+            int priority = dynGetPriority();
+            long now = SystemClock.elapsedRealtime();
+            boolean p1Music = dynP1MusicExpireMs > now;
+            boolean p1Volume = dynP1VolumeExpireMs > now;
+
+            if (priority == 0) {
+                // P0: estado persistente (mudo, Wi-Fi off, gaming, transferencia)
+                if (dynP0Muted) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(TOKEN_GOLD);
+                    dynCompactLabel.setText("Áudio silenciado");
+                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                } else if (dynP0WifiOff) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(0xFFFF8A80);
+                    dynCompactLabel.setText("Sem conexão Wi-Fi");
+                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                } else if (dynP0Gaming) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(TOKEN_GOLD);
+                    dynCompactLabel.setText("GAMING · Moonlight");
+                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                } else if (dynP0Transfer) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(TOKEN_CYAN);
+                    dynCompactLabel.setText("Transferência Wi-Fi ativa");
+                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                } else if (dynP0Remote) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(TOKEN_GOLD);
+                    dynCompactLabel.setText("Central remota"
+                            + (dynRemotePin == null ? " ativa" : " \u00B7 " + dynRemotePin));
+                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                }
+            } else if (priority == 1 && (p1Music || p1Volume || dynP1NewsExpireMs > now)) {
+                // P1: interação imediata (música, volume ou notícias)
+                if (p1Music && hasTrack) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(playing ? TOKEN_GOLD : 0xFFB8C2D1);
+                    String title = state.track.title == null ? "Música" : state.track.title;
+                    dynCompactLabel.setText(title + (playing ? "  ·  tocando" : "  ·  pausada"));
+                    dynCompactLabel.setTextColor(playing ? TOKEN_TEXT_WHITE : TOKEN_TEXT_DIM);
+                } else if (p1Volume) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(TOKEN_GOLD);
+                    dynCompactLabel.setText("Volume " + Math.max(0, lastVolumePercent) + "%");
+                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                } else if (dynP1NewsExpireMs > now && newsSnapshot != null && newsSnapshot.hasTitles()) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(TOKEN_CYAN);
+                    String headline = newsSnapshot.titles.get(newsIndex < 0 ? 0
+                            : (newsIndex % newsSnapshot.titles.size()));
+                    dynCompactLabel.setText("Notícias · " + headline);
+                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                }
             } else {
-                dynCompactGlyph.setVisibility(View.GONE);
-                String source = brandView != null ? brandView.getText().toString() : "";
-                int dot = source.lastIndexOf('·');
-                String activeSource = dot >= 0 && dot + 1 < source.length()
-                        ? source.substring(dot + 1).trim() : "PhilcoOS";
-                String compactText = activeSource + "  ·  " + output;
-                if (wifiSignal != null && !wifiSignal.connected) compactText += "  ·  Sem Wi-Fi";
-                dynCompactLabel.setText(compactText);
-                dynCompactLabel.setTextColor(0xCCE8EDF6);
+                // P2: estado ocioso
+                if (hasTrack) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(playing ? TOKEN_GOLD : 0xFFB8C2D1);
+                    String title = state.track.title == null ? "Música" : state.track.title;
+                    dynCompactLabel.setText(title + (playing ? "  ·  tocando" : "  ·  pausada"));
+                    dynCompactLabel.setTextColor(playing ? TOKEN_TEXT_WHITE : TOKEN_TEXT_DIM);
+                } else if (newsSnapshot != null && newsSnapshot.hasTitles()) {
+                    dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setColor(TOKEN_CYAN);
+                    String headline = newsSnapshot.titles.get(newsIndex < 0 ? 0
+                            : (newsIndex % newsSnapshot.titles.size()));
+                    dynCompactLabel.setText("Notícias · " + headline);
+                    dynCompactLabel.setTextColor(TOKEN_TEXT_DIM);
+                } else {
+                    dynCompactGlyph.setVisibility(View.GONE);
+                    String source = brandView != null ? brandView.getText().toString() : "";
+                    int dot = source.lastIndexOf('·');
+                    String activeSource = dot >= 0 && dot + 1 < source.length()
+                            ? source.substring(dot + 1).trim() : "PhilcoOS";
+                    String compactText = activeSource + "  ·  " + output;
+                    if (wifiSignal != null && !wifiSignal.connected) compactText += "  ·  Sem Wi-Fi";
+                    dynCompactLabel.setText(compactText);
+                    dynCompactLabel.setTextColor(TOKEN_TEXT_DIM);
+                }
             }
         }
         if (!dynamicBarExpandedVisible) return;
@@ -924,6 +1084,53 @@ public class MainActivity extends Activity {
                 }
             }
         }
+    }
+
+    // ── Etapa 2: arbitragem de prioridades P0/P1/P2 ──
+    private int dynGetPriority() {
+        if (dynP0Muted || dynP0WifiOff || dynP0Gaming || dynP0Transfer || dynP0Remote) return 0;
+        long now = SystemClock.elapsedRealtime();
+        if (dynP1MusicExpireMs > now || dynP1VolumeExpireMs > now || dynP1NewsExpireMs > now) return 1;
+        return 2;
+    }
+
+    public void setDynP0Muted(boolean on) {
+        if (dynP0Muted == on) return;
+        dynP0Muted = on;
+        updateDynamicBar();
+    }
+
+    public void setDynP0WifiOff(boolean on) {
+        if (dynP0WifiOff == on) return;
+        dynP0WifiOff = on;
+        updateDynamicBar();
+    }
+
+    public void setDynP0Gaming(boolean on) {
+        if (dynP0Gaming == on) return;
+        dynP0Gaming = on;
+        updateDynamicBar();
+    }
+
+    public void setDynP0Transfer(boolean on) {
+        if (dynP0Transfer == on) return;
+        dynP0Transfer = on;
+        updateDynamicBar();
+    }
+
+    private void setDynP0Remote(boolean on) {
+        dynP0Remote = on;
+        updateDynamicBar();
+    }
+
+    public void setDynP1Music(long expireMs) {
+        dynP1MusicExpireMs = expireMs;
+        updateDynamicBar();
+    }
+
+    public void setDynP1Volume(long expireMs) {
+        dynP1VolumeExpireMs = expireMs;
+        updateDynamicBar();
     }
 
     private boolean isIdleScreensaverVisible() {
@@ -1293,10 +1500,8 @@ public class MainActivity extends Activity {
         // Full-width viewport plus the original 64dp safe margins keeps all eight tiles visible.
         row.setPadding(dp(64), dp(8), dp(64), dp(8));
         row.setClipChildren(false);
-        addTile(row, "SmartTube", "YouTube", TvGlyphView.PLAY, 0xFFFF4B55,
-                R.id.tile_smarttube, new View.OnClickListener() {
-                    @Override public void onClick(View v) { launchSmartTube(); }
-                });
+        // Ordem: entradas primeiro (AR, Cabo, AV, HDMI1, HDMI2), depois Apps e Jogos,
+        // e Música por último (à direita) para que swipar à direita abra o player.
         addTile(row, "AR", "TV aberta", TvGlyphView.ANTENNA, 0xFF5DB7FF,
                 R.id.tile_ar, new View.OnClickListener() {
                     @Override public void onClick(View v) { switchInputOrOpenMenu("TV aberta", 27, true); }
@@ -1320,6 +1525,14 @@ public class MainActivity extends Activity {
         addTile(row, "Apps", "Sistema", TvGlyphView.APPS, 0xFFF27CC4,
                 R.id.tile_apps, new View.OnClickListener() {
                     @Override public void onClick(View v) { showAppDrawer(); }
+                });
+        addTile(row, "Jogos", "Moonlight", TvGlyphView.PLAY, 0xFF9B5DE5,
+                R.id.tile_games, new View.OnClickListener() {
+                    @Override public void onClick(View v) { launchMoonlight(); }
+                });
+        addTile(row, "SmartTube", "YouTube", TvGlyphView.PLAY, 0xFFFF4B55,
+                R.id.tile_smarttube, new View.OnClickListener() {
+                    @Override public void onClick(View v) { launchSmartTube(); }
                 });
         addTile(row, "Música", "Player local", TvGlyphView.MUSIC, 0xFFFFC857,
                 R.id.tile_settings, new View.OnClickListener() {
@@ -1361,8 +1574,8 @@ public class MainActivity extends Activity {
         tile.setBackgroundDrawable(glassBackground(false, accent, 23));
         tile.setOnFocusChangeListener(focusListener(accent, 23));
         tile.setOnClickListener(action);
-        int[] ids = {R.id.tile_smarttube, R.id.tile_ar, R.id.tile_cable, R.id.tile_av,
-                R.id.tile_hdmi1, R.id.tile_hdmi2, R.id.tile_apps, R.id.tile_settings};
+        int[] ids = {R.id.tile_smarttube, R.id.tile_settings, R.id.tile_games, R.id.tile_ar,
+                R.id.tile_cable, R.id.tile_av, R.id.tile_hdmi1, R.id.tile_hdmi2, R.id.tile_apps};
         int index = 0;
         while (index < ids.length && ids[index] != id) index++;
         int left = ids[(index + ids.length - 1) % ids.length];
@@ -1395,39 +1608,36 @@ public class MainActivity extends Activity {
                 }
             });
         }
+        // Etapa 4: icone maior (39dp) conforme prototipo HTML.
         View icon = (glyph == TvGlyphView.HDMI1 || glyph == TvGlyphView.HDMI2)
                 ? createHdmiPortIcon(glyph == TvGlyphView.HDMI1 ? "1" : "2", accent)
                 : new TvGlyphView(this, glyph, accent);
-        tile.addView(icon, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(39), dp(39)));
         if (id == R.id.tile_settings) {
-            // Music tile: the name carries a chevron so the full-screen page to the
-            // right is discoverable without a contentDescription change.
             LinearLayout titleRow = new LinearLayout(this);
             titleRow.setGravity(Gravity.CENTER);
-            TextView musicName = text(title, 15, Color.WHITE,
-                    Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            TextView musicName = text(title, 15, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
             titleRow.addView(musicName, wrap());
             TextView chevron = text("›", 17, accent,
                     Typeface.create("sans-serif-medium", Typeface.NORMAL));
             chevron.setPadding(dp(3), 0, 0, 0);
             titleRow.addView(chevron, wrap());
             LinearLayout.LayoutParams musicTitleParams = wrap();
-            musicTitleParams.topMargin = dp(5);
+            musicTitleParams.topMargin = dp(6);
             tile.addView(titleRow, musicTitleParams);
         } else {
-            TextView titleView = text(title, 15, Color.WHITE,
-                    Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            TextView titleView = text(title, 15, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
             titleView.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams titleParams = wrap();
-            titleParams.topMargin = dp(5);
+            titleParams.topMargin = dp(6);
             tile.addView(titleView, titleParams);
         }
-        TextView subView = text(subtitle, 12, 0xFFDCE2F0,
-                Typeface.create("sans-serif", Typeface.NORMAL));
+        TextView subView = text(subtitle, 12, TOKEN_MUTED, Typeface.create("sans-serif", Typeface.NORMAL));
         subView.setGravity(Gravity.CENTER);
         tile.addView(subView, wrap());
-        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(130), dp(135));
-        tileParams.leftMargin = (id == R.id.tile_smarttube ? 0 : dp(16));
+        // Etapa 4: cards grandes (aproximadamente 160x170dp) conforme prototipo HTML.
+        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(160), dp(170));
+        tileParams.leftMargin = (id == R.id.tile_smarttube ? 0 : dp(20));
         tileParams.rightMargin = 0;
         row.addView(tile, tileParams);
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
@@ -1465,7 +1675,7 @@ public class MainActivity extends Activity {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(focused ? 0xE52C3A4D : 0xD0101926);
         shape.setCornerRadius(dp(radiusDp));
-        shape.setStroke(dp(focused ? 2.5f : 1f), focused ? 0xFFF8FCFF : ((accent & 0x00FFFFFF) | 0x77000000));
+        shape.setStroke(dp(focused ? 2.5f : 1f), focused ? TOKEN_FOCUS_RING : ((accent & 0x00FFFFFF) | 0x77000000));
         return shape;
     }
 
@@ -1498,9 +1708,29 @@ public class MainActivity extends Activity {
         bar.setPadding(dp(9), dp(3), dp(9), dp(3));
         bar.setBackgroundDrawable(glassBackground(false, 0xFFD6BC75, 17));
         bar.setVisibility(View.GONE);
+        bar.setId(R.id.music_card);
+        bar.setFocusable(true);
+        bar.setFocusableInTouchMode(true);
         bar.setClickable(true);
         bar.setOnClickListener(v -> openMusicPage());
-        bar.setContentDescription("Mini player. Abrir Música");
+        // D-pad real: direita também abre Música (o stick chega pelo
+        // dispatchSyntheticDpad, que não passa por OnKeyListener).
+        bar.setOnKeyListener(new View.OnKeyListener() {
+            @Override public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                        && event.getAction() == KeyEvent.ACTION_DOWN) {
+                    openMusicPage();
+                    return true;
+                }
+                return false;
+            }
+        });
+        bar.setContentDescription("Mini player. OK ou direita abre Música");
+        bar.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean focused) {
+                v.setBackgroundDrawable(glassBackground(focused, 0xFFD6BC75, 17));
+            }
+        });
 
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1550,7 +1780,9 @@ public class MainActivity extends Activity {
         nowPlayingPlayPause.setNextFocusUpId(R.id.weather_box);
         nowPlayingPlayPause.setNextFocusDownId(R.id.tile_settings);
         View weatherBox = findViewById(R.id.weather_box);
-        if (weatherBox != null) weatherBox.setNextFocusDownId(R.id.tile_smarttube);
+        if (weatherBox != null) weatherBox.setNextFocusDownId(R.id.news_strip);
+        bar.setNextFocusUpId(R.id.weather_box);
+        bar.setNextFocusDownId(R.id.news_strip);
         row.addView(nowPlayingPlayPause, new LinearLayout.LayoutParams(dp(36), dp(42)));
         nowPlayingNext = createNowPlayingSkipButton("▶|", "Próxima faixa");
         nowPlayingNext.setOnClickListener(v -> skipHomeTrack(true));
@@ -1594,7 +1826,9 @@ public class MainActivity extends Activity {
         nowPlayingBar.setVisibility(active ? View.VISIBLE : View.GONE);
         View weatherBox = findViewById(R.id.weather_box);
         if (weatherBox != null) weatherBox.setNextFocusDownId(active
-                ? nowPlayingPlayPause.getId() : R.id.tile_smarttube);
+                ? R.id.music_card : R.id.news_strip);
+        if (nowPlayingBar != null) nowPlayingBar.setNextFocusDownId(R.id.news_strip);
+        if (newsStrip != null) newsStrip.setNextFocusDownId(R.id.tile_smarttube);
         if (!active) return;
 
         String title = TextUtils.isEmpty(state.track.title) ? "Faixa sem título" : state.track.title;
@@ -1607,12 +1841,118 @@ public class MainActivity extends Activity {
         nowPlayingProgress.setProgress(state.durationMs > 0
                 ? (int)((long)state.positionMs * nowPlayingProgress.getMax() / state.durationMs) : 0);
         nowPlayingBar.setContentDescription(title + " — " + state.track.artist + ". "
-                + (playing ? "Tocando agora. OK abre Música." : "Pausada. OK abre Música."));
+                + (playing ? "Tocando agora. OK ou direita abre Música." : "Pausada. OK ou direita abre Música."));
     }
 
     private void openMusicPage() {
         try { startActivity(new Intent(this, com.philco.ultra777.home.media.MusicActivity.class)); }
         catch (Throwable t) { Log.e(TAG, "Could not open Music from Home mini-player", t); }
+    }
+
+    private LinearLayout createNewsStrip() {
+        LinearLayout strip = new LinearLayout(this);
+        strip.setId(R.id.news_strip);
+        strip.setOrientation(LinearLayout.VERTICAL);
+        strip.setGravity(Gravity.CENTER_VERTICAL);
+        strip.setPadding(dp(10), dp(6), dp(10), dp(6));
+        strip.setBackgroundDrawable(glassBackground(false, 0xFF57D6D0, 14));
+        strip.setFocusable(true);
+        strip.setFocusableInTouchMode(true);
+        strip.setClickable(true);
+        strip.setContentDescription("Faixa de notícias. OK atualiza; esquerda/direita muda a manchete.");
+        strip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View v, boolean focused) {
+                v.setBackgroundDrawable(glassBackground(focused, 0xFF57D6D0, 14));
+            }
+        });
+        strip.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { refreshNews(true); }
+        });
+        strip.setOnKeyListener(new View.OnKeyListener() {
+            @Override public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                if (newsSnapshot == null || !newsSnapshot.hasTitles()) return false;
+                int n = newsSnapshot.titles.size();
+                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    newsIndex = (newsIndex - 1 + n) % n;
+                    renderNews();
+                    return true;
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    newsIndex = (newsIndex + 1) % n;
+                    renderNews();
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        newsHeadlineView = text("Notícias · OK para atualizar", 13, Color.WHITE,
+                Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        newsHeadlineView.setSingleLine(true);
+        newsHeadlineView.setEllipsize(TextUtils.TruncateAt.END);
+        strip.addView(newsHeadlineView, new LinearLayout.LayoutParams(-1, -2));
+
+        newsMetaView = text("Toque OK para buscar", 11, 0xFFB8C2D1,
+                Typeface.create("sans-serif", Typeface.NORMAL));
+        newsMetaView.setSingleLine(true);
+        newsMetaView.setEllipsize(TextUtils.TruncateAt.END);
+        strip.addView(newsMetaView, new LinearLayout.LayoutParams(-1, -2));
+
+        // Carrega cache inicial sem rede.
+        newsSnapshot = NewsRepository.loadCached(this);
+        newsIndex = 0;
+        renderNews();
+        strip.setNextFocusUpId(R.id.music_card);
+        strip.setNextFocusDownId(R.id.tile_smarttube);
+        if (nowPlayingBar != null) nowPlayingBar.setNextFocusDownId(R.id.news_strip);
+        return strip;
+    }
+
+    private void renderNews() {
+        if (newsHeadlineView == null) return;
+        if (newsMetaView == null) return;
+        if (newsSnapshot == null || !newsSnapshot.hasTitles()) {
+            newsHeadlineView.setText("Notícias · sem cache");
+            newsMetaView.setText(newsSnapshot != null && newsSnapshot.error != null
+                    ? newsSnapshot.error : "OK para atualizar");
+            return;
+        }
+        int n = newsSnapshot.titles.size();
+        if (newsIndex < 0 || newsIndex >= n) newsIndex = 0;
+        newsHeadlineView.setText("Notícias · " + newsSnapshot.titles.get(newsIndex));
+        String time = newsSnapshot.updatedAt > 0
+                ? new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                        .format(new java.util.Date(newsSnapshot.updatedAt))
+                : "--:--";
+        String meta = newsSnapshot.source + " · atualizado " + time;
+        if (newsSnapshot.fromCache) meta += " · cache";
+        newsMetaView.setText(meta);
+    }
+
+    private void refreshNews(final boolean userTriggered) {
+        if (newsRefreshing) return;
+        newsRefreshing = true;
+        if (userTriggered) {
+            dynP1NewsExpireMs = SystemClock.elapsedRealtime() + 3000L;
+            updateDynamicBar();
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final NewsRepository.Snapshot snap = NewsRepository.refresh(MainActivity.this);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        newsRefreshing = false;
+                        if (isFinishing()) return;
+                        newsSnapshot = snap;
+                        newsIndex = 0;
+                        renderNews();
+                        updateDynamicBar();
+                        if (snap.error != null) Log.w(TAG, "News refresh: " + snap.error);
+                    }
+                });
+            }
+        }, "news-refresh").start();
     }
 
     private TextView createNowPlayingSkipButton(String glyph, String description) {
@@ -2293,6 +2633,31 @@ public class MainActivity extends Activity {
                 }
             });
 
+            // Etapa 4.3: fotos proprias como papel de parede.
+            LinearLayout photoRow = new LinearLayout(this);
+            photoRow.setOrientation(LinearLayout.HORIZONTAL);
+            photoRow.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams photoRowParams = new LinearLayout.LayoutParams(-1, -2);
+            photoRowParams.topMargin = dp(12);
+            Button photoButton = new Button(this);
+            photoButton.setText("Fotos da galeria");
+            photoButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { dialog.dismiss(); showPhotoPicker(); }
+            });
+            photoRow.addView(photoButton, new LinearLayout.LayoutParams(0, -2, 1f));
+            Button clearButton = new Button(this);
+            clearButton.setText("Limpar foto");
+            clearButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    preferences().edit().remove(PREF_WALLPAPER_PHOTO_URI).apply();
+                    if (backdrop != null) backdrop.clearPhoto();
+                    toast("Paisagem padrão restaurada.");
+                    dialog.dismiss();
+                }
+            });
+            photoRow.addView(clearButton, new LinearLayout.LayoutParams(0, -2, 1f));
+            panel.addView(photoRow, photoRowParams);
+
             dialog.setContentView(panel);
             dialog.show();
             Window window = dialog.getWindow();
@@ -2305,6 +2670,112 @@ public class MainActivity extends Activity {
                         WindowManager.LayoutParams.WRAP_CONTENT);
             }
         } catch (Throwable t) { Log.e(TAG, "Could not show landscape picker", t); toast("Paisagens indisponíveis."); }
+    }
+
+    private void loadPhotoWallpaper() {
+        String uri = preferences().getString(PREF_WALLPAPER_PHOTO_URI, null);
+        if (uri == null || uri.trim().length() == 0) return;
+        final String target = uri;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                Bitmap bmp = decodeSampledPhoto(target, 1280, 720);
+                if (bmp == null) return;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing() || backdrop == null) { if (bmp != null && !bmp.isRecycled()) bmp.recycle(); return; }
+                        backdrop.setPhotoBitmap(bmp);
+                    }
+                });
+            }
+        }, "photo-wallpaper-load").start();
+    }
+
+    private Bitmap decodeSampledPhoto(String uriString, int reqWidth, int reqHeight) {
+        try {
+            android.net.Uri uri = android.net.Uri.parse(uriString);
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            InputStream first = getContentResolver().openInputStream(uri);
+            if (first == null) return null;
+            BitmapFactory.decodeStream(first, null, opts);
+            try { first.close(); } catch (Throwable ignored) {}
+            int scale = 1;
+            while (opts.outWidth / scale > reqWidth || opts.outHeight / scale > reqHeight) scale *= 2;
+            opts.inJustDecodeBounds = false;
+            opts.inSampleSize = Math.max(1, scale);
+            opts.inPreferredConfig = Bitmap.Config.RGB_565;
+            opts.inDither = true;
+            InputStream second = getContentResolver().openInputStream(uri);
+            if (second == null) return null;
+            Bitmap bmp = BitmapFactory.decodeStream(second, null, opts);
+            try { second.close(); } catch (Throwable ignored) {}
+            return bmp;
+        } catch (Throwable t) { Log.w(TAG, "Could not decode photo wallpaper", t); return null; }
+    }
+
+    private void showPhotoPicker() {
+        if (isFinishing()) return;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final ArrayList<String> names = new ArrayList<String>();
+                final ArrayList<String> uris = new ArrayList<String>();
+                Cursor cursor = null;
+                try {
+                    String[] projection = { MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME };
+                    cursor = getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            projection, null, null, MediaStore.Images.Media.DATE_ADDED + " DESC");
+                    if (cursor != null) {
+                        int idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
+                        int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME);
+                        int count = 0;
+                        while (cursor.moveToNext() && count < 60) {
+                            long id = cursor.getLong(idCol);
+                            String name = cursor.getString(nameCol);
+                            if (name == null || name.trim().length() == 0) name = "Foto " + id;
+                            names.add(name);
+                            uris.add(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id).toString());
+                            count++;
+                        }
+                    }
+                } catch (Throwable t) { Log.w(TAG, "Could not query photos", t); }
+                finally { if (cursor != null) try { cursor.close(); } catch (Throwable ignored) {} }
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing()) return;
+                        if (names.isEmpty()) { toast("Nenhuma foto encontrada na galeria."); return; }
+                        final String[] items = names.toArray(new String[names.size()]);
+                        new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Escolher foto de parede")
+                            .setItems(items, new DialogInterface.OnClickListener() {
+                                @Override public void onClick(DialogInterface dialog, int which) {
+                                    final String chosen = uris.get(which);
+                                    dialog.dismiss();
+                                    applyPhotoWallpaper(chosen);
+                                }
+                            })
+                            .setNegativeButton("Cancelar", null)
+                            .show();
+                    }
+                });
+            }
+        }, "photo-picker").start();
+    }
+
+    private void applyPhotoWallpaper(final String uriString) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final Bitmap bmp = decodeSampledPhoto(uriString, 1280, 720);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing()) { if (bmp != null && !bmp.isRecycled()) bmp.recycle(); return; }
+                        if (bmp == null) { toast("Não foi possível carregar a foto."); return; }
+                        if (backdrop != null) backdrop.setPhotoBitmap(bmp);
+                        preferences().edit().putString(PREF_WALLPAPER_PHOTO_URI, uriString).apply();
+                        toast("Foto aplicada como papel de parede.");
+                    }
+                });
+            }
+        }, "photo-apply").start();
     }
 
     private void showModalDialog(final AlertDialog dialog) {
@@ -2564,7 +3035,9 @@ public class MainActivity extends Activity {
             }
             lastHomeInteraction = SystemClock.elapsedRealtime();
             scheduleHomeIdleMonitor();
+            scheduleNewsCycle();
             registerTimeReceiver(); registerSystemReceiver();
+            registerRemoteReceiver(); syncRemoteState();
             recoverPersistedMediaMute();
             updateClock(); updateSystemIndicators(); updateSourceIndicator();
             if (refreshWeatherWhenHomeResumes) {
@@ -2583,6 +3056,7 @@ public class MainActivity extends Activity {
                     }
                 });
             }
+            checkGamingModeResume();
         } catch (Throwable t) { Log.e(TAG, "Resume recovery failed", t); }
     }
 
@@ -2594,6 +3068,7 @@ public class MainActivity extends Activity {
         homeActive = false;
         PlayerStateRepository.get().removeObserver(homePlaybackObserver);
         foregroundHandler.removeCallbacks(homePlaybackProgressTick);
+        foregroundHandler.removeCallbacks(newsCycleRunnable);
         if (homeMusicBound) {
             try { unbindService(homeMusicConnection); } catch (Throwable t) { Log.w(TAG, "Mini-player unbind failed", t); }
             homeMusicBound = false;
@@ -2606,6 +3081,10 @@ public class MainActivity extends Activity {
         if (isIdleScreensaverVisible()) finishDismissIdleScreensaver();
         else restoreBacklightAfterIdle();
         unregisterSafely(timeReceiver); timeReceiver = null;
+        if (remoteReceiverRegistered) {
+            unregisterSafely(remoteStateReceiver);
+            remoteReceiverRegistered = false;
+        }
         if (!preferences().getBoolean(PREF_MEDIA_MUTE_ACTIVE, false)) {
             unregisterSafely(systemReceiver); systemReceiver = null;
         }
@@ -2724,6 +3203,222 @@ public class MainActivity extends Activity {
         } catch (Throwable t) { Log.e(TAG, "SmartTube launch failed", t); toast("Não foi possível abrir o SmartTube."); }
     }
 
+    private void launchMoonlight() { startGamingMode(); }
+
+    private void startGamingMode() {
+        // Etapa 6 (Lote A): Gaming Mode com Moonlight.
+        try {
+            PackageManager pm = getPackageManager();
+            Intent intent = pm.getLaunchIntentForPackage("com.limelight");
+            if (intent == null) {
+                toast("Moonlight nao encontrado. Instale o Moonlight para jogar via streaming.");
+                return;
+            }
+            // 1. Salva estado da musica e pausa (se estiver tocando).
+            saveAndPauseMusicForGaming();
+            // 2. Marca Gaming Mode ativo + chip na Dynamic Bar.
+            gamingModeActive = true;
+            SharedPreferences prefs = preferences();
+            prefs.edit().putBoolean(PREF_GAMING_MODE_ACTIVE, true).apply();
+            setDynP0Gaming(true);
+            // 3. IP do host (informado pelo usuario; PhilcoOS nao le configs do Moonlight).
+            if (gamingHostIp == null || gamingHostIp.trim().length() == 0) {
+                gamingHostIp = prefs.getString(PREF_GAMING_HOST_IP, null);
+            }
+            if (gamingHostIp == null || gamingHostIp.trim().length() == 0) {
+                promptGamingHostIp(new Runnable() {
+                    @Override public void run() { runGamingTcpTestAndLaunch(intent); }
+                });
+                return;
+            }
+            runGamingTcpTestAndLaunch(intent);
+        } catch (Throwable t) { Log.e(TAG, "Gaming mode start failed", t); toast("Não foi possível iniciar o modo jogo."); cleanupGamingMode(); }
+    }
+
+    private void saveAndPauseMusicForGaming() {
+        try {
+            PlaybackState state = PlayerStateRepository.get().getState();
+            if (state != null && state.track != null) {
+                gamingSavedTrackUri = state.track.uri == null ? null : state.track.uri.toString();
+                gamingSavedPositionMs = state.positionMs;
+                gamingSavedWasPlaying = (state.status == PlaybackState.Status.PLAYING);
+                SharedPreferences prefs = preferences();
+                prefs.edit()
+                    .putString(PREF_GAMING_SAVED_TRACK_URI, gamingSavedTrackUri)
+                    .putLong(PREF_GAMING_SAVED_POSITION_MS, gamingSavedPositionMs)
+                    .putBoolean(PREF_GAMING_SAVED_WAS_PLAYING, gamingSavedWasPlaying)
+                    .apply();
+            }
+            if (homeMusicService != null && homeMusicBound) {
+                try { if (gamingSavedWasPlaying) homeMusicService.pause(); } catch (Throwable ignored) {}
+            }
+            // Player mantido preparado (pause apenas); resume() retoma sem recarregar.
+        } catch (Throwable t) { Log.w(TAG, "Could not save/pause music for gaming", t); }
+    }
+
+    private void promptGamingHostIp(final Runnable after) {
+        try {
+            final EditText input = new EditText(this);
+            input.setHint("IP do PC com Moonlight (ex.: 192.168.0.10)");
+            input.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            String current = preferences().getString(PREF_GAMING_HOST_IP, "");
+            if (current != null) input.setText(current);
+            new AlertDialog.Builder(this)
+                .setTitle("Modo jogo — host Moonlight")
+                .setMessage("Informe o IP do PC que roda o Moonlight. PhilcoOS não lê as configs do Moonlight.")
+                .setView(input)
+                .setPositiveButton("Testar e jogar", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        String ip = input.getText() == null ? "" : input.getText().toString().trim();
+                        if (ip.length() == 0) { toast("IP inválido."); cleanupGamingMode(); return; }
+                        gamingHostIp = ip;
+                        preferences().edit().putString(PREF_GAMING_HOST_IP, ip).apply();
+                        if (after != null) after.run();
+                    }
+                })
+                .setNegativeButton("Cancelar", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) { cleanupGamingMode(); }
+                })
+                .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                    @Override public void onCancel(DialogInterface dialog) { cleanupGamingMode(); }
+                })
+                .show();
+        } catch (Throwable t) { Log.e(TAG, "Gaming host prompt failed", t); cleanupGamingMode(); }
+    }
+
+    private void runGamingTcpTestAndLaunch(final Intent moonlightIntent) {
+        // Teste TCP em background; resultado informa, nunca bloqueia.
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String result = tcpTestGamingHost(gamingHostIp);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing()) return;
+                        toast(result);
+                        startExternal(moonlightIntent, "Moonlight não pôde ser aberto.");
+                    }
+                });
+            }
+        }, "gaming-tcp").start();
+    }
+
+    private String tcpTestGamingHost(String host) {
+        if (host == null || host.trim().length() == 0) return "Sem IP de host.";
+        int samples = 3;
+        long total = 0;
+        int ok = 0;
+        for (int i = 0; i < samples; i++) {
+            long start = SystemClock.elapsedRealtime();
+            java.net.Socket socket = null;
+            try {
+                socket = new java.net.Socket();
+                socket.connect(new java.net.InetSocketAddress(host.trim(), 47989), 1500);
+                ok++;
+                total += (SystemClock.elapsedRealtime() - start);
+            } catch (Throwable t) {
+                // falha conta como ruim
+            } finally {
+                if (socket != null) try { socket.close(); } catch (Throwable ignored) {}
+            }
+            try { Thread.sleep(200L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }
+        if (ok == 0) return "Conexão ruim: host inacessível na porta 47989.";
+        long avg = total / ok;
+        String quality;
+        if (avg < 20) quality = "boa";
+        else if (avg < 50) quality = "aceitável";
+        else quality = "ruim";
+        return "Conexão " + quality + " (" + avg + " ms, " + ok + "/" + samples + ").";
+    }
+
+    private void cleanupGamingMode() {
+        gamingModeActive = false;
+        gamingSavedTrackUri = null;
+        gamingSavedPositionMs = 0L;
+        gamingSavedWasPlaying = false;
+        try { preferences().edit().putBoolean(PREF_GAMING_MODE_ACTIVE, false).apply(); } catch (Throwable ignored) {}
+        setDynP0Gaming(false);
+    }
+
+    private void checkGamingModeResume() {
+        // Se o modo jogo estava ativo (voltou do Moonlight), pergunta se retoma a musica.
+        SharedPreferences prefs = preferences();
+        boolean wasActive = gamingModeActive || prefs.getBoolean(PREF_GAMING_MODE_ACTIVE, false);
+        if (!wasActive) return;
+        // Limpa a marca imediatamente (evita prompt repetido).
+        gamingModeActive = false;
+        prefs.edit().putBoolean(PREF_GAMING_MODE_ACTIVE, false).apply();
+        setDynP0Gaming(false);
+        // Carrega estado salvo.
+        gamingSavedTrackUri = prefs.getString(PREF_GAMING_SAVED_TRACK_URI, null);
+        gamingSavedPositionMs = prefs.getLong(PREF_GAMING_SAVED_POSITION_MS, 0L);
+        gamingSavedWasPlaying = prefs.getBoolean(PREF_GAMING_SAVED_WAS_PLAYING, false);
+        if (gamingSavedTrackUri == null || !gamingSavedWasPlaying) {
+            // Nada a retomar; limpa estado salvo.
+            prefs.edit().remove(PREF_GAMING_SAVED_TRACK_URI)
+                    .remove(PREF_GAMING_SAVED_POSITION_MS)
+                    .remove(PREF_GAMING_SAVED_WAS_PLAYING).apply();
+            return;
+        }
+        // Prompt "Retomar musica?" com timeout de 10 s.
+        try {
+            if (gamingResumeDialog != null && gamingResumeDialog.isShowing()) gamingResumeDialog.dismiss();
+        } catch (Throwable ignored) {}
+        try {
+            final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Retomar música?")
+                .setMessage("O modo jogo foi encerrado. Deseja retomar a música pausada?")
+                .setPositiveButton("Retomar", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        resumeMusicAfterGaming();
+                    }
+                })
+                .setNegativeButton("Não", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        clearGamingSavedMusic();
+                    }
+                })
+                .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                    @Override public void onCancel(DialogInterface d) { clearGamingSavedMusic(); }
+                })
+                .create();
+            gamingResumeDialog = dialog;
+            dialog.show();
+            // Auto-dismiss apos 10 s (conta como "nao").
+            foregroundHandler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (dialog.isShowing()) { dialog.dismiss(); clearGamingSavedMusic(); }
+                    } catch (Throwable ignored) {}
+                }
+            }, 10000L);
+        } catch (Throwable t) { Log.w(TAG, "Gaming resume prompt failed", t); clearGamingSavedMusic(); }
+    }
+
+    private void resumeMusicAfterGaming() {
+        try {
+            if (homeMusicService != null && homeMusicBound) {
+                try { homeMusicService.resume(); } catch (Throwable ignored) {}
+                if (gamingSavedPositionMs > 0) {
+                    try { homeMusicService.seekTo((int) gamingSavedPositionMs); } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable t) { Log.w(TAG, "Resume music after gaming failed", t); }
+        clearGamingSavedMusic();
+    }
+
+    private void clearGamingSavedMusic() {
+        gamingSavedTrackUri = null;
+        gamingSavedPositionMs = 0L;
+        gamingSavedWasPlaying = false;
+        try {
+            preferences().edit()
+                .remove(PREF_GAMING_SAVED_TRACK_URI)
+                .remove(PREF_GAMING_SAVED_POSITION_MS)
+                .remove(PREF_GAMING_SAVED_WAS_PLAYING).apply();
+        } catch (Throwable ignored) {}
+    }
+
     private void launchTv() {
         openVerifiedActivity("com.tsb.tv", "com.tsb.tv.Tv_strategy",
                 "O aplicativo original de TV digital não está disponível.");
@@ -2838,6 +3533,89 @@ public class MainActivity extends Activity {
             Log.w(TAG, "Could not switch directly to " + input + "; opening OEM source menu", t);
             openSourceMenu(input);
         }
+    }
+
+    private void registerRemoteReceiver() {
+        if (remoteReceiverRegistered) return;
+        try {
+            registerReceiver(remoteStateReceiver, new IntentFilter(RemoteCommandService.ACTION_STATE));
+            remoteReceiverRegistered = true;
+        } catch (Throwable t) { Log.w(TAG, "Could not register remote state receiver", t); }
+    }
+
+    private void syncRemoteState() {
+        boolean active = RemoteCommandService.isActive();
+        dynRemotePin = RemoteCommandService.getPin();
+        setDynP0Remote(active);
+        setDynP0Transfer(RemoteCommandService.isUploading());
+    }
+
+    /** Etapa 7B: painel sob demanda do centro de comando HTTP (rede local + PIN). */
+    private void showRemoteCommandDialog() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24), dp(20), dp(24), dp(18));
+        panel.setBackgroundDrawable(panelGlassBackground());
+        panel.addView(text("Central remota", 24, Color.WHITE,
+                Typeface.create("sans-serif-medium", Typeface.NORMAL)), wrap());
+        panel.addView(text("Controle a TV pelo navegador do celular, na mesma rede Wi-Fi.",
+                14, 0xFFB9C6D8, Typeface.create("sans-serif", Typeface.NORMAL)), wrap());
+        final TextView info = text("", 16, 0xFFEDEFF4, TYPE_DISPLAY);
+        LinearLayout.LayoutParams infoParams = wrap();
+        infoParams.topMargin = dp(14);
+        panel.addView(info, infoParams);
+        final TextView warning = text("Conexão HTTP local sem criptografia. Use somente em rede doméstica confiável "
+                + "e pare o servidor quando terminar.", 13, 0xFFE8B26F,
+                Typeface.create("sans-serif", Typeface.NORMAL));
+        LinearLayout.LayoutParams warningParams = wrap();
+        warningParams.topMargin = dp(10);
+        panel.addView(warning, warningParams);
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCancelable(true);
+        final TextView toggle = quickPanelButton("Iniciar", 0xFF80DEEA);
+        toggle.setId(R.id.shortcut_remote);
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-1, dp(48));
+        toggleParams.topMargin = dp(16);
+        panel.addView(toggle, toggleParams);
+        final Runnable refreshInfo = new Runnable() {
+            @Override public void run() {
+                if (isFinishing() || !dialog.isShowing()) return;
+                boolean active = RemoteCommandService.isActive();
+                String address = RemoteCommandService.getAddress();
+                String code = RemoteCommandService.getPin();
+                info.setText(active
+                        ? "Endereço: http://" + address + "\nCódigo na TV: " + code
+                        + "\nServidor ativo (desliga sozinho após 30 min)"
+                        : "Servidor desligado. Toque em Iniciar para liberar o controle.");
+                toggle.setText(active ? "Parar servidor" : "Iniciar servidor");
+                syncRemoteState();
+            }
+        };
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (RemoteCommandService.isActive()) RemoteCommandService.stop(MainActivity.this);
+                else RemoteCommandService.start(MainActivity.this);
+                toggle.postDelayed(refreshInfo, 350L);
+            }
+        });
+        TextView close = quickPanelButton("Fechar", 0xFFF0D693);
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(-1, dp(46));
+        closeParams.topMargin = dp(8);
+        panel.addView(close, closeParams);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        dialog.setContentView(panel);
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.setLayout(dp(560), WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+        refreshInfo.run();
+        toggle.requestFocus();
     }
 
     /** Compact D-pad control sheet backed by the TV's Realtek TV/audio service. */
@@ -2967,6 +3745,17 @@ public class MainActivity extends Activity {
                     showSystemStatusDialog();
                 }
             });
+            final TextView remoteButton = quickPanelButton("Central remota (celular)", 0xFF80DEEA);
+            remoteButton.setId(R.id.shortcut_remote);
+            LinearLayout.LayoutParams remoteParams = new LinearLayout.LayoutParams(-1, dp(44));
+            remoteParams.topMargin = dp(6);
+            panel.addView(remoteButton, remoteParams);
+            remoteButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    dialog.dismiss();
+                    showRemoteCommandDialog();
+                }
+            });
             final TextView restoreInputButton = quickPanelButton("Ao ligar: restaurar última entrada", 0xFF80DEEA);
             final Runnable updateRestoreInputLabel = new Runnable() {
                 @Override public void run() {
@@ -3027,10 +3816,14 @@ public class MainActivity extends Activity {
             soundSettingsButton.setNextFocusLeftId(pictureSettingsButton.getId());
             soundSettingsButton.setNextFocusRightId(soundSettingsButton.getId());
             systemStatusButton.setNextFocusUpId(soundSettingsButton.getId());
-            systemStatusButton.setNextFocusDownId(restoreInputButton.getId());
+            systemStatusButton.setNextFocusDownId(remoteButton.getId());
             systemStatusButton.setNextFocusLeftId(systemStatusButton.getId());
             systemStatusButton.setNextFocusRightId(systemStatusButton.getId());
-            restoreInputButton.setNextFocusUpId(systemStatusButton.getId());
+            remoteButton.setNextFocusUpId(systemStatusButton.getId());
+            remoteButton.setNextFocusDownId(restoreInputButton.getId());
+            remoteButton.setNextFocusLeftId(remoteButton.getId());
+            remoteButton.setNextFocusRightId(remoteButton.getId());
+            restoreInputButton.setNextFocusUpId(remoteButton.getId());
             restoreInputButton.setNextFocusDownId(powerActionsButton == null
                     ? restoreInputButton.getId() : powerActionsButton.getId());
             restoreInputButton.setNextFocusLeftId(restoreInputButton.getId());
@@ -3981,7 +4774,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (padAxisX != 0 || padAxisY != 0) {
                 dispatchSyntheticDpad(padAxisX, padAxisY);
-                foregroundHandler.postDelayed(this, 360L);
+                foregroundHandler.postDelayed(this, 600L);
             }
         }
     };
@@ -3994,7 +4787,7 @@ public class MainActivity extends Activity {
             if (dx != 0 || dy != 0) {
                 if (isIdleScreensaverVisible()) dismissIdleScreensaver();
                 dispatchSyntheticDpad(dx, dy);
-                foregroundHandler.postDelayed(padAxisRepeat, 450L);
+                foregroundHandler.postDelayed(padAxisRepeat, 750L);
             }
         }
     }
@@ -4046,6 +4839,14 @@ public class MainActivity extends Activity {
             }
             seed.requestFocus();
             focused = seed;
+        }
+        // Gesto pedido: mini player (coluna direita) + DIREITA = abre o app Música
+        // ("página à direita", mesma convenção do chevron do tile). O stick passa
+        // por aqui; o d-pad real é tratado no OnKeyListener da barra.
+        if (mainWindow && direction == View.FOCUS_RIGHT
+                && focused.getId() == R.id.music_card) {
+            openMusicPage();
+            return;
         }
         View next = focused.focusSearch(direction);
         if (next != null && next != focused) {

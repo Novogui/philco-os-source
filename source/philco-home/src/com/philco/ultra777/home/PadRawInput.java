@@ -1,6 +1,9 @@
 package com.philco.ultra777.home;
 
+import android.os.SystemClock;
+
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
@@ -65,6 +68,15 @@ import java.util.regex.Pattern;
  *    despachada junto com o retorno se madura. Paradas (retorno a zero) são
  *    imediatas, para nunca reter o fim do movimento (o listener auto-repete
  *    enquanto a direção não volta a zero).
+ *
+ * REV11 — acesso ao evdev (26/11→27/11/2026):
+ *  - Nesta firmware o nó de eixos do ShanWan ("event3") é criado como
+ *    system:system 0660; o app em /data/app (u0_a39) não consegue abri-lo e,
+ *    sem log algum, os analógicos e o HAT0 simplesmente não funcionavam.
+ *    Agora, antes de abrir cada nó descoberto, garantimos o acesso com
+ *    `su -c chmod 777 <no>` e registramos o resultado no logcat. O chmod é
+ *    aplicado somente aos nós que passaram no filtro de gamepad, nunca a
+ *    todos os /dev/input, e é repetido pelo scanner após reconexão.
  */
 public final class PadRawInput {
 
@@ -104,6 +116,7 @@ public final class PadRawInput {
     private static final int SEED_AMP_SIGNED = 8192; // ~25% do curso -32768..32767
     private static final long RESCAN_DELAY_MS = 15000L;
     private static final long OPEN_RETRY_DELAY_MS = 15000L;
+    private static final long SU_TIMEOUT_MS = 3000L;
 
     // Famílias de nome aceitas (comparação em lowercase). "x-box" cobre
     // grafias como "X-Box" que não contêm "xbox".
@@ -185,10 +198,13 @@ public final class PadRawInput {
         final StickAxis axisY = new StickAxis(node.name);
         final ReaderFilter filter = new ReaderFilter(axisX, axisY, myGen);
         FileInputStream in = null;
+        ensureAccess(node.path);
         try {
             in = new FileInputStream(node.path);
-        } catch (IOException ignored) {
-            // Sem permissão (chmod pendente) ou pad já desconectado: o scanner re-tenta.
+        } catch (IOException error) {
+            // Com o chmod REV11 isso só deve acontecer com o pad desconectado;
+            // logar evita o silêncio que escondeu o bug da permissão por dias.
+            android.util.Log.w(TAG, "Could not open " + node.path + ": " + error.getMessage());
             removeReader(node.path);
             return;
         }
@@ -222,6 +238,54 @@ public final class PadRawInput {
     private void removeReader(String path) {
         synchronized (readerLock) {
             if (readers.get(path) == Thread.currentThread()) readers.remove(path);
+        }
+    }
+
+    /**
+     * REV11: o driver cria o nó de eixos do gamepad como system:system 0660 nesta
+     * firmware. Sem root o FileInputStream falha ePadRawInput fica mudo. Pedimos
+     * chmod 777 somente para o nó já identificado como gamepad, com timeout curto
+     * para não bloquear o thread leitor se o gerenciador de root demorar.
+     */
+    private static void ensureAccess(String path) {
+        File node = new File(path);
+        if (node.canRead()) return;
+        Process process = null;
+        try {
+            process = Runtime.getRuntime().exec(new String[]{"su", "-c", "chmod 777 " + path});
+            long deadline = SystemClock.elapsedRealtime() + SU_TIMEOUT_MS;
+            int code = -99;
+            while (SystemClock.elapsedRealtime() < deadline) {
+                try {
+                    code = process.exitValue();
+                    break;
+                } catch (IllegalThreadStateException waiting) {
+                    sleep(50L);
+                }
+            }
+            if (code == -99) {
+                android.util.Log.w(TAG, "evdev chmod timed out for " + path);
+                return;
+            }
+            android.util.Log.i(TAG, "evdev chmod 777 " + path + " -> exit " + code
+                    + ", readable=" + node.canRead() + ", stdout=" + drain(process.getInputStream())
+                    + ", stderr=" + drain(process.getErrorStream()));
+        } catch (Throwable error) {
+            android.util.Log.w(TAG, "evdev chmod failed for " + path + ": " + error.getMessage());
+        } finally {
+            if (process != null) process.destroy();
+        }
+    }
+
+    private static String drain(java.io.InputStream stream) {
+        try {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[512];
+            int read;
+            while ((read = stream.read(buffer)) > 0) bytes.write(buffer, 0, read);
+            return new String(bytes.toByteArray(), "UTF-8").trim();
+        } catch (Throwable ignored) {
+            return "";
         }
     }
 

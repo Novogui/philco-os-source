@@ -1,4 +1,4 @@
-.toolchain/
+﻿.toolchain/
 .gradle/
 **/build/
 output/releases/
@@ -14,3 +14,18 @@ local.properties
 *.img
 *.7z
 *.bak
+# Backups de edicao (nome com sufixo)
+*.bak-*
+# Artefatos de agentes e temporarios
+.tmp-adb/
+.qwen/
+.vibe/
+# Copias extraidas de firmware e artefatos pesados (preservar localmente)
+extracted/
+SOFTWARE_-_TV_PH42F10DSGWAVA (2)/
+SOFTWARE_-_TV_PH42F10DSGWAVA (2).rar
+# Logs e artefatos de build soltos na raiz
+build.log
+offline-build-log.txt
+# Diretorio de saida (capturas/backups/releases gerenciados por subpasta)
+output/

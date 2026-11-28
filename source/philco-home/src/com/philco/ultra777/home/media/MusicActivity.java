@@ -102,6 +102,14 @@ private final List<Track> tracks = new ArrayList<Track>();
  private TextView clock, libraryCount, volumeValue;
  private TextView favoriteButton, shuffleButton, repeatButton;
  private View searchButton, volumeControl, nextAction;
+ // Design tokens do botão Favorito (camadas independentes: cor definida apenas por favoritado/focado/habilitado).
+ // Nunca atualizado dentro do tick periódico do player.
+ private boolean favLastFavorited = false;
+ private boolean favLastFocused = false;
+ private boolean favLastEnabled = true;
+ private static final int FAV_TEXT_DEFAULT = 0xffffdf9a; // ouro claro sobre pílula escura (contraste >= 4.5:1)
+ private static final int FAV_TEXT_FAVORITED = 0xffffc2a8; // salmão claro sobre pílula escura (contraste >= 4.5:1)
+ private static final int FAV_TEXT_FOCUSED = 0xff211b12; // quase preto sobre pílula dourada focada
  private EditText searchInput;
  private LinearLayout tabBar, recommendationRow;
  private FrameLayout navigationSlot;
@@ -159,10 +167,11 @@ private final List<Track> tracks = new ArrayList<Track>();
  private boolean bound, userSeeking, searchOpen, seekAdjustMode, clockReceiverRegistered, libraryLoadFailed;
  private boolean shuffleEnabled, completionHandled;
  private int repeatMode, restoredIndex = -1, seekReturnFocusId = View.NO_ID;
+ private View moreButtonView;
   private int activeTabDestination = 0;
  private SharedPreferences playerPreferences;
  private boolean loading, reloadPending, firstLoad = true, keepAwake, observerRegistered;
- private boolean playbackErrorShown, libraryErrorShown;
+ private boolean playbackErrorShown, libraryErrorShown, playerFocusPending;
  private boolean serviceReady, bindRequested, showingState, started;
  private Track pendingTrack;
  private boolean pendingRememberCurrent;
@@ -400,7 +409,7 @@ private final List<Track> tracks = new ArrayList<Track>();
          } else {
              PlaybackState st = controller == null ? null : controller.getState();
              if (st != null && st.track != null) {
-                 updateFavoriteUi(st.track);
+                 applyFavoriteVisual(st.track != null && isFavorite(st.track), false, true);
              } else {
                  // Sem faixa carregada updateFavoriteUi() não faz nada e o texto preto
                  // ficava preso na pílula escura, ilegível.
@@ -432,10 +441,13 @@ private final List<Track> tracks = new ArrayList<Track>();
      // da API 19 consome a tecla sem sair, então entregamos o foco ao player.
      list = new ListView(this) {
          @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+             // Fluxo pedido: selecionar faixa -> OK -> controles da música.
+             // Antes o DOWN da lista seguia para o primeiro card de "Continue
+             // ouvindo" (religado por rebuildRecommendations), e o usuário não
+             // conseguia mexer no player depois de escolher a faixa.
              if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && getCount() > 0
-                     && getSelectedItemPosition() >= getCount() - 1
-                     && seekBar != null) {
-                 seekBar.requestFocus();
+                     && getSelectedItemPosition() >= 0 && playbackToggle != null) {
+                 playbackToggle.requestFocus();
                  return true;
              }
              return super.onKeyDown(keyCode, event);
@@ -488,6 +500,13 @@ private final List<Track> tracks = new ArrayList<Track>();
      recommendations = new HorizontalScrollView(this);
      recommendations.setHorizontalScrollBarEnabled(false);
      recommendations.setFocusable(false);
+     // Fileira rolável de verdade: folga direita igual à margem da página (o
+     // último card nunca encosta/corta na borda), fade nas bordas e o scroll
+     // pode passar da área útil durante o movimento (clipToPadding false).
+     recommendations.setClipToPadding(false);
+     recommendations.setHorizontalFadingEdgeEnabled(true);
+     recommendations.setFadingEdgeLength(dp(18));
+     recommendations.setPadding(0, 0, dp(48), 0);
      recommendationRow = new LinearLayout(this);
      recommendationRow.setGravity(Gravity.CENTER_VERTICAL);
      recommendations.addView(recommendationRow, new HorizontalScrollView.LayoutParams(-2, -1));
@@ -550,7 +569,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      LinearLayout seekRow = new LinearLayout(this);
      seekRow.setGravity(Gravity.CENTER_VERTICAL);
      elapsed = label("0:00", 13, WHITE, true);
-     totalTime = label("0:00", 13, WHITE, true);
+     totalTime = label("0:00", 13, 0xffb3ada2, true);
      elapsed.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
      totalTime.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
      seekBar = new SeekBar(this);
@@ -599,6 +618,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      moreButtonParams.leftMargin = dp(4);
      rightTools.addView(moreButton, moreButtonParams);
      moreButton.setOnClickListener(v -> showMoreMenu());
+     moreButtonView = moreButton;
      volumePopover = new LinearLayout(this);
      volumePopover.setGravity(Gravity.CENTER_VERTICAL);
      volumePopover.setOrientation(LinearLayout.HORIZONTAL);
@@ -699,7 +719,9 @@ private final List<Track> tracks = new ArrayList<Track>();
      toggle.setNextFocusLeftId(previous.getId());
      toggle.setNextFocusRightId(next.getId());
      next.setNextFocusLeftId(toggle.getId());
-     next.setNextFocusRightId(volumeButton.getId());
+     // Rota do timestamp: play -> próxima -> seek. O RIGHT dentro do seek é
+     // consumido como seek, então nunca derrapa para volume e •••.
+     next.setNextFocusRightId(seekBar.getId());
      volumeButton.setNextFocusLeftId(next.getId());
      volumeButton.setNextFocusRightId(moreButton.getId());
      moreButton.setNextFocusLeftId(volumeButton.getId());
@@ -711,15 +733,16 @@ private final List<Track> tracks = new ArrayList<Track>();
              return true;
          }
           if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-              if (seekAdjustMode) {
-                  if (seekBar.isEnabled()) {
-                      int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+              if (seekBar.isEnabled()) {
+                  int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+                  // Analogamente ao volumeSlider, esquerda/direita sao consumidas pela
+                  // barra: fora do modo de ajuste o seek e direto (step = max(5000 ms,
+                  // 5% da duracao)) em vez de mover o foco para outra view.
+                  if (seekAdjustMode)
                       seekRelative(direction * seekStepForRepeat(event.getRepeatCount()));
-                  }
-                  return true;
+                  else
+                      seekRelative(direction * seekStepDirect());
               }
-              View target = keyCode == KeyEvent.KEYCODE_DPAD_LEFT ? nextAction : volumeButton;
-              if (target != null) target.requestFocus();
               return true;
           }
          return false;
@@ -753,6 +776,10 @@ private final List<Track> tracks = new ArrayList<Track>();
      toggle.setOnClickListener(v -> togglePlayback());
      adapter = new TrackAdapter();
      list.setAdapter(adapter);
+     // OK só funciona se houver item selecionado; sem isso o primeiro OK entrava
+     // "no vazio" e só o segundo (após DOWN) iniciava a faixa.
+     if (list.getCount() > 0 && list.getSelectedItemPosition() == AdapterView.INVALID_POSITION)
+         list.setSelection(0);
      if (searchButton != null) list.setNextFocusUpId(searchButton.getId());
      refreshPlayerTools();
      wireNavigation();
@@ -791,6 +818,11 @@ private final List<Track> tracks = new ArrayList<Track>();
        if (repeatCount >= 5) return 20000;
        return SEEK_STEP_MS;
    }
+   private int seekStepDirect() {
+       PlaybackState state = controller == null ? null : controller.getState();
+       long duration = state == null ? 0 : state.durationMs;
+       return (int)Math.max(5000L, duration / 20L);
+   }
  private TextView playerTool(String glyph, String description) {
      TextView tool = label(glyph, 21, 0xffffe2a0, true);
      tool.setGravity(Gravity.CENTER);
@@ -823,12 +855,36 @@ private final List<Track> tracks = new ArrayList<Track>();
  private boolean isFavorite(Track track) {
      return track != null && track.uri != null && favorites.contains(track.uri.toString());
  }
+ // Método único de renderização do botão Favorito. Recebe (favoritado, focado, habilitado)
+ // e só reaplica o estilo quando algum dos três muda. Proibido atualizar no tick periódico.
+ private void applyFavoriteVisual(boolean favorited, boolean focused, boolean enabled) {
+     if (favoriteButton == null) return;
+     if (favorited == favLastFavorited && focused == favLastFocused && enabled == favLastEnabled) return;
+     favLastFavorited = favorited;
+     favLastFocused = focused;
+     favLastEnabled = enabled;
+     setTextIfChanged(favoriteButton, favorited ? "♥  Favoritada" : "♡  Favoritar");
+     int textColor;
+     if (!enabled) {
+         textColor = 0xff7a7a7a; // desabilitado: alpha reduzido
+     } else if (focused) {
+         textColor = FAV_TEXT_FOCUSED; // quase preto sobre pílula dourada focada
+     } else if (favorited) {
+         textColor = FAV_TEXT_FAVORITED; // salmão claro sobre pílula escura
+     } else {
+         textColor = FAV_TEXT_DEFAULT; // ouro claro sobre pílula escura
+     }
+     favoriteButton.setTextColor(textColor);
+     favoriteButton.setEnabled(enabled);
+     favoriteButton.setContentDescription(favorited ? "Remover dos favoritos" : "Marcar como favorita");
+ }
+
  private void updateFavoriteUi(Track track) {
+     // Não rebind no tick periódico: applyFavoriteVisual não faz nada se o estado não mudou.
      if (favoriteButton == null || track == null || playerPreferences == null) return;
      boolean favorite = isFavorite(track);
-     setTextIfChanged(favoriteButton, favorite ? "♥  Favoritada" : "♡  Favoritar");
-     favoriteButton.setTextColor(favorite ? 0xffff9b83 : 0xffffe2a0);
-     favoriteButton.setContentDescription(favorite ? "Remover dos favoritos" : "Marcar como favorita");
+     boolean focused = favoriteButton.hasFocus();
+     applyFavoriteVisual(favorite, focused, true);
  }
  private void toggleShuffle() {
      shuffleEnabled = !shuffleEnabled;
@@ -1570,8 +1626,12 @@ private final List<Track> tracks = new ArrayList<Track>();
           text.addView(artist, new LinearLayout.LayoutParams(-1, dp(18)));
          card.setOnClickListener(v -> playAt(sourceIndex));
          card.setOnFocusChangeListener((v, focused) -> {
-             if (focused) card.setBackground(roundRect(0xffe6c878, 0xffffe8ac, dp(16), dp(2)));
-             else card.setBackground(roundRect(0xe8171b20, 0x55fff0d2, dp(16), dp(1)));
+             if (focused) {
+                 card.setBackground(roundRect(0xffe6c878, 0xffffe8ac, dp(16), dp(2)));
+                 scrollShortcutIntoView(card);
+             } else {
+                 card.setBackground(roundRect(0xe8171b20, 0x55fff0d2, dp(16), dp(1)));
+             }
              title.setTextColor(focused ? 0xff211b12 : WHITE);
              artist.setTextColor(focused ? 0xff55441f : 0xffc9c3b8);
              applyFocusScale(card, focused);
@@ -1591,6 +1651,31 @@ private final List<Track> tracks = new ArrayList<Track>();
      view.animate().cancel();
      view.animate().scaleX(focused ? 1.035f : 1f).scaleY(focused ? 1.035f : 1f)
              .setDuration(120L).start();
+ }
+ /**
+  * Rola a fileira de atalhos suavemente até o card que recebeu foco, mantendo-o
+  * visível com folga das bordas da viewport. O auto-scroll do HorizontalScrollView
+  * da API 19 é instantâneo e fica devendo quando o foco chega por repetição do
+  * stick; este helper é a fonte única da rolagem.
+  */
+ private void scrollShortcutIntoView(View card) {
+     if (recommendations == null) return;
+     int viewport = recommendations.getWidth()
+             - recommendations.getPaddingLeft() - recommendations.getPaddingRight();
+     if (viewport <= 0) {
+         // Primeira passada antes do layout: reagenda após a medição.
+         recommendations.post(() -> scrollShortcutIntoView(card));
+         return;
+     }
+     int left = card.getLeft();
+     int right = left + card.getWidth();
+     int scrollX = recommendations.getScrollX();
+     int target;
+     // Folga 26dp: o card focado sai inteiro da zona do fade (18dp) com ar.
+     if (left - dp(26) < scrollX) target = left - dp(26);
+     else if (right + dp(26) > scrollX + viewport) target = right + dp(26) - viewport;
+     else return;
+     recommendations.smoothScrollTo(Math.max(0, target), 0);
  }
   private Drawable headerGradient(int topColor) {
       return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -2234,6 +2319,7 @@ private final List<Track> tracks = new ArrayList<Track>();
   }
  private void playAt(int index) {
      if (index < 0 || index >= tracks.size()) return;
+     playerFocusPending = true; // OK do usuário: foco vai para os controles após iniciar
       startTrack(index, true);
  }
  private void startTrack(int index) {
@@ -2256,6 +2342,15 @@ private final List<Track> tracks = new ArrayList<Track>();
      int visibleIndex = visibleTracks.indexOf(Integer.valueOf(index));
      if (visibleIndex >= 0 && !list.hasFocus()) list.setSelection(visibleIndex);
      showState();
+     if (playerFocusPending) {
+         playerFocusPending = false;
+         final View controls = playbackToggle;
+         if (controls != null) controls.post(new Runnable() {
+             @Override public void run() {
+                 if (!isFinishing()) controls.requestFocus();
+             }
+         });
+     }
  }
  private void seekToProgress(int progress, int max) {
      PlaybackState state = controller.getState();
@@ -2548,6 +2643,10 @@ private final List<Track> tracks = new ArrayList<Track>();
               setSeekAdjustMode(false);
               View returnFocus = seekReturnFocusId == View.NO_ID ? null
                       : getWindow().getDecorView().findViewById(seekReturnFocusId);
+              // Voltar encerra o ajuste e volta ao controle anterior, nunca para
+              // a ilha de volume/••• (limite pedido pelo usuário).
+              if (returnFocus == volumeButton || returnFocus == volumeControl
+                      || returnFocus == moreButtonView) returnFocus = null;
               if (returnFocus != null && returnFocus.getVisibility() == View.VISIBLE)
                   returnFocus.requestFocus();
               else if (playbackToggle != null) playbackToggle.requestFocus();
@@ -2709,6 +2808,11 @@ private final List<Track> tracks = new ArrayList<Track>();
              return;
          }
          // Nas pontas (primeiro/último item) o foco volta à hierarquia, igual ao controle IR.
+     }
+     // Seek bar: esquerda/direita fazem seek em vez de mover o foco (gamepad sintético).
+     if (focused == seekBar && (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT)) {
+         seekRelative((direction == View.FOCUS_RIGHT ? 1 : -1) * seekStepDirect());
+         return;
      }
      View next = focused.focusSearch(direction);
      if (next != null && next != focused) next.requestFocus(direction);
