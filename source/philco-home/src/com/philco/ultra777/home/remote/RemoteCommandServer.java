@@ -74,6 +74,8 @@ final class RemoteCommandServer implements Runnable {
     private volatile boolean running;
     private volatile boolean uploading;
     private volatile String pin;
+    /** Identificador aleatorio da sessao atual; o PIN nao e revelado ao navegador. */
+    private volatile String sessionId;
     private volatile long lastActivityMs;
     private volatile int failedAttempts;
     private volatile long lockedUntilMs;
@@ -118,6 +120,11 @@ final class RemoteCommandServer implements Runnable {
     synchronized void start() throws IOException {
         if (running) return;
         pin = String.format(Locale.US, "%06d", Integer.valueOf(100000 + random.nextInt(900000)));
+        sessionId = Long.toHexString(random.nextLong());
+        // A fresh session clears any previous lockout: restarting the Central
+        // Remota on the TV must always let the new PIN be used immediately.
+        failedAttempts = 0;
+        lockedUntilMs = 0L;
         lastActivityMs = System.currentTimeMillis();
         server = new ServerSocket(PORT, 4, InetAddress.getByName("0.0.0.0"));
         server.setSoTimeout(1000);
@@ -144,6 +151,11 @@ final class RemoteCommandServer implements Runnable {
         player = null;
         playerBound = false;
         pendingPlayerActions.clear();
+        // PIN e sessao morrem com o servidor: nada de codigo/expirado na tela.
+        pin = null;
+        sessionId = null;
+        failedAttempts = 0;
+        lockedUntilMs = 0L;
         Log.i(TAG, "Remote command listener stopped");
     }
 
@@ -151,9 +163,11 @@ final class RemoteCommandServer implements Runnable {
     boolean isUploading() { return uploading; }
     String getPin() { return pin; }
 
+    /** null quando nao ha IP de LAN: 127.0.0.1 nao serve para o celular. */
     String getAddress() {
         String ip = localAddress();
-        return ("0.0.0.0".equals(ip) ? "127.0.0.1" : ip) + ":" + PORT;
+        if (ip == null || "0.0.0.0".equals(ip)) return null;
+        return ip + ":" + PORT;
     }
 
     @Override public void run() {
@@ -188,17 +202,10 @@ final class RemoteCommandServer implements Runnable {
         }
         String method = request[0];
         String target = request[1];
-        lastActivityMs = System.currentTimeMillis();
 
-        if ("OPTIONS".equals(method)) {
-            respond(output, 204, "No Content", "");
-            return;
-        }
-        if ("GET".equals(method) && "/".equals(target)) {
-            respond(output, 200, "OK", page(), "text/html; charset=utf-8");
-            return;
-        }
-
+        // Caminho e query separados ANTES do roteamento: o navegador chama
+        // /api/ping?_=... (cache-buster) e a comparacao com o alvo inteiro
+        // fazia o ping cair na autenticacao (401) e travar o login.
         String path = target;
         Map<String, String> query = new HashMap<String, String>();
         int question = target.indexOf('?');
@@ -206,6 +213,33 @@ final class RemoteCommandServer implements Runnable {
             path = target.substring(0, question);
             query = parseForm(target.substring(question + 1));
         }
+
+        // /api/ping: handshake publico e barato. Nao renova o timeout de
+        // inatividade e nao conta tentativa de PIN; serve para o navegador
+        // saber se o servidor esta vivo e se a sessao (PIN) ainda e a atual.
+        if ("/api/ping".equals(path)) {
+            if (!"GET".equals(method)) {
+                respond(output, 405, "Method Not Allowed", jsonError("Metodo nao permitido"));
+                return;
+            }
+            JSONObject info = new JSONObject();
+            info.put("ok", true);
+            info.put("active", running);
+            info.put("session", sessionId == null ? JSONObject.NULL : sessionId);
+            respond(output, 200, "OK", info.toString(), "application/json; charset=utf-8");
+            return;
+        }
+        if ("OPTIONS".equals(method)) {
+            respond(output, 204, "No Content", "");
+            return;
+        }
+        if ("GET".equals(method) && "/".equals(path)) {
+            // A pagina em si e publica (so o PIN abilita as rotas /api/).
+            lastActivityMs = System.currentTimeMillis();
+            respond(output, 200, "OK", page(), "text/html; charset=utf-8");
+            return;
+        }
+
         if (!path.startsWith("/api/") && !"/upload".equals(path)) {
             respond(output, 404, "Not Found", jsonError("Rota nao encontrada"));
             return;
@@ -214,6 +248,9 @@ final class RemoteCommandServer implements Runnable {
         String token = headerValue(lines, "x-philco-pin");
         if (token == null || token.length() == 0) token = query.get("pin");
         if (!authorize(token, output)) return;
+        // So requisicao autenticada renova a sessao: um estranho na rede nao
+        // consegue manter o servidor ligado tentando PINs errados.
+        lastActivityMs = System.currentTimeMillis();
 
         if ("/upload".equals(path)) {
             if (!"POST".equals(method)) {
@@ -257,23 +294,33 @@ final class RemoteCommandServer implements Runnable {
 
     private boolean authorize(String token, OutputStream output) throws Exception {
         long now = System.currentTimeMillis();
+        // A CORRECT PIN is always honored, even while a lockout is active. The
+        // lockout only protects against WRONG guesses; a valid token proves the
+        // user has the code shown on the TV, so it must never be blocked by a
+        // lockout that was triggered by stale stored PINs or other clients.
+        // Previously the lockout check ran first, so a legitimate user could be
+        // stuck re-entering the correct code and always getting 429.
+        if (pin != null && pin.equals(token)) {
+            failedAttempts = 0;
+            lockedUntilMs = 0L;
+            return true;
+        }
+        // Wrong (or missing) PIN: if a lockout is active, report the remaining
+        // time without extending it.
         if (now < lockedUntilMs) {
-            respond(output, 429, "Too Many Requests", jsonError("Muitas tentativas. Aguarde 1 minuto."));
+            long seconds = Math.max(1L, (lockedUntilMs - now + 999L) / 1000L);
+            respond(output, 429, "Too Many Requests",
+                    jsonError("Muitas tentativas. Aguarde " + seconds + " s."));
             return false;
         }
-        if (pin == null || !pin.equals(token)) {
-            failedAttempts++;
-            if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
-                lockedUntilMs = now + LOCKOUT_MS;
-                failedAttempts = 0;
-                Log.w(TAG, "Remote PIN locked after repeated failures");
-            }
-            respond(output, 401, "Unauthorized", jsonError("Codigo incorreto"));
-            return false;
+        failedAttempts++;
+        if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+            lockedUntilMs = now + LOCKOUT_MS;
+            failedAttempts = 0;
+            Log.w(TAG, "Remote PIN locked after repeated failures");
         }
-        failedAttempts = 0;
-        lockedUntilMs = 0L;
-        return true;
+        respond(output, 401, "Unauthorized", jsonError("Codigo incorreto"));
+        return false;
     }
 
     private JSONObject status() throws Exception {
@@ -397,6 +444,9 @@ final class RemoteCommandServer implements Runnable {
         AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (audio == null) return jsonError("Audio indisponivel");
         int max = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        // Arrastar o volume com a TV muda nao pode deixar o slider em 50 e o som
+        // em zero: no KitKat setStreamMute(true) zera o stream e esconde o valor.
+        if (isMusicMuted(audio)) audio.setStreamMute(AudioManager.STREAM_MUSIC, false);
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max / 100f), 0);
         RemoteCommandService.publishState();
         JSONObject out = ok();
@@ -917,7 +967,11 @@ final class RemoteCommandServer implements Runnable {
                 + "padding:11px 14px;font-weight:bold;cursor:pointer}button.sec{background:#2b3039;color:#e8c878;"
                 + "border:1px solid #5c5033}button.danger{background:#3a2323;color:#ffb0a5;border:1px solid #7a3b36}"
                 + "input,select{background:#222832;color:#f5efe3;border:1px solid #4a505c;border-radius:10px;padding:10px}"
-                + "input[type=range]{width:100%;accent-color:#e2c16f}label{display:block;font-size:13px;color:#9aa7ba;margin:8px 0 4px}"
+                + "input[type=range]{width:100%;height:12px;padding:0;border-radius:999px;-webkit-appearance:none;"
+                + "background:#3a4150;background-image:linear-gradient(#e2c16f,#e2c16f);background-repeat:no-repeat;"
+                + "background-size:var(--fill,0%) 100%}"
+                + "input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;"
+                + "background:#e2c16f;border:0}label{display:block;font-size:13px;color:#9aa7ba;margin:8px 0 4px}"
                 + ".hidden{display:none}.pill{display:inline-block;background:#242a34;border-radius:999px;padding:3px 10px;"
                 + "font-size:12px;color:#cbd5e3}.bar{height:8px;background:#242a34;border-radius:8px;overflow:hidden;margin:5px 0 12px}"
                 + ".bar>i{display:block;height:100%;background:#e2c16f}.item{display:flex;gap:8px;align-items:center;"
@@ -931,7 +985,8 @@ final class RemoteCommandServer implements Runnable {
                 + "<div id='login' class='card'><h2>Conectar</h2>"
                 + "<p>Digite o codigo de 6 digitos mostrado na TV.</p>"
                 + "<input id='pin' inputmode='numeric' maxlength='6' placeholder='Codigo da TV' style='width:100%'>"
-                + "<div class='row' style='margin-top:12px'><button onclick='login()'>Conectar</button></div></div>"
+                + "<div id='loginErr' style='color:#ff9a8f;font-size:13px;min-height:18px;margin-top:8px'></div>"
+                + "<div class='row' style='margin-top:4px'><button onclick='login()'>Conectar</button></div></div>"
                 + "<div id='app' class='hidden'>"
                 + "<div class='card'><div class='row'><h2 style='margin:0;flex:1'>Agora</h2>"
                 + "<span id='badge' class='pill'>conectado</span></div>"
@@ -963,25 +1018,43 @@ final class RemoteCommandServer implements Runnable {
                 + "<div id='status'></div><button class='sec' onclick='logout()'>Sair</button></div></div>"
                 + "<script>"
                 + "var pin=localStorage.getItem('philcoRemotePin')||'';"
+                + "var sess=localStorage.getItem('philcoRemoteSess')||'';var netFails=0;var volBusy=false;"
                 + "function status(m){document.getElementById('status').textContent=m||'';}"
+                + "function loginMsg(m){document.getElementById('loginErr').textContent=m||'';}"
+                + "function showLogin(m){localStorage.removeItem('philcoRemotePin');"
+                + "localStorage.removeItem('philcoRemoteSess');pin='';sess='';netFails=0;volBusy=false;"
+                + "document.getElementById('app').classList.add('hidden');"
+                + "document.getElementById('login').classList.remove('hidden');loginMsg(m);}"
                 + "function hdr(){return {'X-Philco-Pin':pin};}"
+                + "async function ping(){var r=await fetch('/api/ping?_='+Date.now(),{cache:'no-store'});"
+                + "return await r.json();}"
                 + "async function req(path,opt){opt=opt||{};opt.headers=Object.assign(hdr(),opt.headers||{});"
                 + "var r=await fetch(path,opt);var j=await r.json();"
-                + "if(r.status===401||r.status===429){localStorage.removeItem('philcoRemotePin');"
-                + "document.getElementById('login').classList.remove('hidden');"
-                + "document.getElementById('app').classList.add('hidden');throw new Error(j.error||'Codigo incorreto');}"
-                + "if(!j.ok)throw new Error(j.error||'Falha');return j;}"
-                + "function login(){var v=document.getElementById('pin').value.trim();"
-                + "if(v.length!==6){alert('Digite os 6 digitos mostrados na TV.');return;}"
-                + "pin=v;localStorage.setItem('philcoRemotePin',v);start();}"
-                + "function logout(){localStorage.removeItem('philcoRemotePin');pin='';"
+                + "if(r.status===401){showLogin('Codigo incorreto ou expirado. Confira o codigo na TV.');"
+                + "throw new Error('auth');}"
+                + "if(r.status===429){showLogin(j.error||'Muitas tentativas. Aguarde 1 minuto.');"
+                + "throw new Error('locked');}"
+                + "netFails=0;if(!j.ok)throw new Error(j.error||'Falha');return j;}"
+                + "async function login(){var v=document.getElementById('pin').value.trim();"
+                + "if(v.length!==6){loginMsg('Digite os 6 digitos mostrados na TV.');return;}"
+                + "loginMsg('Conectando...');var info;try{info=await ping();}"
+                + "catch(e){loginMsg('Servidor desligado ou inacessivel. Ative a Central Remota na TV.');return;}"
+                + "pin=v;sess=info.session||'';localStorage.setItem('philcoRemotePin',v);"
+                + "localStorage.setItem('philcoRemoteSess',sess);loginMsg('');start();}"
+                + "function logout(){localStorage.removeItem('philcoRemotePin');"
+                + "localStorage.removeItem('philcoRemoteSess');pin='';sess='';"
                 + "document.getElementById('pin').value='';document.getElementById('app').classList.add('hidden');"
-                + "document.getElementById('login').classList.remove('hidden');}"
+                + "document.getElementById('login').classList.remove('hidden');loginMsg('');}"
                 + "function post(path,body){return req(path,{method:'POST',body:body});}"
                 + "function bytes(n){n=Number(n)||0;return n>1073741824?(n/1073741824).toFixed(1)+' GB':"
                 + "(n>1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB');}"
-                + "function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){"
-                + "return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}"
+                + "function paintFill(v){document.getElementById('vol').style.setProperty('--fill',v+'%');}"
+                + "function paintVol(v){var e=document.getElementById('vol');e.value=v;paintFill(v);}"
+                + "function syncVolume(s){if(!volBusy)paintVol(s.volume);"
+                + "document.getElementById('volLabel').textContent=s.volume+'%'+(s.muted?' \u00b7 mudo':'');"
+                + "document.getElementById('mute').textContent=s.muted?'Ativar som':'Mudo';}"
+                + "function esc(s){return String(s==null?'':s).replace(/[&<>\"']/g,function(c){"
+                + "return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c];});}"
                 + "function renderStorage(j){var h='';(j.items||[]).forEach(function(x){var pct=x.total?Math.round(100*x.free/x.total):0;"
                 + "h+='<b>'+esc(x.label)+'</b> '+bytes(x.free)+' livres de '+bytes(x.total)"
                 + "+\"<div class='bar'><i style='width:'+pct+'%'></i></div>\";});"
@@ -993,13 +1066,12 @@ final class RemoteCommandServer implements Runnable {
                 + "document.getElementById('tracks').innerHTML=h||'<small>Nenhuma musica na biblioteca.</small>';}"
                 + "function renderFiles(j){var h='';(j.items||[]).forEach(function(x){"
                 + "h+=\"<div class='item'><input type='checkbox' class='fid' data-path='\"+esc(x.path)+\"'>\""
-                + "+\"<div><b>\"+esc(x.name)+\"</b><small>\"+esc(x.kind)+' - '+bytes(x.size)+'</small></div></div>\";});"
+                + "+\"<div><b>\"+esc(x.name)+\"</b><small>\"+esc(x.kind)+' - '+bytes(x.size)+'</small></div></div>';});"
                 + "document.getElementById('files').innerHTML=h||'<small>Nenhum arquivo recebido ainda.</small>';}"
                 + "function checkedPaths(cls){var a=[];document.querySelectorAll('.'+cls+':checked').forEach(function(e){"
                 + "if(e.dataset.path)a.push(e.dataset.path);});return a.join('\\n');}"
                 + "async function refresh(){try{var s=await req('/api/status');"
-                + "document.getElementById('vol').value=s.volume;document.getElementById('volLabel').textContent=s.volume+'%';"
-                + "document.getElementById('mute').textContent=s.muted?'Ativar som':'Mudo';"
+                + "syncVolume(s);"
                 + "document.getElementById('badge').textContent=s.uploading?'enviando...':'conectado';"
                 + "document.getElementById('now').textContent=s.track?('Tocando: '+s.track+' - '+s.playback):('Nenhuma faixa - '+s.playback);"
                 + "renderTracks(await req('/api/tracks'));renderFiles(await req('/api/files'));"
@@ -1020,21 +1092,31 @@ final class RemoteCommandServer implements Runnable {
                 + "post('/api/power','action='+a+'&confirm='+encodeURIComponent(c))"
                 + ".then(function(j){status(j.method?('Comando enviado via '+j.method):'Comando enviado.');})"
                 + ".catch(function(e){status(e.message);});}"
-                + "document.getElementById('vol').addEventListener('change',function(e){"
-                + "post('/api/volume','level='+e.target.value).catch(function(err){status(err.message);});});"
+                + "var volEl=document.getElementById('vol');volEl.addEventListener('input',function(){volBusy=true;"
+                + "paintFill(+volEl.value);document.getElementById('volLabel').textContent=volEl.value+'%';});"
+                + "volEl.addEventListener('change',function(e){post('/api/volume','level='+e.target.value)"
+                + ".then(function(){volBusy=false;paintVol(+e.target.value);refresh();})"
+                + ".catch(function(err){volBusy=false;status(err.message);});});"
                 + "document.getElementById('mute').addEventListener('click',function(){"
                 + "post('/api/mute','muted=toggle').then(refresh).catch(function(e){status(e.message);});});"
                 + "document.getElementById('upload').addEventListener('change',async function(e){var fs=e.target.files;"
                 + "for(var i=0;i<fs.length;i++){var f=fs[i];status('Enviando '+(i+1)+'/'+fs.length+': '+f.name);"
-                + "try{await fetch('/upload?name='+encodeURIComponent(f.name),{method:'POST',headers:hdr(),body:f});}"
-                + "catch(err){status('Falha ao enviar '+f.name);break;}}e.target.value='';status('Envio concluido.');refresh();});"
-                + "function start(){document.getElementById('login').classList.add('hidden');"
+                + "try{var r=await fetch('/upload?name='+encodeURIComponent(f.name),{method:'POST',headers:hdr(),body:f});"
+                + "if(!r.ok){var j=await r.json();throw new Error(j.error||('HTTP '+r.status));}}"
+                + "catch(err){status('Falha ao enviar '+f.name+': '+err.message);break;}}e.target.value='';status('Envio concluido.');refresh();});"
+                + "function start(){volBusy=false;document.getElementById('login').classList.add('hidden');"
                 + "document.getElementById('app').classList.remove('hidden');refresh();"
                 + "if(!window.__poll){window.__poll=setInterval(function(){"
                 + "if(!document.hidden)req('/api/status').then(function(s){"
-                + "document.getElementById('vol').value=s.volume;document.getElementById('badge').textContent="
-                + "s.uploading?'enviando...':'conectado';}).catch(function(){});},4000);}}"
-                + "if(pin)start();"
+                + "syncVolume(s);document.getElementById('badge').textContent="
+                + "s.uploading?'enviando...':'conectado';}).catch(function(e){var m=e&&e.message;"
+                + "if(m==='auth'||m==='locked')return;"
+                + "if(++netFails>=3)showLogin('Sem resposta da TV. Verifique se a Central Remota esta ligada.');"
+                + "else status('Sem resposta do servidor...');});},4000);}}"
+                + "(async function(){if(!pin)return;var info;try{info=await ping();}"
+                + "catch(e){showLogin('Servidor desligado ou inacessivel. Ative a Central Remota na TV.');return;}"
+                + "if((info.session||'')!==sess){showLogin('Codigo expirado: a TV reiniciou. Digite o novo codigo mostrado na TV.');return;}"
+                + "start();})();"
                 + "</script></body></html>";
     }
 }
