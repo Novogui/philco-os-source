@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
     private LinearLayout weatherCard;
     private LinearLayout nowPlayingBar;
     private MusicWaveView nowPlayingWave;
-    private TextView dynCompactPlay, dockCaptionView;
+    private TextView dockCaptionView;
     /** Faixa de noticias fora da Home (as manchetes seguem na Dynamic Bar). */
     private static final boolean SHOW_NEWS_STRIP = false;
     private LinearLayout newsStrip;
@@ -283,6 +283,13 @@ public class MainActivity extends Activity {
     private LinearLayout dynamicBar, dynamicBarCompact, dynamicBarExpanded;
     private TvGlyphView dynCompactGlyph, dynWifiGlyphExpanded, dynVolumeGlyphExpanded;
     private TextView dynCompactLabel, dynWifiLabel, dynVolumeLabel, dynOutputLabel, dynClockLabel, dynNowLabel;
+    // Command Bar (Dynamic Bar v2): segunda linha de contexto, controles de midia
+    // embutidos e barra fina de progresso/volume.
+    private TextView dynCompactSub, dynPlayBtn;
+    private LinearLayout dynTransport;
+    private FrameLayout dynProgressRow;
+    private View dynProgressFill;
+    private boolean dynBarFocused;
     private View dynVolumeTrack, dynVolumeFill;
     private boolean dynamicBarExpandedVisible;
     private int lastDynVolumeWidth = -1;
@@ -290,6 +297,9 @@ public class MainActivity extends Activity {
         @Override public void run() { updateVolumeIndicator(); }
     };
     private boolean lastPlaybackWasPlaying;
+    /** Ultimo estado de reproducao recebido do servico (posicao fresca, 1x/s).
+     *  O repositorio so publica eventos de estado, nao o avanco da posicao. */
+    private PlaybackState lastPlaybackState;
     private String lastWifiSsid = "";
     private int lastVolumePercent = -1;
     private boolean lastVolumeMuted;
@@ -326,7 +336,11 @@ public class MainActivity extends Activity {
     private long dynP1MusicExpireMs = 0;
     private long dynP1VolumeExpireMs = 0;
     private final Runnable dynamicBarHide = new Runnable() {
-        @Override public void run() { collapseDynamicBar(); }
+        @Override public void run() {
+            // Enquanto o usuario navega pela barra, o painel de detalhes fica aberto.
+            if (dynamicBar != null && dynamicBar.hasFocus()) return;
+            collapseDynamicBar();
+        }
     };
     private AsyncTask<Void, Void, WeatherResult> weatherTask;
     private BroadcastReceiver systemReceiver, timeReceiver;
@@ -655,9 +669,14 @@ public class MainActivity extends Activity {
         rightParams.topMargin = dp(62);
         header.addView(right, rightParams);
 
+        // Atalhos rapidos: uma capsula segmentada unica (identidade nova) em vez de
+        // tres pilulas soltas. Cada segmento mantem id, foco e acao originais.
         LinearLayout controls = new LinearLayout(this);
-        controls.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setOrientation(LinearLayout.HORIZONTAL);
+        controls.setBackgroundDrawable(barPanel(0x6614262D, 0x33FFFFFF, dp(30), dp(1)));
+        controls.setPadding(dp(5), dp(5), dp(5), dp(5));
+        controls.setClipChildren(false);
         addActionButton(controls, "Paisagens", TvGlyphView.SCENE, 0xFF70E6CF,
                 R.id.shortcut_scenes, new View.OnClickListener() {
                     @Override public void onClick(View v) { showScenePicker(); }
@@ -673,39 +692,31 @@ public class MainActivity extends Activity {
                         showIdleScreensaver(lastHomeInteraction);
                     }
                 });
-        right.addView(controls, wrap());
-
-        LinearLayout status = new LinearLayout(this);
-        status.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        status.setOrientation(LinearLayout.HORIZONTAL);
-        wifiGlyph = createWifiImage();
-        volumeGlyph = new TvGlyphView(this, TvGlyphView.VOLUME, Color.WHITE);
-        wifiStatusView = text("Wi-Fi", 14, 0xFFE5EAF5, Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        volumeStatusView = text("Áudio", 14, 0xFFE5EAF5, Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams wifiIconParams = new LinearLayout.LayoutParams(dp(26), dp(26));
-        wifiIconParams.rightMargin = dp(7);
-        status.addView(wifiGlyph, wifiIconParams);
-        status.addView(wifiStatusView, wrap());
-        LinearLayout.LayoutParams volIconParams = new LinearLayout.LayoutParams(dp(26), dp(26));
-        volIconParams.leftMargin = dp(28);
-        volIconParams.rightMargin = dp(7);
-        status.addView(volumeGlyph, volIconParams);
-        status.addView(volumeStatusView, wrap());
-        LinearLayout.LayoutParams statusParams = wrap();
-        statusParams.topMargin = dp(12);
-        right.addView(status, statusParams);
-        // O mock nao tem a linha Wi-Fi/Audio: o estado vive na Dynamic Bar (P0 e expandida).
-        status.setVisibility(View.GONE);
+        LinearLayout.LayoutParams controlsParams =
+                new LinearLayout.LayoutParams(-2, LinearLayout.LayoutParams.WRAP_CONTENT);
+        controlsParams.gravity = Gravity.RIGHT;
+        right.addView(controls, controlsParams);
 
         LinearLayout weather = createWeatherCard();
-        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(392), dp(140));
-        weatherParams.topMargin = dp(20);
+        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(392), dp(150));
+        weatherParams.topMargin = dp(16);
+        weatherParams.gravity = Gravity.RIGHT;
         right.addView(weather, weatherParams);
 
         nowPlayingBar = createNowPlayingBar();
-        LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(362), dp(64));
-        nowPlayingParams.topMargin = dp(40);
+        LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(392), dp(78));
+        nowPlayingParams.topMargin = dp(12);
+        nowPlayingParams.gravity = Gravity.RIGHT;
         right.addView(nowPlayingBar, nowPlayingParams);
+
+        // Linha de status sempre visivel: Wi-Fi e audio (info que antes so existia
+        // escondida dentro da Dynamic Bar expandida).
+        LinearLayout statusRow = createStatusRow();
+        LinearLayout.LayoutParams statusParams =
+                new LinearLayout.LayoutParams(-2, dp(34));
+        statusParams.topMargin = dp(10);
+        statusParams.gravity = Gravity.RIGHT;
+        right.addView(statusRow, statusParams);
 
         newsStrip = createNewsStrip();
         LinearLayout.LayoutParams newsParams = new LinearLayout.LayoutParams(dp(392), dp(52));
@@ -899,55 +910,125 @@ public class MainActivity extends Activity {
         return overlay;
     }
 
-    /** Dynamic Bar: compact contextual pill showing non-redundant status; expands briefly on events. */
+    /**
+     * Dynamic Bar v2 — "Command Bar".
+     *
+     * Vidro teal escuro com icone contextual, titulo + linha de contexto e, quando
+     * ha midia, os tres controles de transporte embutidos mais uma barra fina de
+     * progresso (ou de volume). A barra inteira e um unico alvo de foco do D-pad:
+     * OK pausa/retoma, esquerda/direita trocam faixa (ou manchete) e, ao focar, o
+     * painel de detalhes (volume, saida de audio, Wi-Fi) abre como numa Dynamic
+     * Island. Sem blur, sem animacao continua e sem alocacao por frame.
+     */
     private LinearLayout createDynamicBar() {
         LinearLayout bar = new LinearLayout(this);
+        bar.setId(R.id.dynamic_bar);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setGravity(Gravity.CENTER_HORIZONTAL);
-        bar.setFocusable(false);
-        bar.setClickable(false);
+        bar.setFocusable(true);
+        bar.setFocusableInTouchMode(true);
+        bar.setClickable(true);
+        bar.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        bar.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View view, boolean focused) {
+                dynBarFocused = focused;
+                if (focused) expandDynamicBar();
+                else collapseDynamicBar();
+                updateDynamicBar();
+            }
+        });
+        bar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dynBarPrimaryAction(); }
+        });
+        bar.setOnKeyListener(new View.OnKeyListener() {
+            @Override public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT)
+                    return false;
+                // Sem midia, esquerda/direita precisam voltar a navegar (a barra
+                // nao pode virar armadilha de foco). Com midia, sao o transporte.
+                if (!dynHasTrack()) return false;
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                    skipHomeTrack(keyCode == KeyEvent.KEYCODE_DPAD_RIGHT);
+                return true;
+            }
+        });
 
         dynamicBarCompact = new LinearLayout(this);
-        dynamicBarCompact.setOrientation(LinearLayout.HORIZONTAL);
+        dynamicBarCompact.setOrientation(LinearLayout.VERTICAL);
         dynamicBarCompact.setGravity(Gravity.CENTER_VERTICAL);
-        dynamicBarCompact.setMinimumWidth(dp(260));
-        dynamicBarCompact.setPadding(dp(14), dp(7), dp(16), dp(7));
-        // Mock: pilula de vidro claro (nao o painel escuro antigo), para casar com
-        // o card do card de musica/relogio translucido da referencia.
-        dynamicBarCompact.setBackgroundDrawable(compactGlassBackground());
+        dynamicBarCompact.setPadding(dp(10), dp(8), dp(12), dp(8));
+        dynamicBarCompact.setBackgroundDrawable(commandBarBackground(false));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
         dynCompactGlyph = new TvGlyphView(this, TvGlyphView.MUSIC, TOKEN_GOLD);
-        dynCompactGlyph.setBackgroundDrawable(barPanel(0x26FFFFFF, 0, dp(12), 0));
-        dynamicBarCompact.addView(dynCompactGlyph, new LinearLayout.LayoutParams(dp(38), dp(38)));
-        dynCompactLabel = text("", 13, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
+        dynCompactGlyph.setBackgroundDrawable(barPanel(0x26FFFFFF, 0x33FFFFFF, dp(13), dp(1)));
+        top.addView(dynCompactGlyph, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams labelsParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        labelsParams.leftMargin = dp(10);
+        labelsParams.rightMargin = dp(8);
+        top.addView(labels, labelsParams);
+        dynCompactLabel = text("", 14, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
         dynCompactLabel.setSingleLine(true);
         dynCompactLabel.setEllipsize(TextUtils.TruncateAt.END);
-        dynCompactLabel.setMaxWidth(dp(230));
-        LinearLayout.LayoutParams compactLabelParams = wrap();
-        compactLabelParams.leftMargin = dp(8);
-        dynamicBarCompact.addView(dynCompactLabel, compactLabelParams);
-        // Botao play/pausa (indicador) quando a pilula mostra musica, como no mock.
-        dynCompactPlay = text("\u25B6", 14, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
-        dynCompactPlay.setGravity(Gravity.CENTER);
-        dynCompactPlay.setFocusable(false);
-        dynCompactPlay.setBackgroundDrawable(barPanel(0x2EFFFFFF, 0x33FFFFFF, dp(16), dp(1)));
-        dynCompactPlay.setVisibility(View.GONE);
-        LinearLayout.LayoutParams compactPlayParams = new LinearLayout.LayoutParams(dp(32), dp(32));
-        compactPlayParams.leftMargin = dp(12);
-        dynamicBarCompact.addView(dynCompactPlay, compactPlayParams);
-        bar.addView(dynamicBarCompact, wrap());
+        labels.addView(dynCompactLabel, new LinearLayout.LayoutParams(-1, dp(19)));
+        dynCompactSub = text("", 11, 0xCCD9E8EF, TYPE_DISPLAY_LIGHT);
+        dynCompactSub.setSingleLine(true);
+        dynCompactSub.setEllipsize(TextUtils.TruncateAt.END);
+        labels.addView(dynCompactSub, new LinearLayout.LayoutParams(-1, dp(15)));
+
+        // Cluster de transporte: indicador + atalhos reais (o foco fica na barra).
+        dynTransport = new LinearLayout(this);
+        dynTransport.setOrientation(LinearLayout.HORIZONTAL);
+        dynTransport.setGravity(Gravity.CENTER_VERTICAL);
+        dynTransport.setVisibility(View.GONE);
+        dynTransport.addView(transportChip("\u25C0\u25C0"), transportParams(0));
+        // Play/pausa e o controle primario: chip claro com glifo escuro.
+        dynPlayBtn = transportChip("\u25B6");
+        dynPlayBtn.setTextColor(0xFF15242B);
+        dynPlayBtn.setBackgroundDrawable(barPanel(0xE6F3F7FA, 0, dp(15), 0));
+        dynTransport.addView(dynPlayBtn, transportParams(4));
+        dynTransport.addView(transportChip("\u25B6\u25B6"), transportParams(4));
+        top.addView(dynTransport, wrap());
+        dynamicBarCompact.addView(top, new LinearLayout.LayoutParams(-1, dp(40)));
+
+        dynProgressRow = new FrameLayout(this);
+        View track = new View(this);
+        track.setBackgroundColor(0x38FFFFFF);
+        dynProgressRow.addView(track, new FrameLayout.LayoutParams(-1, dp(3), Gravity.CENTER_VERTICAL));
+        dynProgressFill = new View(this);
+        dynProgressFill.setBackgroundColor(TOKEN_GOLD);
+        dynProgressRow.addView(dynProgressFill,
+                new FrameLayout.LayoutParams(0, dp(3), Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        dynProgressRow.setVisibility(View.GONE);
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(3));
+        progressParams.topMargin = dp(7);
+        dynamicBarCompact.addView(dynProgressRow, progressParams);
+        bar.addView(dynamicBarCompact, new LinearLayout.LayoutParams(dp(430), -2));
+        // A pilula fica entre o relogio e a coluna de atalhos da direita.
+        bar.setNextFocusLeftId(R.id.dynamic_bar);
+        bar.setNextFocusRightId(R.id.shortcut_scenes);
+        // Cima sai da barra para a capsula de atalhos; baixo vai para o clima.
+        bar.setNextFocusUpId(R.id.shortcut_scenes);
+        bar.setNextFocusDownId(R.id.weather_box);
 
         dynamicBarExpanded = new LinearLayout(this);
         dynamicBarExpanded.setOrientation(LinearLayout.VERTICAL);
         dynamicBarExpanded.setGravity(Gravity.CENTER_HORIZONTAL);
         dynamicBarExpanded.setPadding(dp(20), dp(10), dp(20), dp(10));
-        dynamicBarExpanded.setBackgroundDrawable(barPanel(TOKEN_PANEL_FILL, TOKEN_PANEL_STROKE, dp(22), dp(1)));
+        dynamicBarExpanded.setBackgroundDrawable(barPanel(0xEE173039, 0x4DFFFFFF, dp(20), dp(1)));
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         dynVolumeGlyphExpanded = new TvGlyphView(this, TvGlyphView.VOLUME, TOKEN_TEXT_WHITE);
         row.addView(dynVolumeGlyphExpanded, new LinearLayout.LayoutParams(dp(18), dp(18)));
-        dynVolumeLabel = text("--", 13, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
+        dynVolumeLabel = text("--", 12, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
         LinearLayout.LayoutParams volumeLabel = wrap();
         volumeLabel.leftMargin = dp(7);
         row.addView(dynVolumeLabel, volumeLabel);
@@ -958,13 +1039,13 @@ public class MainActivity extends Activity {
         dynVolumeFill = new View(this);
         dynVolumeFill.setBackgroundColor(TOKEN_GOLD);
         volumeTrack.addView(dynVolumeFill, new FrameLayout.LayoutParams(0, dp(4), Gravity.LEFT | Gravity.CENTER_VERTICAL));
-        LinearLayout.LayoutParams volumeTrackParams = new LinearLayout.LayoutParams(dp(84), dp(10));
+        LinearLayout.LayoutParams volumeTrackParams = new LinearLayout.LayoutParams(dp(64), dp(10));
         volumeTrackParams.leftMargin = dp(8);
         row.addView(volumeTrack, volumeTrackParams);
 
         row.addView(barDivider());
 
-        dynOutputLabel = text("Alto-falante da TV", 13, TOKEN_TEXT_DIM, TYPE_DISPLAY_LIGHT);
+        dynOutputLabel = text("Alto-falante da TV", 12, 0xFFC9D7DE, TYPE_DISPLAY_LIGHT);
         dynOutputLabel.setSingleLine(true);
         dynOutputLabel.setEllipsize(TextUtils.TruncateAt.END);
         dynOutputLabel.setMaxWidth(dp(96));
@@ -974,7 +1055,7 @@ public class MainActivity extends Activity {
 
         dynWifiGlyphExpanded = new TvGlyphView(this, TvGlyphView.WIFI, TOKEN_TEXT_WHITE);
         row.addView(dynWifiGlyphExpanded, new LinearLayout.LayoutParams(dp(18), dp(18)));
-        dynWifiLabel = text("Wi-Fi", 13, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
+        dynWifiLabel = text("Wi-Fi", 12, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
         dynWifiLabel.setSingleLine(true);
         dynWifiLabel.setEllipsize(TextUtils.TruncateAt.END);
         dynWifiLabel.setMaxWidth(dp(96));
@@ -992,21 +1073,95 @@ public class MainActivity extends Activity {
         nowParams.topMargin = dp(6);
         dynamicBarExpanded.addView(dynNowLabel, nowParams);
         dynamicBarExpanded.setVisibility(View.GONE);
-        bar.addView(dynamicBarExpanded, new LinearLayout.LayoutParams(dp(440), LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams expandedParams =
+                new LinearLayout.LayoutParams(dp(430), LinearLayout.LayoutParams.WRAP_CONTENT);
+        expandedParams.topMargin = dp(6);
+        bar.addView(dynamicBarExpanded, expandedParams);
         updateDynamicBar();
         return bar;
     }
 
-    /** Pilula compacta da Dynamic Bar: vidro claro translucido (mock). */
-    private GradientDrawable compactGlassBackground() {
-        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xA8749CA6, 0x94618892, 0x9C6E96A0});
-        shape.setCornerRadius(dp(30));
-        shape.setStroke(dp(1), 0x55FFFFFF);
+    private GradientDrawable commandBarIdleBackground, commandBarFocusedBackground;
+
+    /** Command Bar: vidro teal escuro (alto contraste). Drawables cacheados: a barra
+     *  e atualizada a cada segundo durante a reproducao, sem alocar por tick. */
+    private GradientDrawable commandBarBackground(boolean focused) {
+        if (focused) {
+            if (commandBarFocusedBackground == null) commandBarFocusedBackground = buildCommandBarBackground(true);
+            return commandBarFocusedBackground;
+        }
+        if (commandBarIdleBackground == null) commandBarIdleBackground = buildCommandBarBackground(false);
+        return commandBarIdleBackground;
+    }
+
+    private GradientDrawable buildCommandBarBackground(boolean focused) {
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xEE1D3841, 0xEE173039});
+        shape.setCornerRadius(dp(28));
+        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x4DFFFFFF);
         return shape;
     }
 
-    private GradientDrawable barPanel(int fill, int stroke, int radius, int strokeWidth) {        GradientDrawable shape = new GradientDrawable();
+    /** Botao de transporte imbutido na Command Bar (30x30, sem foco proprio). */
+    private TextView transportChip(String glyph) {
+        TextView chip = text(glyph, 10, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
+        chip.setGravity(Gravity.CENTER);
+        chip.setIncludeFontPadding(false);
+        chip.setFocusable(false);
+        chip.setClickable(false);
+        chip.setBackgroundDrawable(barPanel(0x30FFFFFF, 0x40FFFFFF, dp(15), dp(1)));
+        return chip;
+    }
+
+    private LinearLayout.LayoutParams transportParams(int leftMargin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(30), dp(30));
+        params.leftMargin = dp(leftMargin);
+        return params;
+    }
+
+    /** OK na barra: controla a musica; sem musica, gira manchetes; senao abre detalhes. */
+    private void dynBarPrimaryAction() {
+        if (dynHasTrack()) { toggleHomePlayback(); return; }
+        if (newsSnapshot != null && newsSnapshot.hasTitles()) {
+            cycleNewsManually(true);
+            expandDynamicBar();
+            return;
+        }
+        expandDynamicBar();
+    }
+
+    private void cycleNewsManually(boolean next) {
+        if (newsSnapshot == null || !newsSnapshot.hasTitles()) return;
+        int n = newsSnapshot.titles.size();
+        if (n <= 1) { updateDynamicBar(); return; }
+        newsIndex = next ? (newsIndex + 1) % n : (newsIndex - 1 + n) % n;
+        renderNews();
+        updateDynamicBar();
+    }
+
+    /** mm:ss da Command Bar (sem alocacao por frame: chamado so na atualizacao). */
+    private String formatPlaybackTime(long ms) {
+        long totalSeconds = Math.max(0L, ms) / 1000L;
+        long minutes = totalSeconds / 60L;
+        long seconds = totalSeconds % 60L;
+        return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+    }
+
+    private int playbackPercent(PlaybackState state) {
+        if (state == null || state.durationMs <= 0L) return 0;
+        long percent = state.positionMs * 100L / state.durationMs;
+        return (int)Math.max(0L, Math.min(100L, percent));
+    }
+
+    private boolean dynHasTrack() {
+        PlaybackState state = PlayerStateRepository.get().getState();
+        return state != null && state.track != null
+                && (state.status == PlaybackState.Status.PLAYING
+                || state.status == PlaybackState.Status.PAUSED);
+    }
+
+    private GradientDrawable barPanel(int fill, int stroke, int radius, int strokeWidth) {
+        GradientDrawable shape = new GradientDrawable();
         shape.setColor(fill);
         shape.setCornerRadius(radius);
         shape.setStroke(strokeWidth, stroke);
@@ -1016,9 +1171,9 @@ public class MainActivity extends Activity {
     private View barDivider() {
         View divider = new View(this);
         divider.setBackgroundColor(0x24FFFFFF);
-        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(dp(1), dp(26));
-        dividerParams.leftMargin = dp(14);
-        dividerParams.rightMargin = dp(14);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(dp(1), dp(22));
+        dividerParams.leftMargin = dp(9);
+        dividerParams.rightMargin = dp(9);
         divider.setLayoutParams(dividerParams);
         return divider;
     }
@@ -1029,31 +1184,34 @@ public class MainActivity extends Activity {
         if (!dynamicBarExpandedVisible) {
             dynamicBarExpandedVisible = true;
             lastDynVolumeWidth = -1;
-            dynamicBarCompact.setVisibility(View.GONE);
+            // A pilula compacta continua visivel (com os controles de midia); o
+            // painel de detalhes abre logo abaixo, como uma Dynamic Island.
             dynamicBarExpanded.setVisibility(View.VISIBLE);
-            dynamicBar.setScaleY(0.88f);
-            dynamicBar.setAlpha(0.6f);
-            dynamicBar.animate().cancel();
-            dynamicBar.animate().scaleY(1f).alpha(1f).setDuration(170L).start();
+            dynamicBarExpanded.setAlpha(0f);
+            dynamicBarExpanded.setTranslationY(-dp(6));
+            dynamicBarExpanded.animate().cancel();
+            dynamicBarExpanded.animate().alpha(1f).translationY(0f).setDuration(160L).start();
         }
         updateDynamicBar();
-        foregroundHandler.postDelayed(dynamicBarHide, 3200L);
+        // Com foco, o painel fica aberto ate o usuario sair da barra.
+        if (!dynamicBar.hasFocus()) foregroundHandler.postDelayed(dynamicBarHide, 3200L);
     }
 
     private void collapseDynamicBar() {
         if (dynamicBar == null || !dynamicBarExpandedVisible) return;
         dynamicBarExpandedVisible = false;
         dynamicBar.animate().cancel();
-        dynamicBar.animate().scaleY(0.94f).alpha(0f).setDuration(190L).withEndAction(new Runnable() {
-            @Override public void run() {
-                if (dynamicBar == null) return;
-                dynamicBar.setAlpha(1f);
-                dynamicBar.setScaleY(1f);
-                dynamicBarExpanded.setVisibility(View.GONE);
-                dynamicBarCompact.setVisibility(View.VISIBLE);
-                updateDynamicBar();
-            }
-        }).start();
+        dynamicBarExpanded.animate().cancel();
+        dynamicBarExpanded.animate().alpha(0f).translationY(-dp(6)).setDuration(150L)
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        if (dynamicBarExpanded == null) return;
+                        dynamicBarExpanded.setAlpha(1f);
+                        dynamicBarExpanded.setTranslationY(0f);
+                        dynamicBarExpanded.setVisibility(View.GONE);
+                        updateDynamicBar();
+                    }
+                }).start();
     }
 
     private String audioOutputLabel() {
@@ -1070,7 +1228,8 @@ public class MainActivity extends Activity {
 
     private void updateDynamicBar() {
         if (dynamicBar == null) return;
-        PlaybackState state = PlayerStateRepository.get().getState();
+        PlaybackState state = lastPlaybackState != null ? lastPlaybackState
+                : PlayerStateRepository.get().getState();
         boolean hasTrack = state != null && state.track != null
                 && (state.status == PlaybackState.Status.PLAYING || state.status == PlaybackState.Status.PAUSED);
         boolean playing = hasTrack && state.status == PlaybackState.Status.PLAYING;
@@ -1088,100 +1247,120 @@ public class MainActivity extends Activity {
             long now = SystemClock.elapsedRealtime();
             boolean p1Music = dynP1MusicExpireMs > now;
             boolean p1Volume = dynP1VolumeExpireMs > now;
+            boolean p1News = dynP1NewsExpireMs > now;
 
-            if (priority == 0) {
-                // P0: estado persistente (mudo, Wi-Fi off, gaming, transferencia)
+            String trackTitle = hasTrack && !TextUtils.isEmpty(state.track.title)
+                    ? state.track.title : "Música";
+            String trackArtist = hasTrack && !TextUtils.isEmpty(state.track.artist) ? state.track.artist : "";
+            String wifiSub = wifiSignal != null && wifiSignal.connected
+                    ? "Wi-Fi " + (TextUtils.isEmpty(lastWifiSsid) ? "conectado" : lastWifiSsid)
+                        + " \u00B7 " + wifiSignal.bars + "/4"
+                    : "Sem Wi-Fi";
+            String audioSub = (silent ? "Mudo" : "Áudio " + Math.max(0, lastVolumePercent) + "%")
+                    + " \u00B7 " + output;
+            String headline = newsSnapshot != null && newsSnapshot.hasTitles()
+                    ? newsSnapshot.titles.get(newsIndex < 0 ? 0 : (newsIndex % newsSnapshot.titles.size()))
+                    : "";
+            int newsTotal = newsSnapshot == null ? 0 : newsSnapshot.titles.size();
+            String source = brandView != null ? brandView.getText().toString() : "";
+            int dot = source.lastIndexOf('·');
+            String activeSource = dot >= 0 && dot + 1 < source.length()
+                    ? source.substring(dot + 1).trim() : "PhilcoOS";
+
+            int accent = TOKEN_GOLD;
+            int glyphType = TvGlyphView.MUSIC;
+            String title;
+            String sub;
+            boolean showTransport = false;
+            boolean showProgress = false;
+            int progressPercent = 0;
+            boolean dimTitle = false;
+
+            if (priority == 0 && (dynP0Muted || dynP0WifiOff || dynP0Gaming || dynP0Transfer || dynP0Remote)) {
+                // P0: estado persistente. A midia continua controlavel quando existe.
                 if (dynP0Muted) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setType(TvGlyphView.VOLUME);
-                    dynCompactGlyph.setColor(TOKEN_GOLD);
-                    dynCompactLabel.setText("Áudio silenciado");
-                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                    glyphType = TvGlyphView.VOLUME; accent = TOKEN_GOLD_LIGHT;
+                    title = "Áudio silenciado"; sub = output + " \u00B7 pressione VOL+";
                 } else if (dynP0WifiOff) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setType(TvGlyphView.WIFI);
-                    dynCompactGlyph.setColor(0xFFFF8A80);
-                    dynCompactLabel.setText("Sem conexão Wi-Fi");
-                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                    glyphType = TvGlyphView.WIFI; accent = 0xFFFF8A80;
+                    title = "Sem conexão Wi-Fi"; sub = "Clima e notícias em cache";
                 } else if (dynP0Gaming) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setType(TvGlyphView.GAMING);
-                    dynCompactGlyph.setColor(TOKEN_GOLD);
-                    dynCompactLabel.setText("GAMING · Moonlight");
-                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
+                    glyphType = TvGlyphView.GAMING; accent = 0xFFB18CFF;
+                    title = "GAMING \u00B7 Moonlight"; sub = "Modo jogo ativo \u00B7 OK abre detalhes";
                 } else if (dynP0Transfer) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setType(TvGlyphView.WIFI);
-                    dynCompactGlyph.setColor(TOKEN_CYAN);
-                    dynCompactLabel.setText("Transferência Wi-Fi ativa");
-                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
-                } else if (dynP0Remote) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setType(TvGlyphView.APPS);
-                    dynCompactGlyph.setColor(TOKEN_GOLD);
-                    dynCompactLabel.setText("Central remota"
-                            + (dynRemotePin == null ? " ativa" : " \u00B7 " + dynRemotePin));
-                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
-                }
-            } else if (priority == 1 && (p1Music || p1Volume || dynP1NewsExpireMs > now)) {
-                // P1: interação imediata (música, volume ou notícias)
-                if (p1Music && hasTrack) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setType(TvGlyphView.MUSIC);
-                    dynCompactGlyph.setColor(playing ? TOKEN_GOLD : 0xFFB8C2D1);
-                    String title = state.track.title == null ? "Música" : state.track.title;
-                    dynCompactLabel.setText(title + (playing ? "  |  tocando" : "  |  pausada"));
-                    dynCompactLabel.setTextColor(playing ? TOKEN_TEXT_WHITE : TOKEN_TEXT_DIM);
-                } else if (p1Volume) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setColor(TOKEN_GOLD);
-                    dynCompactLabel.setText("Volume " + Math.max(0, lastVolumePercent) + "%");
-                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
-                } else if (dynP1NewsExpireMs > now && newsSnapshot != null && newsSnapshot.hasTitles()) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setType(TvGlyphView.NEWS);
-                    dynCompactGlyph.setColor(TOKEN_CYAN);
-                    String headline = newsSnapshot.titles.get(newsIndex < 0 ? 0
-                            : (newsIndex % newsSnapshot.titles.size()));
-                    dynCompactLabel.setText("Notícias · " + headline);
-                    dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
-                }
-            } else {
-                // P2: estado ocioso
-                if (hasTrack) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setType(TvGlyphView.MUSIC);
-                    dynCompactGlyph.setColor(playing ? TOKEN_GOLD : 0xFFB8C2D1);
-                    String title = state.track.title == null ? "Música" : state.track.title;
-                    dynCompactLabel.setText(title + (playing ? "  |  tocando" : "  |  pausada"));
-                    dynCompactLabel.setTextColor(playing ? TOKEN_TEXT_WHITE : TOKEN_TEXT_DIM);
-                } else if (newsSnapshot != null && newsSnapshot.hasTitles()) {
-                    dynCompactGlyph.setVisibility(View.VISIBLE);
-                    dynCompactGlyph.setType(TvGlyphView.NEWS);
-                    dynCompactGlyph.setColor(TOKEN_CYAN);
-                    String headline = newsSnapshot.titles.get(newsIndex < 0 ? 0
-                            : (newsIndex % newsSnapshot.titles.size()));
-                    dynCompactLabel.setText("Notícias · " + headline);
-                    dynCompactLabel.setTextColor(TOKEN_TEXT_DIM);
+                    glyphType = TvGlyphView.WIFI; accent = TOKEN_CYAN;
+                    title = "Transferência Wi-Fi ativa"; sub = "Enviando arquivos para a TV";
                 } else {
-                    dynCompactGlyph.setVisibility(View.GONE);
-                    String source = brandView != null ? brandView.getText().toString() : "";
-                    int dot = source.lastIndexOf('·');
-                    String activeSource = dot >= 0 && dot + 1 < source.length()
-                            ? source.substring(dot + 1).trim() : "PhilcoOS";
-                    String compactText = activeSource + "  ·  " + output;
-                    if (wifiSignal != null && !wifiSignal.connected) compactText += "  ·  Sem Wi-Fi";
-                    dynCompactLabel.setText(compactText);
-                    dynCompactLabel.setTextColor(TOKEN_TEXT_DIM);
+                    glyphType = TvGlyphView.APPS; accent = TOKEN_GOLD;
+                    title = "Central remota";
+                    sub = dynRemotePin == null ? "Ativa na rede local" : "PIN " + dynRemotePin + " \u00B7 na TV";
+                }
+                if (hasTrack) {
+                    showTransport = true;
+                    showProgress = true;
+                    progressPercent = playbackPercent(state);
+                    sub = trackArtist.length() > 0 ? trackArtist : (playing ? "tocando" : "pausada");
+                }
+            } else if (priority == 1 && p1Volume) {
+                glyphType = TvGlyphView.VOLUME; accent = TOKEN_GOLD;
+                title = "Volume " + Math.max(0, lastVolumePercent) + "%";
+                sub = audioSub;
+                showProgress = true;
+                progressPercent = Math.max(0, Math.min(100, lastVolumePercent));
+            } else if ((priority == 1 && p1Music && hasTrack) || (priority == 2 && hasTrack)) {
+                glyphType = TvGlyphView.MUSIC;
+                accent = playing ? TOKEN_GOLD : 0xFFB8C2D1;
+                title = trackTitle;
+                String timing = state.durationMs > 0
+                        ? " \u00B7 " + formatPlaybackTime(state.positionMs) + " / " + formatPlaybackTime(state.durationMs)
+                        : "";
+                sub = (trackArtist.length() > 0 ? trackArtist + " \u00B7 " : "")
+                        + (playing ? "tocando" : "pausada") + timing;
+                showTransport = true;
+                showProgress = true;
+                progressPercent = playbackPercent(state);
+                dimTitle = !playing;
+            } else if (newsSnapshot != null && newsSnapshot.hasTitles()) {
+                glyphType = TvGlyphView.NEWS; accent = TOKEN_CYAN;
+                title = headline;
+                // Sem midia, esquerda/direita navegam a Home; OK avanca a manchete.
+                sub = "Manchetes " + (newsTotal > 1 ? (Math.max(0, newsIndex) % newsTotal + 1) + "/" + newsTotal + " " : "")
+                        + "\u00B7 OK pr\u00F3xima \u00B7 \u25BC clima";
+                dimTitle = priority == 2;
+            } else {
+                glyphType = TvGlyphView.WIFI;
+                accent = wifiSignal != null && wifiSignal.connected ? TOKEN_CYAN : 0xFFFF8A80;
+                title = activeSource + " \u00B7 " + output;
+                sub = wifiSub + " \u00B7 " + (silent ? "mudo" : "áudio " + Math.max(0, lastVolumePercent) + "%");
+                dimTitle = true;
+            }
+
+            dynCompactGlyph.setType(glyphType);
+            dynCompactGlyph.setColor(accent);
+            dynCompactLabel.setText(title);
+            dynCompactLabel.setTextColor(dimTitle ? 0xFFD7E3EA : TOKEN_TEXT_WHITE);
+            if (dynCompactSub != null) dynCompactSub.setText(sub);
+            if (dynTransport != null) dynTransport.setVisibility(showTransport ? View.VISIBLE : View.GONE);
+            if (dynPlayBtn != null) dynPlayBtn.setText(playing ? "II" : "\u25B6");
+            if (dynProgressRow != null) {
+                dynProgressRow.setVisibility(showProgress ? View.VISIBLE : View.GONE);
+                if (showProgress) {
+                    int trackWidth = dynProgressRow.getWidth();
+                    if (trackWidth > 0) {
+                        int target = (int)(trackWidth * Math.max(0, Math.min(100, progressPercent)) / 100f);
+                        FrameLayout.LayoutParams params =
+                                (FrameLayout.LayoutParams)dynProgressFill.getLayoutParams();
+                        if (params.width != target) {
+                            params.width = target;
+                            dynProgressFill.setLayoutParams(params);
+                        }
+                    }
                 }
             }
-        }
-        if (dynCompactPlay != null) {
-            int shownPriority = dynGetPriority();
-            boolean musicShown = hasTrack && ((shownPriority == 1
-                    && dynP1MusicExpireMs > SystemClock.elapsedRealtime()) || shownPriority == 2);
-            dynCompactPlay.setText(playing ? "II" : "\u25B6");
-            dynCompactPlay.setVisibility(musicShown ? View.VISIBLE : View.GONE);
+            if (dynamicBarCompact != null)
+                dynamicBarCompact.setBackgroundDrawable(commandBarBackground(dynBarFocused));
+            dynamicBar.setContentDescription(title + ". " + sub
+                    + ". OK controla, esquerda e direita trocam, descer vai para o clima.");
         }
         if (!dynamicBarExpandedVisible) return;
 
@@ -1197,10 +1376,19 @@ public class MainActivity extends Activity {
         }
         if (dynOutputLabel != null) dynOutputLabel.setText(output);
         if (dynNowLabel != null) {
-            dynNowLabel.setText(hasTrack
-                    ? "♫  " + state.track.title + " — " + state.track.artist
-                        + (playing ? "  ·  tocando" : "  ·  pausada")
-                    : "");
+            String detail = "";
+            if (hasTrack) {
+                detail = "♫  " + (TextUtils.isEmpty(state.track.title) ? "Música" : state.track.title);
+                if (state.durationMs > 0L) {
+                    long remaining = Math.max(0L, state.durationMs - state.positionMs);
+                    detail += "  ·  " + formatPlaybackTime(state.positionMs) + " / "
+                            + formatPlaybackTime(state.durationMs)
+                            + "  ·  restam " + formatPlaybackTime(remaining);
+                } else {
+                    detail += "  ·  " + (playing ? "tocando" : "pausada");
+                }
+            }
+            dynNowLabel.setText(detail);
             dynNowLabel.setVisibility(hasTrack ? View.VISIBLE : View.GONE);
         }
         if (dynVolumeFill != null && dynVolumeTrack != null) {
@@ -1554,13 +1742,19 @@ public class MainActivity extends Activity {
         if (homeActive) foregroundHandler.postDelayed(homeIdleMonitor, 15000L);
     }
 
+    /**
+     * Card de clima (identidade nova): icone grande a esquerda, cidade + chip de
+     * atualizacao, condicao, temperatura grande e chips de maxima/minima, com o
+     * credito do provedor no rodape. Tudo em vidro teal, texto branco de alto
+     * contraste e sem blur em tempo real.
+     */
     private LinearLayout createWeatherCard() {
         LinearLayout card = new LinearLayout(this);
         weatherCard = card;
         card.setId(R.id.weather_box);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        card.setPadding(dp(16), dp(14), dp(16), dp(12));
         card.setFocusable(true);
         card.setFocusableInTouchMode(true);
         card.setClickable(true);
@@ -1578,107 +1772,148 @@ public class MainActivity extends Activity {
             @Override public boolean onLongClick(View v) { askForCity(); return true; }
         });
 
-        LinearLayout conditionPanel = new LinearLayout(this);
-        conditionPanel.setGravity(Gravity.CENTER);
-        conditionPanel.setOrientation(LinearLayout.VERTICAL);
-        weatherDescriptionView = text("Buscando previsão…", 14, 0xFFF7F9FC,
-                Typeface.create("sans-serif", Typeface.BOLD));
-        weatherDescriptionView.setShadowLayer(dp(1), 0, dp(1), 0x55000000);
-        weatherDescriptionView.setSingleLine(true);
-        weatherDescriptionView.setEllipsize(TextUtils.TruncateAt.END);
-        weatherDescriptionView.setGravity(Gravity.CENTER);
-        weatherDescriptionView.setIncludeFontPadding(false);
-        conditionPanel.addView(weatherDescriptionView, new LinearLayout.LayoutParams(-1, dp(22)));
-
+        LinearLayout iconColumn = new LinearLayout(this);
+        iconColumn.setOrientation(LinearLayout.VERTICAL);
+        iconColumn.setGravity(Gravity.CENTER);
         weatherGlyph = new ImageView(this);
         weatherGlyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
         weatherGlyph.setImageResource(R.drawable.weather_cloud);
-        conditionPanel.addView(weatherGlyph, new LinearLayout.LayoutParams(dp(72), dp(72)));
-        card.addView(conditionPanel, new LinearLayout.LayoutParams(dp(116), -1));
+        iconColumn.addView(weatherGlyph, new LinearLayout.LayoutParams(dp(66), dp(66)));
+        LinearLayout.LayoutParams iconColumnParams = new LinearLayout.LayoutParams(dp(84), -1);
+        iconColumnParams.rightMargin = dp(12);
+        card.addView(iconColumn, iconColumnParams);
 
-        // The right column receives the remaining width; city, temperature and range share a clear hierarchy.
-        LinearLayout currentPanel = new LinearLayout(this);
-        currentPanel.setGravity(Gravity.CENTER_VERTICAL);
-        currentPanel.setOrientation(LinearLayout.VERTICAL);
-        currentPanel.setPadding(dp(4), 0, 0, 0);
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setGravity(Gravity.CENTER_VERTICAL);
 
         LinearLayout cityRow = new LinearLayout(this);
         cityRow.setGravity(Gravity.CENTER_VERTICAL);
-        cityView = text(DEFAULT_CITY, 16, Color.WHITE,
+        cityView = text(DEFAULT_CITY, 17, Color.WHITE,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
         cityView.setSingleLine(true);
         cityView.setEllipsize(TextUtils.TruncateAt.END);
-        cityRow.addView(cityView, new LinearLayout.LayoutParams(0, dp(22), 1f));
-        weatherUpdatedView = text("--:--", 11, 0xFFE5EDF5,
+        cityView.setShadowLayer(dp(2), 0, dp(1), 0x55000000);
+        cityRow.addView(cityView, new LinearLayout.LayoutParams(0, dp(21), 1f));
+        weatherUpdatedView = text("--:--", 10, 0xFFEAF5FB,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
         weatherUpdatedView.setSingleLine(true);
         weatherUpdatedView.setIncludeFontPadding(false);
         weatherUpdatedView.setGravity(Gravity.CENTER);
-        weatherUpdatedView.setPadding(dp(5), dp(2), dp(5), dp(2));
-        GradientDrawable updateBadge = new GradientDrawable();
-        updateBadge.setShape(GradientDrawable.RECTANGLE);
-        updateBadge.setCornerRadius(dp(7));
-        updateBadge.setColor(0x337A8EA3);
-        updateBadge.setStroke(dp(1), 0x557FE5F2);
-        weatherUpdatedView.setBackgroundDrawable(updateBadge);
-        cityRow.addView(weatherUpdatedView, new LinearLayout.LayoutParams(dp(96), dp(22)));
-        currentPanel.addView(cityRow, new LinearLayout.LayoutParams(-1, dp(22)));
+        weatherUpdatedView.setPadding(dp(6), dp(2), dp(6), dp(2));
+        weatherUpdatedView.setBackgroundDrawable(barPanel(0x2EFFFFFF, 0x44FFFFFF, dp(8), dp(1)));
+        LinearLayout.LayoutParams updatedParams = new LinearLayout.LayoutParams(dp(96), dp(21));
+        updatedParams.leftMargin = dp(6);
+        cityRow.addView(weatherUpdatedView, updatedParams);
+        info.addView(cityRow, new LinearLayout.LayoutParams(-1, dp(21)));
+
+        weatherDescriptionView = text("Buscando previsão…", 12, 0xFFDCEBF2,
+                Typeface.create("sans-serif", Typeface.NORMAL));
+        weatherDescriptionView.setSingleLine(true);
+        weatherDescriptionView.setEllipsize(TextUtils.TruncateAt.END);
+        weatherDescriptionView.setIncludeFontPadding(false);
+        weatherDescriptionView.setShadowLayer(dp(1), 0, dp(1), 0x55000000);
+        LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(-1, dp(17));
+        descriptionParams.topMargin = dp(1);
+        info.addView(weatherDescriptionView, descriptionParams);
 
         LinearLayout temperatureRow = new LinearLayout(this);
         temperatureRow.setGravity(Gravity.CENTER_VERTICAL);
-        temperatureView = text("--°C", 46, Color.WHITE, displayTypeface());
+        temperatureView = text("--°C", 52, Color.WHITE, displayTypeface());
         temperatureView.setSingleLine(true);
         temperatureView.setIncludeFontPadding(false);
         temperatureView.setShadowLayer(dp(2), 0, dp(1), 0x66000000);
-        temperatureRow.addView(temperatureView, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        temperatureRow.addView(temperatureView, new LinearLayout.LayoutParams(0, dp(54), 1f));
+
         LinearLayout highLowPanel = new LinearLayout(this);
         highLowPanel.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         highLowPanel.setOrientation(LinearLayout.VERTICAL);
         LinearLayout highLowMaxRow = new LinearLayout(this);
         highLowMaxRow.setGravity(Gravity.CENTER_VERTICAL);
-        highLowMaxLabelView = text("Máx.", 14, 0xB8E8EEF6, Typeface.create("sans-serif", Typeface.NORMAL));
+        highLowMaxRow.setPadding(dp(6), 0, dp(6), 0);
+        highLowMaxRow.setBackgroundDrawable(barPanel(0x2EFFFFFF, 0x22FFFFFF, dp(8), dp(1)));
+        highLowMaxLabelView = text("Máx.", 11, 0xFFD3E6EE, Typeface.create("sans-serif", Typeface.NORMAL));
         highLowMaxLabelView.setSingleLine(true);
         highLowMaxLabelView.setIncludeFontPadding(false);
         highLowMaxLabelView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        highLowMaxRow.addView(highLowMaxLabelView, new LinearLayout.LayoutParams(dp(38), dp(20)));
-        highLowMaxView = text("", 15, Color.WHITE, Typeface.create("sans-serif", Typeface.BOLD));
+        highLowMaxRow.addView(highLowMaxLabelView, new LinearLayout.LayoutParams(0, dp(18), 1f));
+        highLowMaxView = text("", 12, Color.WHITE, Typeface.create("sans-serif", Typeface.BOLD));
         highLowMaxView.setSingleLine(true);
         highLowMaxView.setIncludeFontPadding(false);
         highLowMaxView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        highLowMaxView.setShadowLayer(dp(1), 0, dp(1), 0x55000000);
-        highLowMaxRow.addView(highLowMaxView, new LinearLayout.LayoutParams(dp(46), dp(20)));
-        highLowPanel.addView(highLowMaxRow, new LinearLayout.LayoutParams(dp(84), dp(20)));
+        highLowMaxRow.addView(highLowMaxView, new LinearLayout.LayoutParams(dp(34), dp(18)));
+        LinearLayout.LayoutParams maxParams = new LinearLayout.LayoutParams(dp(88), dp(18));
+        highLowPanel.addView(highLowMaxRow, maxParams);
+
         LinearLayout highLowMinRow = new LinearLayout(this);
         highLowMinRow.setGravity(Gravity.CENTER_VERTICAL);
-        highLowMinLabelView = text("Min.", 14, 0xB8E8EEF6, Typeface.create("sans-serif", Typeface.NORMAL));
+        highLowMinRow.setPadding(dp(6), 0, dp(6), 0);
+        highLowMinRow.setBackgroundDrawable(barPanel(0x2EFFFFFF, 0x22FFFFFF, dp(8), dp(1)));
+        highLowMinLabelView = text("Mín.", 11, 0xFFD3E6EE, Typeface.create("sans-serif", Typeface.NORMAL));
         highLowMinLabelView.setSingleLine(true);
         highLowMinLabelView.setIncludeFontPadding(false);
         highLowMinLabelView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        highLowMinRow.addView(highLowMinLabelView, new LinearLayout.LayoutParams(dp(38), dp(20)));
-        highLowMinView = text("", 15, Color.WHITE, Typeface.create("sans-serif", Typeface.BOLD));
+        highLowMinRow.addView(highLowMinLabelView, new LinearLayout.LayoutParams(0, dp(18), 1f));
+        highLowMinView = text("", 12, Color.WHITE, Typeface.create("sans-serif", Typeface.BOLD));
         highLowMinView.setSingleLine(true);
         highLowMinView.setIncludeFontPadding(false);
         highLowMinView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        highLowMinView.setShadowLayer(dp(1), 0, dp(1), 0x55000000);
-        highLowMinRow.addView(highLowMinView, new LinearLayout.LayoutParams(dp(46), dp(20)));
-        highLowPanel.addView(highLowMinRow, new LinearLayout.LayoutParams(dp(84), dp(20)));
-        temperatureRow.addView(highLowPanel, new LinearLayout.LayoutParams(dp(84), dp(40)));
-        currentPanel.addView(temperatureRow, new LinearLayout.LayoutParams(-1, dp(56)));
+        highLowMinRow.addView(highLowMinView, new LinearLayout.LayoutParams(dp(34), dp(18)));
+        LinearLayout.LayoutParams minParams = new LinearLayout.LayoutParams(dp(88), dp(18));
+        minParams.topMargin = dp(4);
+        highLowPanel.addView(highLowMinRow, minParams);
+        temperatureRow.addView(highLowPanel, new LinearLayout.LayoutParams(dp(88), dp(40)));
+        info.addView(temperatureRow, new LinearLayout.LayoutParams(-1, dp(56)));
 
-        TextView attribution = text(getString(R.string.weather_attribution), 10, 0xCCEBF3FF,
+        TextView attribution = text(getString(R.string.weather_attribution), 10, 0xB3E7F2F8,
                 Typeface.create("sans-serif", Typeface.NORMAL));
         attribution.setSingleLine(true);
         attribution.setIncludeFontPadding(false);
-        currentPanel.addView(attribution, new LinearLayout.LayoutParams(-1, dp(14)));
-        card.addView(currentPanel, new LinearLayout.LayoutParams(0, -1, 1f));
+        info.addView(attribution, new LinearLayout.LayoutParams(-1, dp(14)));
+        card.addView(info, new LinearLayout.LayoutParams(0, -1, 1f));
 
         card.setNextFocusLeftId(R.id.shortcut_scenes);
         card.setNextFocusRightId(R.id.shortcut_settings);
         // Up lands on the FIRST shortcut (Scenes); landing on Standby would dim the
         // screen on an accidental press — real navigation bug caught via uiautomator dump.
-        card.setNextFocusUpId(R.id.shortcut_scenes);
+        card.setNextFocusUpId(R.id.dynamic_bar);
         card.setNextFocusDownId(R.id.tile_smarttube);
         return card;
+    }
+
+    /** Linha compacta de status (Wi-Fi + volume) sempre visivel na coluna direita. */
+    private LinearLayout createStatusRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), 0, dp(12), 0);
+        row.setBackgroundDrawable(barPanel(0x59182C33, 0x2EFFFFFF, dp(17), dp(1)));
+        row.setFocusable(false);
+        row.setContentDescription("Status da rede e do áudio da TV.");
+
+        wifiGlyph = createWifiImage();
+        volumeGlyph = new TvGlyphView(this, TvGlyphView.VOLUME, Color.WHITE);
+        wifiStatusView = text("Wi-Fi", 11, 0xFFE6F1F6,
+                Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        volumeStatusView = text("Áudio", 11, 0xFFE6F1F6,
+                Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        row.addView(wifiGlyph, new LinearLayout.LayoutParams(dp(17), dp(17)));
+        LinearLayout.LayoutParams wifiTextParams = wrap();
+        wifiTextParams.leftMargin = dp(7);
+        row.addView(wifiStatusView, wifiTextParams);
+
+        View divider = new View(this);
+        divider.setBackgroundColor(0x33FFFFFF);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(dp(1), dp(14));
+        dividerParams.leftMargin = dp(11);
+        dividerParams.rightMargin = dp(11);
+        row.addView(divider, dividerParams);
+
+        row.addView(volumeGlyph, new LinearLayout.LayoutParams(dp(17), dp(17)));
+        LinearLayout.LayoutParams volumeTextParams = wrap();
+        volumeTextParams.leftMargin = dp(7);
+        row.addView(volumeStatusView, volumeTextParams);
+        return row;
     }
 
     private HorizontalScrollView createDock() {
@@ -1845,6 +2080,15 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Segmento da capsula de atalhos: transparente, anel branco quando focado. */
+    private GradientDrawable actionSegmentBackground(boolean focused) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(focused ? 0x33FFFFFF : 0x00000000);
+        shape.setCornerRadius(dp(25));
+        if (focused) shape.setStroke(dp(2), 0xFFFFFFFF);
+        return shape;
+    }
+
     private View.OnFocusChangeListener focusListener(final int accent, final int radius) {
         return new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View view, boolean focused) {
@@ -1995,7 +2239,7 @@ public class MainActivity extends Activity {
         final LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setOrientation(LinearLayout.VERTICAL);
-        bar.setPadding(dp(14), dp(6), dp(16), dp(6));
+        bar.setPadding(dp(12), dp(8), dp(12), dp(8));
         bar.setBackgroundDrawable(musicGlassBackground(false));
         bar.setVisibility(View.GONE);
         bar.setId(R.id.music_card);
@@ -2051,23 +2295,23 @@ public class MainActivity extends Activity {
         badgeShape.setShape(GradientDrawable.OVAL);
         badgeShape.setStroke(dp(1), 0x66FFFFFF);
         badge.setBackgroundDrawable(badgeShape);
-        row.addView(badge, new LinearLayout.LayoutParams(dp(50), dp(50)));
+        row.addView(badge, new LinearLayout.LayoutParams(dp(46), dp(46)));
 
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams labelsParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        labelsParams.leftMargin = dp(12);
-        labelsParams.rightMargin = dp(8);
+        labelsParams.leftMargin = dp(10);
+        labelsParams.rightMargin = dp(6);
         row.addView(labels, labelsParams);
 
-        nowPlayingTitleView = text("", 16, Color.WHITE,
+        nowPlayingTitleView = text("", 15, Color.WHITE,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
         nowPlayingTitleView.setSingleLine(true);
         nowPlayingTitleView.setEllipsize(TextUtils.TruncateAt.END);
         labels.addView(nowPlayingTitleView, new LinearLayout.LayoutParams(-1, -2));
 
-        nowPlayingStatusView = text("", 13, 0xFFEDE4F8,
+        nowPlayingStatusView = text("", 12, 0xFFEDE4F8,
                 Typeface.create("sans-serif", Typeface.NORMAL));
         nowPlayingStatusView.setSingleLine(true);
         nowPlayingStatusView.setEllipsize(TextUtils.TruncateAt.END);
@@ -2076,7 +2320,7 @@ public class MainActivity extends Activity {
         labels.addView(nowPlayingStatusView, statusLine);
 
         nowPlayingWave = new MusicWaveView(this, 0xFF7FD6FF, 0xFFFFDC86, 0xFFB794F6);
-        row.addView(nowPlayingWave, new LinearLayout.LayoutParams(dp(84), dp(38)));
+        row.addView(nowPlayingWave, new LinearLayout.LayoutParams(dp(78), dp(36)));
 
         nowPlayingProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         nowPlayingProgress.setMax(1000);
@@ -2099,7 +2343,10 @@ public class MainActivity extends Activity {
     }
 
     private void updateNowPlaying(PlaybackState state) {
+        if (state != null) lastPlaybackState = state;
         updateSaverNowPlaying(state);
+        // Mantem o tempo/progresso da Command Bar andando junto com o card.
+        updateDynamicBar();
         if (nowPlayingBar == null) return;
         boolean active = state != null && state.track != null
                 && (state.status == PlaybackState.Status.PLAYING
@@ -2126,6 +2373,10 @@ public class MainActivity extends Activity {
         boolean playing = state.status == PlaybackState.Status.PLAYING;
         String artist = TextUtils.isEmpty(state.track.artist)
                 ? (playing ? "Tocando agora" : "Pausada") : state.track.artist;
+        if (state.durationMs > 0L) {
+            artist = artist + "  \u00B7  " + formatPlaybackTime(state.positionMs)
+                    + " / " + formatPlaybackTime(state.durationMs);
+        }
         lastNowPlayingArtist = artist;
         nowPlayingTitleView.setText(title);
         // Nao sobrescreve a dica de teclas enquanto o card esta focado.
@@ -2304,14 +2555,19 @@ public class MainActivity extends Activity {
         button.setId(id);
         button.setGravity(Gravity.CENTER);
         button.setOrientation(LinearLayout.HORIZONTAL);
-        // Mock: botoes mais altos (o mock tem ~57dp de pílula).
-        button.setPadding(dp(16), dp(16), dp(16), dp(16));
+        // Segmento dentro da capsula de atalhos: sem fundo proprio, so o anel
+        // branco no foco (identidade nova: uma capsula, tres segmentos).
+        button.setPadding(dp(13), dp(12), dp(13), dp(12));
         button.setFocusable(true);
         button.setFocusableInTouchMode(true);
         button.setClickable(true);
         button.setContentDescription(label);
-        button.setBackgroundDrawable(glassBackground(false, accent, 20));
-        button.setOnFocusChangeListener(focusListener(accent, 20));
+        button.setBackgroundDrawable(actionSegmentBackground(false));
+        button.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View view, boolean focused) {
+                view.setBackgroundDrawable(actionSegmentBackground(focused));
+            }
+        });
         button.setOnClickListener(action);
         TvGlyphView icon = new TvGlyphView(this, glyph, accent);
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
@@ -2323,7 +2579,8 @@ public class MainActivity extends Activity {
         params.leftMargin = dp(8);
         parent.addView(button, params);
         if (id == R.id.shortcut_scenes) {
-            button.setNextFocusLeftId(id);
+            // Esquerda leva a Command Bar (unico caminho de foco novo na Home).
+            button.setNextFocusLeftId(R.id.dynamic_bar);
             button.setNextFocusRightId(R.id.shortcut_settings);
             button.setNextFocusDownId(R.id.weather_box);
             button.setNextFocusUpId(id);

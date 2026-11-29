@@ -1342,3 +1342,14 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
   - `uiautomator dump`: `weather_box [840,166][1232,306]` (referencia 846..1237 / 165..306); foco por D-pad em `tile_games` com bounds 72x72 (scale 1.08).
 - **VISUALLY_CONFIRMED:** comparativo `clkcmp2.png` (recorte 30..450 x 110..380) — relogio, data, vidro e inclinacao alinhados; a diferenca de tom absoluto do vidro vem do wallpaper.
 - **Nao verificado:** botao de mudo circular (o overlay so aparece com audio mudo; `keyevent 164` nao silenciou nesta firmware) e retorno de foco do Moonlight.
+## HOME-CMDBAR-01 - Command Bar + coluna direita (2026-11-29 06:30)
+- **COMPILED:** `assembleRelease --offline` SUCCESSFUL (7 builds). APK 3.561.122 bytes, SHA-256 `DBDC97D22FB2D539A0F0696F555FEFB090639E78DE8B27B8C17F26BF4DAB5EF1`.
+- **INSTALLED:** `install -r` SUCCESS em `192.168.0.71:5555`; `chmod 777 /dev/input/event3`.
+- **DEVICE_VALIDATED:**
+  - Navegacao: `tile → music_card → weather_box → dynamic_bar`; `▲` da barra para `shortcut_scenes`; `▼` da barra para `weather_box`; `→` da barra com midia troca de faixa (consumido de proposito); sem midia `←/→` voltam a navegar.
+  - OK na barra: `content-desc` mudou de "…tocando…" para "…pausada…" (pausa real).
+  - Tempo/progresso: barra e card sincronizados (`0:15 / 3:58`), hairline de progresso avancando.
+  - Estados observados: midia (titulo/artista/tempo + transporte), manchetes (`Manchetes 1/8 · OK próxima · ▼ clima`) e idle.
+- **VISUALLY_CONFIRMED:** `home_cmdbar_20261129.png`, `home_cmdbar_music_20261129.png`, `home_cmdbar_focus_20261129.png` (barra + painel expandido com volume/saida/Wi-Fi/restam), `home_cmdbar_idle_20261129.png`.
+- **Falhas encontradas e corrigidas:** view adicionada duas vezes em `createDynamicBar` (fallback seguro aparecia na TV) e posicao de reproducao lida de fonte desatualizada.
+- **Nao verificado:** screensaver com a barra focada; botao de mudo circular; desempenho medido (PSS/CPU) desta versao.

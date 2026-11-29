@@ -2922,3 +2922,76 @@ Fechar a diferenca restante em relacao a referencia: dar ao painel do relogio a 
 - D-pad: DOWN/DOWN/LEFT levam o foco ao `tile_games` (bounds 72x72 = scale 1.08 do foco, anel branco desenhado).
 - Capturas: `output/captures/home_tilt_20261129.png`; comparativo `tmp/viz/clkcmp2.png`.
 - Efeito colateral conhecido: o card inclinado desenha ligeiramente fora do retangulo original (clipChildren=false no header), por isso a margem esquerda de 56dp (area segura) foi mantida.
+
+## DOC-CONSOLIDATION-01 - Refatoracao documental (2026-11-29)
+- **Task identifier:** PHILCOOS-DOC-CONSOLIDATION-01. Escopo: somente documentacao; NENHUM codigo alterado.
+- **Agent/Role:** OpenCode - orquestracao e higiene documental.
+- **Branch:** `main`; **base commit:** `fd028dba97adf67e04c5181fcbddacc124d75bee`; arvore suja preservada.
+- **Goal:** refatorar e turbinar a documentacao do projeto, reduzir risco de leitura de copias truncadas e facilitar onboarding.
+- **Files created:** docs/CURRENT_STATE.md, docs/DOCUMENTATION_INDEX.md.
+- **Files modified:** README.md, docs/AI_START_HERE.md, docs/AI_DECISIONS.md, docs/AI_HANDOFF.md. Copias da raiz (AI_HANDOFF.md, AI_DECISIONS.md, AI_TEST_RESULTS.md) receberam banner de descontinuacao, preservando bytes originais.
+- **Files not modified:** nenhum .java, manifest, build.gradle, recurso ou firmware.
+- **Commands executed:** leitura de status Git e documentos; Test-Path; escrita de arquivos novos e appends ASCII. Nenhum build, nenhuma instalacao, nenhuma tecla injetada.
+- **Build result:** nao aplicavel (nenhum codigo modificado).
+- **Device test result:** nao executado; TV nao foi tocada.
+- **APK version:** nenhum APK novo; ultimo registrado versionCode 7778 (SHA-256 a5d9bc7ba432dd998df4349c1913dfdc70363bad58307ec1cc1ef40416d3a59c).
+- **Device state / selected source / launcher:** nao revalidado; nao houve mudanca.
+- **Known limitations:** os grandes arquivos de handoff/decisoes/testes continuam nao-UTF-8 por preservacao de evidencia; o resumo curto precisa ser mantido manualmente.
+- **Next owner:** proximo agente que tocar o produto.
+- **Next exact action:** ao concluir a proxima tarefa, atualizar docs/CURRENT_STATE.md e a entrada de handoff correspondente.
+## DOC-CONSOLIDATION-02 - Indice completo e saude documental (2026-11-29)
+- **Task identifier:** PHILCOOS-DOC-CONSOLIDATION-02. Escopo: somente documentacao; NENHUM codigo alterado.
+- **Agent/Role:** OpenCode - higiene documental.
+- **Branch:** `main`; **base commit:** `fd028dba97adf67e04c5181fcbddacc124d75bee`; arvore suja preservada.
+- **Goal:** aplicar a mesma melhoria documental a todos os .md do projeto: indice completo, relatorio de saude e titulo faltante.
+- **Files created:** docs/DOCUMENTATION_FULL_INDEX.md (70 entradas), docs/DOCUMENTATION_HEALTH.md.
+- **Files modified:** docs/DOCUMENTATION_INDEX.md, docs/AI_START_HERE.md, README.md, prompts/tarefa.md. Apenas append em docs/AI_HANDOFF.md e docs/AI_DECISIONS.md.
+- **Files not modified:** nenhum .java, manifest, build.gradle, recurso ou firmware.
+- **Commands executed:** varredura de .md fora de .toolchain/.git, contagem de H1/UTF-8, geracao automatica do indice completo. Nenhum build, nenhuma instalacao, nenhuma tecla injetada.
+- **Build result:** nao aplicavel (nenhum codigo modificado).
+- **Device test result:** nao executado; TV nao foi tocada.
+- **APK version:** nenhum APK novo; ultimo registrado versionCode 7778.
+- **Device state / selected source / launcher:** nao revalidado; nao houve mudanca.
+- **Known limitations:** os grandes arquivos de evidencia continuam nao-UTF-8 por preservacao; o indice completo e gerado a partir da primeira linha de cada arquivo.
+- **Next owner:** proximo agente que tocar o produto.
+- **Next exact action:** manter os indices atualizados ao criar novos .md.
+## HOME-CMDBAR-01 — Dynamic Bar v2 + coluna direita redesenhada (2026-11-29)
+
+- **Agent/role:** Codex (implementacao + device).
+- **Branch/base:** main / `bc5b5b0` (working tree tambem tem notas pendentes de DOC-CONSOLIDATION de outro agente em `AI_DECISIONS.md`/`AI_HANDOFF.md`; nada foi sobrescrito).
+- **Goal:** refazer a Dynamic Bar do zero (menos seca, mais util, com controles embutidos) e redesenhar o lado direito da Home na identidade visual nova.
+
+### Dynamic Bar v2 — "Command Bar"
+- **Estrutura:** pill unica de 430x~66dp com 3 zonas: chip do glifo contextual (40x40, borda translucida), duas linhas de texto (titulo 14sp medium + contexto 11sp) e cluster de transporte `◀◀ / ▶|II / ▶▶` (30x30; o play e um chip claro com glifo escuro), mais uma hairline de progresso (ou de volume) na base.
+- **Video de estados:** P0 (mudo, Wi-Fi off, GAMING·Moonlight, transferencia, Central remota + PIN), P1 (volume, musica, manchetes) e P2 (musica / manchetes / ambiente `FONTE · saída de áudio` + `Wi-Fi SSID 3/4 · áudio 42%`).
+- **Controles embutidos:** a barra inteira e um alvo de foco do D-pad. OK pausa/retoma (ou avanca manchete), `←/→` trocam de faixa quando ha midia, `▲` sai para a capsula de atalhos, `▼` vai para o clima. Sem midia, `←/→` voltam a navegar (a barra nao vira armadilha de foco).
+- **Painel de detalhes:** ao focar, abre logo abaixo (padrao Dynamic Island, 430dp) com volume + barra, saida de audio, Wi-Fi SSID/barras e tempo `posição / duração · restam`. Fica aberto enquanto a barra tem foco; eventos de volume usam o mesmo painel com auto-fechamento de 3,2 s.
+- **Legibilidade:** vidro teal escuro `#1D3841 → #173039` (alpha 0xEE) + texto branco; contraste alto em qualquer wallpaper e coerente com o card do relogio.
+- **Performance:** sem blur, sem animacao continua; drawables de fundo cacheados (`commandBarIdleBackground`/`commandBarFocusedBackground`) porque a barra e atualizada 1x/s durante a reproducao. Nenhuma alocacao por frame.
+
+### Coluna direita
+- **Atalhos:** capsula segmentada unica (`0x14262D` + borda `0x33FFFFFF`, raio 30) com 3 segmentos transparentes que ganham anel branco de 2dp no foco. Ids, acoes e nextFocus preservados (Paisagens `←` agora vai para a Command Bar).
+- **Card de clima (392x150):** icone 66 a esquerda, cidade 17sp + chip `Atualizado HH:mm`, condicao 12sp, temperatura 52sp, chips `Máx./Mín.` com fundo proprio e credito do provedor no rodape.
+- **Card de musica (392x78):** badge 46, titulo 15, artista/tempo `0:15 / 3:58`, waveform 78x36 e progresso hairline.
+- **Linha de status (nova):** pill 34dp com Wi-Fi (icone + `Wi-Fi Forte`) e volume (`28 / 100`), sempre visivel — a informacao que antes so existia na barra expandida.
+
+### Files modified
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java`
+- `source/philco-home/res/values/ids.xml` (novo id `dynamic_bar`)
+
+### Tests executed / results
+- `assembleRelease --offline`: SUCCESSFUL (7 iteracoes). APK 3.561.122 bytes, SHA-256 `DBDC97D22FB2D539A0F0696F555FEFB090639E78DE8B27B8C17F26BF4DAB5EF1`.
+- INSTALLED em `192.168.0.71:5555` (Android 4.4.2), `chmod 777 /dev/input/event3`.
+- DEVICE_VALIDATED: foco por D-pad `dock → music_card → weather → dynamic_bar`; `▲` barra→Paisagens; `▼` barra→clima; OK na barra pausou a faixa (`content-desc` passou a "…pausada…"); barra mostra tempo fresco (`0:15 / 3:58`) e progresso avancando; manchetes `OK próxima`.
+- VISUALLY_CONFIRMED: `output/captures/home_cmdbar_20261129.png`, `home_cmdbar_music_20261129.png`, `home_cmdbar_focus_20261129.png`, `home_cmdbar_idle_20261129.png`.
+- **Bug pego no teste:** `createDynamicBar` chamava `top.addView(labels)` duas vezes → `IllegalStateException` e fallback "Philco Home / OK abre a TV"; corrigido e reinstalado.
+- **Bug pego no teste:** a barra lia `PlayerStateRepository` (que nao publica avanco de posicao) e o tempo ficava em 0:00; agora usa `lastPlaybackState` atualizado pelo tick.
+
+### Risks / limitations
+- A barra consome `←/→` enquanto ha midia (por desenho); a saida e `▲`/`▼`.
+- Painel expandido usa `dynNowLabel` para tempo; faixas sem duracao mostram apenas tocando/pausada.
+- Nao verificado nesta sessao: round-trip do screensaver com a barra focada e botao circular de mudo em tela.
+
+### Next owner / next exact action
+- Usuario: avaliar o resultado na TV; se quiser, ajustar largura da barra (430dp) ou o raio dos vidros.
+- Proximo: rodar `adb install -r` do proximo build e testar standby→volta com foco na Command Bar.

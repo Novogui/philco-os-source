@@ -19,4 +19,5 @@
     <item name="music_play" type="id" />
     <item name="music_next" type="id" />
     <item name="news_strip" type="id" />
+    <item name="dynamic_bar" type="id" />
 </resources>
