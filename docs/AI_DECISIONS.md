@@ -759,6 +759,8 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
 - **Limite conhecido:** se o servico publicar GONE e VISIBLE em chamadas separadas, o foco ainda se perde. Solucao proposta: campo `lastMusicFocus` + devolver foco apenas quando `getWindow().getCurrentFocus()` for nulo/decor.
 
 ## HOME-MOCK-01 - Decisoes de UI e navegacao (2026-11-29)
+- **Mudanca mais recente (commit d03d175):** dock 1040x110dp com cards 112x134dp e legenda centralizada do card focado (`dockCaptionView`); card de musica com vidro gradiente em dourado e paineis de menu com bordas douradas. O comportamento prova foco/legenda e o commit vale, incluindo: commit d03d175 (dock/cores), commit d34c894 (musica), commit 85f1d99 (standby+menus+clima).
+- **Revisao de olhos frescos (11/29):** comecar nessa celula.
 - **Card de musica como alvo unico de foco:** OK pausa/retoma, esquerda/direita troca faixa, segurar OK abre o player. Elimina os quatro botoes internos que faziam o foco "parar no centro" e casa com o mock.
 - **Dock somente com icones + legenda no foco:** libera area vertical, mantem descoberta do atalho e reduz o numero de textos pequenos na tela.
 - **Dynamic Bar centralizada e compacta (max ~350dp):** evita cobrir o relogio e o botao Paisagens em manchetes longas.
@@ -770,3 +772,21 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
 - **Problema:** o repeat de seta vem do driver/kernel (~50 ms) e nao e ajustavel pelo app; segurar a direcao movia varios tiles por segundo.
 - **Solucao:** `PadRawInput.throttleDirectionalRepeat()` consome repeats direcionais mais rapidos que 250 ms em `dispatchKeyEvent` da Home e do player. Primeiro toque, KEY_UP e todas as teclas nao direcionais passam intactas; na busca do player o repeat nativo e preservado.
 - **Por que no dispatch e nao no onKeyDown:** o foco e movido pelo framework em `super.dispatchKeyEvent`, entao o filtro precisa estar antes dele.
+## DOC-CONSOLIDATION-01 - Consolidacao documental (2026-11-29)
+- **Decisao:** criar docs/CURRENT_STATE.md e docs/DOCUMENTATION_INDEX.md, atualizar README.md e docs/AI_START_HERE.md, e marcar as copias antigas da raiz (AI_HANDOFF.md, AI_DECISIONS.md, AI_TEST_RESULTS.md) como descontinuadas sem apagar o conteudo original.
+- **Motivo:** evitar que agentes leiam copias truncadas da raiz em vez da fonte de verdade em docs/, e reduzir o tempo de onboarding com um resumo curto e um indice.
+- **Preservacao:** nenhum arquivo de evidencia foi sobrescrito; as copias da raiz receberam um banner e mantiveram os bytes originais apos o banner.
+- **Rejeitado:** reescrever/normalizar os grandes arquivos de handoff/decisoes/testes para UTF-8 - risco de corromper evidencia e diff gigantesco sem ganho real.
+- **Proximo passo:** manter docs/CURRENT_STATE.md atualizado quando o estado do produto mudar de forma relevante.
+## DOC-CONSOLIDATION-02 - Indice completo e saude documental (2026-11-29)
+- **Decisao:** gerar docs/DOCUMENTATION_FULL_INDEX.md (todos os 70 .md fora de .toolchain) e docs/DOCUMENTATION_HEALTH.md, e corrigir o unico titulo faltante em prompts/tarefa.md.
+- **Motivo:** aplicar a mesma melhoria de navegacao/qualidade a todo o conjunto de Markdown, sem reescrever arquivos de evidencia.
+- **Rejeitado:** adicionar H1 aos arquivos .vibe/KNOWLEDGE.md, pois usam front matter YAML e nao sao documentacao de produto.
+
+
+## MUSIC-SUPERVISION-01 - Revisao de problemas menores da Music App (2026-11-29)
+- **Item 1 (RemoteCommandServer):** removido o fallback `?pin=` da query string; o PIN agora e aceito apenas no header `X-Philco-Pin`. Decisao de seguranca (evita vazamento em logs/historico do navegador). Clientes/links antigos que passavam `?pin=` deixam de funcionar; documentado aqui como quebra intencional.
+- **Item 2 (MusicActivity):** o foco agora e movido para `playbackToggle` ANTES de `setEnabled(false)`/`setFocusable(false)` do seek bar, evitando salto inesperado de foco quando a faixa sem duracao desabilita o controle.
+- **Item 3 (MainActivity):** quando `dynProgressRow.getWidth()==0` na primeira renderizacao, um unico `post()` reagenda `updateDynamicBar()` apos o layout, evitando barra de progresso presa em 0.
+- **Item 4 (MainActivity):** `decodeSceneBitmap` (cena de clima do standby, 720p RGB_565) agora roda em thread de fundo; a aplicacao do bitmap volta para a UI thread com verificacao de stale (`targetRes != saverSceneRes`).
+- **Item 5 (NewsRepository):** o join dos workers de feed agora usa orcamento global (`JOIN_BUDGET_MS` total) em vez de `JOIN_BUDGET_MS` por thread, evitando espera de ate 3x o prazo.
