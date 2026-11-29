@@ -271,6 +271,13 @@ public class MainActivity extends Activity {
     private LinearLayout saverNowPlayingBar;
     private TextView saverNowPlayingTitleView, saverNowPlayingArtistView;
     private View saverNowPlayingProgressTrack, saverNowPlayingProgressFill;
+    /** Cena de clima do standby (imagem 1280x720) e cidade exibida sob a data. */
+    private ImageView saverBackdropView;
+    private TextView saverCityView;
+    /** Ultimo recurso aplicado na cena do standby (evita redecodificar a cada tick). */
+    private int saverSceneRes = -1;
+    /** Bitmap unico da cena do standby, para reciclar ao trocar de clima. */
+    private android.graphics.Bitmap saverSceneBitmap;
     /** Tracks whether a hide animation is in flight so show/hide stay idempotent. */
     private boolean saverNowPlayingHiding;
     // System status dialog (telemetry): refreshed every five seconds while visible.
@@ -808,6 +815,19 @@ public class MainActivity extends Activity {
                         new int[]{0xBF0B0E15, 0xCF05070B});
         overlay.setBackgroundDrawable(field);
 
+        // Cena de clima do standby: imagem gerada (1280x720) por condicao, com
+        // scrim em gradiente por cima para o relogio branco manter contraste.
+        // Sem blur em tempo real — so a foto + o gradiente.
+        saverBackdropView = new ImageView(this);
+        saverBackdropView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        saverBackdropView.setAlpha(1f);
+        overlay.addView(saverBackdropView, new FrameLayout.LayoutParams(-1, -1));
+        View saverScrim = new View(this);
+        saverScrim.setBackgroundDrawable(new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x6605080D, 0xB305070B, 0xD905070B}));
+        overlay.addView(saverScrim, new FrameLayout.LayoutParams(-1, -1));
+
         // Centered composition: clock, date, concise weather — calm and uncluttered.
         LinearLayout center = new LinearLayout(this);
         center.setOrientation(LinearLayout.VERTICAL);
@@ -824,6 +844,17 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams date = wrap();
         date.topMargin = dp(8);
         center.addView(saverDateView, date);
+        // Cidade do clima em standby: linha discreta em dourado sob a data.
+        saverCityView = text("", 15, 0xFFFFE3A0,
+                Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        saverCityView.setAllCaps(true);
+        saverCityView.setSingleLine(true);
+        saverCityView.setEllipsize(TextUtils.TruncateAt.END);
+        saverCityView.setGravity(Gravity.CENTER_HORIZONTAL);
+        saverCityView.setShadowLayer(dp(2), 0, dp(1), 0x99000000);
+        LinearLayout.LayoutParams cityParams = wrap();
+        cityParams.topMargin = dp(10);
+        center.addView(saverCityView, cityParams);
 
         LinearLayout weather = new LinearLayout(this);
         weather.setOrientation(LinearLayout.HORIZONTAL);
@@ -1566,8 +1597,64 @@ public class MainActivity extends Activity {
         }
         if (saverWeatherGlyph != null)
             applyWeatherGlyph(saverWeatherGlyph, getCurrentWeatherCode(), isNightNow());
+        if (saverCityView != null) {
+            String city = cityView != null && cityView.getText().length() > 0
+                    ? cityView.getText().toString()
+                    : preferences().getString(PREF_CITY, DEFAULT_CITY);
+            saverCityView.setText(city);
+        }
+        applySaverWeatherScene();
         applyWifiSignalToViews();
         updateSaverNowPlaying(PlayerStateRepository.get().getState());
+    }
+
+    /**
+     * Escolhe a cena do standby pela condicao atual do clima (imagens geradas
+     * 1280x720 em drawable-nodpi). Só troca o recurso quando muda de fato.
+     */
+    private void applySaverWeatherScene() {
+        if (saverBackdropView == null) return;
+        int code = getCurrentWeatherCode();
+        boolean night = isNightNow();
+        int res;
+        if ((code >= 71 && code <= 77) || code == 85 || code == 86) {
+            res = R.drawable.weather_scene_snow;
+        } else if (code >= 95) {
+            res = R.drawable.weather_scene_storm;
+        } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+            res = R.drawable.weather_scene_rain;
+        } else if (code == 45 || code == 48) {
+            res = night ? R.drawable.weather_scene_night : R.drawable.weather_scene_partly;
+        } else if (code == 0) {
+            res = night ? R.drawable.weather_scene_night : R.drawable.weather_scene_sunny;
+        } else if (code < 0) {
+            res = night ? R.drawable.weather_scene_night : R.drawable.weather_scene_partly;
+        } else {
+            res = night ? R.drawable.weather_scene_night : R.drawable.weather_scene_partly;
+        }
+        if (res != saverSceneRes) {
+            saverSceneRes = res;
+            // RGB_565 + uma unica cena viva: 720p custa ~1,8 MB de bitmap, o
+            // mesmo caminho ja usado pelo wallpaper de foto da TV.
+            android.graphics.Bitmap bmp = decodeSceneBitmap(res);
+            if (bmp == null) return;
+            android.graphics.Bitmap previous = saverSceneBitmap;
+            saverSceneBitmap = bmp;
+            saverBackdropView.setImageBitmap(bmp);
+            if (previous != null && previous != bmp && !previous.isRecycled()) previous.recycle();
+        }
+    }
+
+    private android.graphics.Bitmap decodeSceneBitmap(int res) {
+        try {
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
+            opts.inDither = true;
+            return BitmapFactory.decodeResource(getResources(), res, opts);
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not decode standby weather scene", t);
+            return null;
+        }
     }
 
     private void updateSaverNowPlaying(PlaybackState state) {
@@ -3204,7 +3291,10 @@ public class MainActivity extends Activity {
                     "Montanha azul", "Montanha noturna", "Lago glacial", "Leão monocromático",
                     "Montanhas douradas", "Cruz na neblina", "Céu violeta", "Mar ao entardecer",
                     "Praia violeta"};
-            final int original = preferences().getInt(PREF_SCENE, AuroraBackdropView.AURORA);
+            // Clamp: o pref pode conter indice de uma versao com lista diferente —
+            // sem isso scenes[original] quebraria a dialog com OOB.
+            final int original = Math.max(0, Math.min(scenes.length - 1,
+                    preferences().getInt(PREF_SCENE, AuroraBackdropView.AURORA)));
             final int[] current = {original};
             final Dialog dialog = new Dialog(this);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -3265,9 +3355,16 @@ public class MainActivity extends Activity {
             indexParams.topMargin = dp(3);
             panel.addView(indexLabel, indexParams);
 
+            // Acoes de foto criadas abaixo; quando uma delas tem foco o teclado
+            // pertence a ela (setas navegam, OK clica).
+            final View[] footerButtons = new View[2];
             final DialogInterface.OnKeyListener pickerKeys = new DialogInterface.OnKeyListener() {
                 @Override public boolean onKey(DialogInterface ignored, int keyCode, KeyEvent event) {
                     if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                    View focusedNow = dialog.getCurrentFocus();
+                    if (focusedNow != null
+                            && (focusedNow == footerButtons[0] || focusedNow == footerButtons[1]))
+                        return false;
                     if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
                         int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
                         current[0] = (current[0] + direction + scenes.length) % scenes.length;
@@ -3300,20 +3397,21 @@ public class MainActivity extends Activity {
                 }
             });
 
-            // Etapa 4.3: fotos proprias como papel de parede.
+            // Acoes de foto no mesmo vidro dos demais menus (antes eram botoes
+            // cinza padrao do Android, que quebravam a identidade 3D).
             LinearLayout photoRow = new LinearLayout(this);
             photoRow.setOrientation(LinearLayout.HORIZONTAL);
             photoRow.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams photoRowParams = new LinearLayout.LayoutParams(-1, -2);
-            photoRowParams.topMargin = dp(12);
-            Button photoButton = new Button(this);
-            photoButton.setText("Fotos da galeria");
+            LinearLayout.LayoutParams photoRowParams = new LinearLayout.LayoutParams(-1, dp(44));
+            photoRowParams.topMargin = dp(14);
+            final TextView photoButton = quickPanelButton("Fotos da galeria", 0xFF80DEEA);
             photoButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { dialog.dismiss(); showPhotoPicker(); }
             });
-            photoRow.addView(photoButton, new LinearLayout.LayoutParams(0, -2, 1f));
-            Button clearButton = new Button(this);
-            clearButton.setText("Limpar foto");
+            LinearLayout.LayoutParams photoButtonParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            photoButtonParams.rightMargin = dp(5);
+            photoRow.addView(photoButton, photoButtonParams);
+            final TextView clearButton = quickPanelButton("Limpar foto", 0xFFF0D693);
             clearButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     preferences().edit().remove(PREF_WALLPAPER_PHOTO_URI).apply();
@@ -3322,10 +3420,25 @@ public class MainActivity extends Activity {
                     dialog.dismiss();
                 }
             });
-            photoRow.addView(clearButton, new LinearLayout.LayoutParams(0, -2, 1f));
+            LinearLayout.LayoutParams clearButtonParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            clearButtonParams.leftMargin = dp(5);
+            photoRow.addView(clearButton, clearButtonParams);
             panel.addView(photoRow, photoRowParams);
+            // O painel mantem o foco por padrao (setas = previa) e DOWN leva as
+            // acoes de foto; nelas o listener do dialogo devolve o teclado.
+            panel.setId(View.generateViewId());
+            panel.setFocusable(true);
+            panel.setFocusableInTouchMode(true);
+            footerButtons[0] = photoButton;
+            footerButtons[1] = clearButton;
+            photoButton.setNextFocusUpId(panel.getId());
+            clearButton.setNextFocusUpId(panel.getId());
+            clearButton.setNextFocusLeftId(photoButton.getId());
+            photoButton.setNextFocusRightId(clearButton.getId());
+            panel.setNextFocusDownId(photoButton.getId());
 
-            dialog.setContentView(panel);
+            applyMenuTilt(panel);
+            dialog.setContentView(menuShell(panel));
             dialog.show();
             Window window = dialog.getWindow();
             if (window != null) {
@@ -3333,9 +3446,11 @@ public class MainActivity extends Activity {
                 WindowManager.LayoutParams attrs = window.getAttributes();
                 attrs.dimAmount = 0.66f;
                 window.setAttributes(attrs);
-                window.setLayout(Math.min(dp(620), getResources().getDisplayMetrics().widthPixels - dp(64)),
+                window.setLayout(Math.min(dp(620) + dp(MENU_SHELL_PAD_DP) * 2,
+                                getResources().getDisplayMetrics().widthPixels - dp(48)),
                         WindowManager.LayoutParams.WRAP_CONTENT);
             }
+            panel.requestFocus();
         } catch (Throwable t) { Log.e(TAG, "Could not show landscape picker", t); toast("Paisagens indisponíveis."); }
     }
 
@@ -4615,7 +4730,8 @@ public class MainActivity extends Activity {
             controls.backlightSlider.setNextFocusLeftId(controls.backlightSlider.getId());
             controls.backlightSlider.setNextFocusRightId(controls.backlightSlider.getId());
 
-            dialog.setContentView(panel);
+            applyMenuTilt(panel);
+            dialog.setContentView(menuShell(panel));
             dialog.show();
             Window window = dialog.getWindow();
             if (window != null) {
@@ -4623,7 +4739,8 @@ public class MainActivity extends Activity {
                 WindowManager.LayoutParams attrs = window.getAttributes();
                 attrs.dimAmount = 0.66f;
                 window.setAttributes(attrs);
-                window.setLayout(Math.min(dp(650), getResources().getDisplayMetrics().widthPixels - dp(64)),
+                window.setLayout(Math.min(dp(650) + dp(MENU_SHELL_PAD_DP) * 2,
+                                getResources().getDisplayMetrics().widthPixels - dp(48)),
                         WindowManager.LayoutParams.WRAP_CONTENT);
             }
             controls.volumeSlider.requestFocus();
@@ -4808,11 +4925,38 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Respiro em volta dos menus 3D para a perspectiva nao ser cortada. */
+    private static final int MENU_SHELL_PAD_DP = 20;
+
+    /**
+     * Menus da Home no mesmo vidro inclinado do card de horario: perspectiva
+     * suave com pivo na esquerda, sem blur e sem animacao (custo zero por frame).
+     */
+    private void applyMenuTilt(View panel) {
+        if (panel == null) return;
+        panel.setCameraDistance(getResources().getDisplayMetrics().density * 1800f);
+        panel.setPivotX(0f);
+        panel.setPivotY(dp(40));
+        panel.setRotationY(7f);
+    }
+
+    /** Envolve o painel numa moldura transparente para o tilt ter espaco. */
+    private FrameLayout menuShell(View panel) {
+        FrameLayout shell = new FrameLayout(this);
+        int pad = dp(MENU_SHELL_PAD_DP);
+        shell.setPadding(pad, pad, pad, pad);
+        shell.addView(panel, new FrameLayout.LayoutParams(-1, -2));
+        return shell;
+    }
+
     private GradientDrawable panelGlassBackground() {
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(0xF3111B2A);
-        background.setCornerRadius(dp(24));
-        background.setStroke(dp(1), 0x667CB9E8);
+        // Vidro teal 3D dos menus da Home: mesma familia do card de horario
+        // (gradiente diagonal + borda clara), sem blur e sem custo por frame.
+        GradientDrawable background = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xF01C333A, 0xF2162832, 0xF01B3038});
+        background.setCornerRadius(dp(26));
+        background.setStroke(dp(1), 0x9CBEE6E8);
         return background;
     }
 

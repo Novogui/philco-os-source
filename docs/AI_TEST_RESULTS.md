@@ -1364,3 +1364,11 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
   - Sem faixa carregada: timestamp a 45% de alpha, nao recebe foco (`▼` da lista vai para o botao Reproduzir).
 - **VISUALLY_CONFIRMED:** `output/captures/music_seek_focus_20261129.png`, `music_seek_paused_20261129.png`, `music_volume_focus_20261129.png`, `music_seek_disabled_20261129.png`.
 - **Nao verificado:** controle IR fisico (testes com `adb shell input`), mute por OK duas vezes seguidas de forma reproduzivel e seek ate o fim da faixa.
+## HOME-MENUS-3D-01 - menus 3D, cidade e cenas de clima no standby (2026-11-29 08:15)
+- **IMPLEMENTED:** `panelGlassBackground` em vidro teal diagonal; `applyMenuTilt` (rotationY 7, camera 1800dp) + `menuShell` em Paisagens e Central de controle; botoes de foto do picker como pilulas de vidro com painel focavel; `JOINVILLE` sob a data no standby; `saverBackdropView` com cena de clima (RGB_565, bitmap unico reciclado) e scrim; 6 cenas geradas por IA em `drawable-nodpi`.
+- **COMPILED:** `assembleRelease --offline` SUCCESSFUL. APK 4.029.829 bytes, SHA-256 `53e0326517c000a9c41f830d5fef0aecd39e03f32789bbdb1a7283514cc3c3eb`.
+- **INSTALLED:** `install -r` SUCCESS em `192.168.0.71:5555`; `chmod 777 /dev/input/event3`.
+- **DEVICE_VALIDATED:** Paisagens com vidro + tilt, previa por setas (2/15 -> 4/15 + VOLTAR restaura o wallpaper), focos ate "Fotos da galeria"; Central de controle inclinada com sliders reais (volume 37%, brilho 77%, backlight 19%); standby com `JOINVILLE`, `20 C Garoa` e cena de chuva.
+- **VISUALLY_CONFIRMED:** `output/captures/home_menu_scenes_3d_20261129.png`, `home_menu_controls_3d_20261129.png`, `home_menu_scenes_preview_20261129.png`, `standby_weather_city_20261129.png`.
+- **PSS:** 25.781 KB com o standby aberto (`dumpsys meminfo`).
+- **Nao verificado:** as cenas sunny/night/partly/storm/snow no aparelho (clima atual = garoa; conferidas so na folha de contato offline); troca automatica de cena com o standby aberto durante mudanca de clima.

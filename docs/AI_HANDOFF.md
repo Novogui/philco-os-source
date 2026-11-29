@@ -3035,3 +3035,49 @@ Fechar a diferenca restante em relacao a referencia: dar ao painel do relogio a 
 ### Next owner / next exact action
 - Usuario: validar com o controle da TV na sala (foco no timestamp/volume, setas e OK).
 - Proximo: testar seek acelerado com repeticao real (`input keyevent --longpress`) e o popover de volume com mute por OK duas vezes seguidas.
+
+## HOME-MENUS-3D-01 — Menus 3D, cidade no standby e cenas de clima (2026-11-29)
+
+- **Agent/role:** Codex (implementacao + device).
+- **Branch/base:** main / `d34c894` (working tree mantem alteracoes de outro agente em `NewsRepository.java`, `PadRawInput.java`, `RemoteCommandServer.java`, `docs/AI_DECISIONS.md`; nada sobrescrito).
+- **Goal:** menus da Home na mesma linguagem 3D/vidro do card de horario, cidade do clima no standby e cenas de clima geradas por IA para o standby ficar "3D".
+
+### Implementado
+- **Vidro 3D nos menus:** `panelGlassBackground()` virou vidro teal em gradiente diagonal (`#1C333A → #162832 → #1B3038`, raio 26, borda `0x9CBEE6E8`). Todos os menus que usavam esse fundo herdaram a identidade (Central de controle, Paisagens, Status do sistema, Central remota).
+- **Inclinacao 3D:** `applyMenuTilt(panel)` usa `setRotationY(7)`, pivo na esquerda e `cameraDistance = 1800dp` (mesma receita do card de horario) + `menuShell(panel)` (moldura de 20dp) para a perspectiva nao ser cortada pela janela do dialogo. Aplicado em **Paisagens** e **Central de controle**.
+- **Paisagens:** os dois botoes cinza padrao do Android ("Fotos da galeria", "Limpar foto") viraram pilulas de vidro (`quickPanelButton`) e o painel passou a ser focavel: setas continuam fazendo previa ao vivo, `DOWN` leva as acoes de foto e, nelas, o `OnKeyListener` do dialogo devolve o teclado (OK clica).
+- **Standby — cidade:** nova linha `JOINVILLE` (15sp, dourado, caixa alta) sob a data, alimentada por `cityView`/`PREF_CITY`.
+- **Standby — cena de clima:** `saverBackdropView` full-screen com a imagem da condicao atual + `scrim` em gradiente para o relogio branco manter contraste. Bitmap unico em **RGB_565** (`decodeSceneBitmap`), reciclado ao trocar de cena; nada de blur em tempo real.
+- **Cenas de clima (geradas por IA, 1280x720 JPEG q82 em `res/drawable-nodpi`)**: `weather_scene_sunny`, `_night`, `_partly`, `_rain`, `_storm`, `_snow` (~465 KB no total).
+- **Mapeamento codigo Open-Meteo → cena:** `0` → sunny (noite: night) · `1/2` → partly (noite: night) · `45/48` → partly (noite: night) · `51-67` e `80-82` → rain · `71-77/85/86` → snow · `>=95` → storm · sem dados → partly (noite: night).
+
+### Prompts usados (para regerar as cenas)
+1. **sunny:** "Cinematic 3D render wallpaper for a premium smart TV: sunlit alpine lake with glassy water, soft volumetric sun rays, distant layered mountains, teal shadows and warm gold highlights, subtle depth of field, clean minimal composition, dark enough for white overlay text, no text, no logos."
+2. **night:** "Full-bleed cinematic landscape image, no screen, no TV, no frame: clear starry night sky with the Milky Way over silhouetted mountain ridges, thin crescent moon, deep teal and navy tones with a faint warm gold glow at the horizon, soft volumetric haze, minimal wallpaper, no text."
+3. **partly:** "Full-bleed cinematic landscape image, no screen, no TV, no frame: soft cumulus clouds drifting through a green mountain valley, gentle god rays, teal sky with warm gold rim light on the cloud edges, dreamy depth of field, no text."
+4. **rain:** "Cinematic 3D render wallpaper: gentle rain over a dark forested valley, water droplets on an invisible glass plane in the foreground, cool teal storm light, one warm gold glow deep in the distance, moody depth of field, no text."
+5. **storm:** "Cinematic 3D render wallpaper: dramatic thunderstorm cell over layered mountains, single distant lightning bolt, heavy volumetric clouds, deep teal and charcoal palette with warm gold lightning rim light, epic yet clean, no text."
+6. **snow:** "Cinematic 3D render wallpaper: snow-covered alpine peaks with soft falling snow, cold teal light with a pale warm sun low on the horizon, crisp volumetric haze, serene minimal composition, no text."
+
+### Files modified
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java`
+- `source/philco-home/res/drawable-nodpi/weather_scene_{sunny,night,partly,rain,storm,snow}.jpg` (novos)
+- `docs/AI_HANDOFF.md`, `docs/AI_TEST_RESULTS.md`
+
+### Tests executed / results
+- COMPILED: `assembleRelease --offline` SUCCESSFUL. APK 4.029.829 bytes, SHA-256 `53e0326517c000a9c41f830d5fef0aecd39e03f32789bbdb1a7283514cc3c3eb`.
+- INSTALLED: `install -r` SUCCESS em `192.168.0.71:5555`; `chmod 777 /dev/input/event3`.
+- DEVICE_VALIDATED: `Paisagens` abre com vidro + tilt 7°; `←/→` trocam a previa (2 de 15 → 4 de 15) com o painel focado; `VOLTAR` cancela e a Home volta ao wallpaper original; `▼` no painel foca "Fotos da galeria"; `Central de controle` renderiza o painel inclinado com sliders funcionais (volume 37%, brilho 77%, backlight 19%); `Standby` mostra `JOINVILLE`, `20°C Garoa`, icone e a cena de chuva.
+- VISUALLY_CONFIRMED: `output/captures/home_menu_scenes_3d_20261129.png`, `home_menu_controls_3d_20261129.png`, `home_menu_scenes_preview_20261129.png`, `standby_weather_city_20261129.png`.
+- PSS amostrado com standby aberto: **25.781 KB total** (`dumpsys meminfo`), coerente com a versao anterior.
+
+### Risks / limitations
+- No device so foi possivel ver a cena de **chuva** (clima atual em Joinville); as outras cinco foram conferidas na folha de contato offline (COMPILED/VISUALLY_CONFIRMED apenas do arquivo).
+- Tilt de 7° deixa o texto levemente em perspectiva por desenho; se incomodar na sala, baixar para 4-5° em `applyMenuTilt`.
+- +465 KB de APK (4,03 MB no total) e ~1,8 MB de bitmap RGB_565 apenas enquanto o standby esta visivel.
+- `Status do sistema`, `Central remota` e `Cidade do clima` herdaram o vidro novo, mas ainda sem o tilt (janelas com fluxo proprio).
+- Nao verificado: troca automatica de cena quando o clima muda com o standby aberto (o metodo roda no update do standby, mas o clima mudou depois do teste).
+
+### Next owner / next exact action
+- Usuario: avaliar os menus e o standby na TV; se quiser, aprovar gerar tambem cenas de **neblina**, **garoa fina diurna** e **noite com chuva**.
+- Proximo: aplicar `applyMenuTilt` + `menuShell` em `showSystemStatusDialog` e no painel da Central remota para fechar a familia.
