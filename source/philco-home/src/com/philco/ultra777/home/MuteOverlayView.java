@@ -29,14 +29,18 @@ final class MuteOverlayView extends View {
         float width = getWidth();
         float height = getHeight();
 
+        // Mock: botao circular de vidro (o antigo era um quadrado arredondado escuro).
         panel.set(dp(1), dp(1), width - dp(1), height - dp(1));
+        float radius = Math.min(width, height) * .5f - dp(1);
+        float cx = width * .5f;
+        float cy = height * .5f;
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xE8121C2A);
-        canvas.drawRoundRect(panel, dp(21), dp(21), paint);
+        paint.setColor(0xB24E7A87);
+        canvas.drawCircle(cx, cy, radius, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(1.2f));
-        paint.setColor(0x8877D8E7);
-        canvas.drawRoundRect(panel, dp(21), dp(21), paint);
+        paint.setColor(0x66FFFFFF);
+        canvas.drawCircle(cx, cy, radius, paint);
 
         // The solid speaker carries more visual weight than the thin x, so shift
         // the combined silhouette slightly left for optical centering.

@@ -588,7 +588,9 @@ public class MainActivity extends Activity {
         homeContent = content;
         content.setOrientation(LinearLayout.VERTICAL);
         // Keep every edge element inside the TV's overscan-safe area.
-        content.setPadding(dp(64), dp(28), dp(64), dp(24));
+        // Mock: margens laterais de 56/48dp (a referencia alinha o painel do relogio
+        // em ~48dp e a coluna direita em ~1236). Continua dentro da area segura.
+        content.setPadding(dp(56), dp(28), dp(48), dp(24));
         content.setClipChildren(false);
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
 
@@ -615,20 +617,23 @@ public class MainActivity extends Activity {
         timeBlock.setOrientation(LinearLayout.VERTICAL);
         timeBlock.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         timeBlock.setFocusable(false);
-        timeBlock.setPadding(dp(26), dp(17), dp(22), dp(17));
+        timeBlock.setPadding(dp(40), dp(20), dp(22), dp(18));
         timeBlock.setBackgroundDrawable(homeGlassBackground(false, 34));
-        clockView = text("00:00", 100, Color.WHITE, TYPE_DISPLAY_THIN);
+        // Mock: o relogio usa o peso Light (traco visivel a 100sp); o Thin ficava
+        // fino demais ao lado do vidro mais escuro. Sombra um pouco mais densa
+        // para destacar o numero sobre qualquer wallpaper.
+        clockView = text("00:00", 116, Color.WHITE, TYPE_DISPLAY_LIGHT);
         clockView.setIncludeFontPadding(false);
-        clockView.setShadowLayer(dp(2), 0, dp(2), 0x55000000);
-        dateView = text("", 22, 0xFFF7FBFF, TYPE_DISPLAY_LIGHT);
+        clockView.setShadowLayer(dp(4), 0, dp(2), 0x88000000);
+        dateView = text("", 28, 0xFFF7FBFF, TYPE_DISPLAY_LIGHT);
         dateView.setIncludeFontPadding(false);
         dateView.setShadowLayer(dp(1), 0, dp(1), 0x55000000);
-        timeBlock.addView(clockView, new LinearLayout.LayoutParams(-1, dp(116)));
+        timeBlock.addView(clockView, new LinearLayout.LayoutParams(-1, dp(126)));
         LinearLayout.LayoutParams dateParams = wrap();
         dateParams.topMargin = dp(5);
         timeBlock.addView(dateView, dateParams);
-        LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(dp(360), dp(196));
-        timeParams.topMargin = dp(92);
+        LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(dp(360), dp(216));
+        timeParams.topMargin = dp(106);
         header.addView(timeBlock, timeParams);
         View headerSpacer = new View(this);
         header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
@@ -637,8 +642,8 @@ public class MainActivity extends Activity {
         right.setOrientation(LinearLayout.VERTICAL);
         right.setGravity(Gravity.TOP | Gravity.RIGHT);
         right.setClipChildren(false);
-        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(dp(420), -2);
-        rightParams.topMargin = dp(48);
+        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(dp(400), -2);
+        rightParams.topMargin = dp(62);
         header.addView(right, rightParams);
 
         LinearLayout controls = new LinearLayout(this);
@@ -684,17 +689,17 @@ public class MainActivity extends Activity {
         status.setVisibility(View.GONE);
 
         LinearLayout weather = createWeatherCard();
-        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(420), dp(130));
+        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(400), dp(140));
         weatherParams.topMargin = dp(20);
         right.addView(weather, weatherParams);
 
         nowPlayingBar = createNowPlayingBar();
-        LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(396), dp(76));
-        nowPlayingParams.topMargin = dp(24);
+        LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(368), dp(64));
+        nowPlayingParams.topMargin = dp(40);
         right.addView(nowPlayingBar, nowPlayingParams);
 
         newsStrip = createNewsStrip();
-        LinearLayout.LayoutParams newsParams = new LinearLayout.LayoutParams(dp(420), dp(52));
+        LinearLayout.LayoutParams newsParams = new LinearLayout.LayoutParams(dp(400), dp(52));
         newsParams.topMargin = dp(8);
         right.addView(newsStrip, newsParams);
         newsStrip.setVisibility(SHOW_NEWS_STRIP ? View.VISIBLE : View.GONE);
@@ -718,7 +723,7 @@ public class MainActivity extends Activity {
         View homeIndicator = new View(this);
         homeIndicator.setFocusable(false);
         homeIndicator.setBackgroundDrawable(barPanel(0x66FFFFFF, 0, dp(2), 0));
-        LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(dp(86), dp(4));
+        LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(dp(70), dp(4));
         indicatorParams.gravity = Gravity.CENTER_HORIZONTAL;
         indicatorParams.topMargin = dp(12);
         indicatorParams.bottomMargin = dp(28);
@@ -732,6 +737,9 @@ public class MainActivity extends Activity {
         dockCaptionView.setEllipsize(TextUtils.TruncateAt.END);
         dockCaptionView.setGravity(Gravity.CENTER);
         dockCaptionView.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
+        // Mock puro: o dock mostra so icones (o nome focado vive no
+        // contentDescription, para acessibilidade).
+        dockCaptionView.setVisibility(View.GONE);
         FrameLayout.LayoutParams captionParams = new FrameLayout.LayoutParams(-2, -2,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         captionParams.bottomMargin = dp(170);
@@ -895,9 +903,11 @@ public class MainActivity extends Activity {
         dynamicBarCompact.setGravity(Gravity.CENTER_VERTICAL);
         dynamicBarCompact.setMinimumWidth(dp(260));
         dynamicBarCompact.setPadding(dp(14), dp(7), dp(16), dp(7));
-        dynamicBarCompact.setBackgroundDrawable(barPanel(TOKEN_PANEL_FILL, TOKEN_PANEL_STROKE, dp(30), dp(1)));
+        // Mock: pilula de vidro claro (nao o painel escuro antigo), para casar com
+        // o card do card de musica/relogio translucido da referencia.
+        dynamicBarCompact.setBackgroundDrawable(compactGlassBackground());
         dynCompactGlyph = new TvGlyphView(this, TvGlyphView.MUSIC, TOKEN_GOLD);
-        dynCompactGlyph.setBackgroundDrawable(barPanel(0x14FFFFFF, 0, dp(12), 0));
+        dynCompactGlyph.setBackgroundDrawable(barPanel(0x26FFFFFF, 0, dp(12), 0));
         dynamicBarCompact.addView(dynCompactGlyph, new LinearLayout.LayoutParams(dp(38), dp(38)));
         dynCompactLabel = text("", 13, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
         dynCompactLabel.setSingleLine(true);
@@ -978,8 +988,16 @@ public class MainActivity extends Activity {
         return bar;
     }
 
-    private GradientDrawable barPanel(int fill, int stroke, int radius, int strokeWidth) {
-        GradientDrawable shape = new GradientDrawable();
+    /** Pilula compacta da Dynamic Bar: vidro claro translucido (mock). */
+    private GradientDrawable compactGlassBackground() {
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xA8749CA6, 0x94618892, 0x9C6E96A0});
+        shape.setCornerRadius(dp(30));
+        shape.setStroke(dp(1), 0x55FFFFFF);
+        return shape;
+    }
+
+    private GradientDrawable barPanel(int fill, int stroke, int radius, int strokeWidth) {        GradientDrawable shape = new GradientDrawable();
         shape.setColor(fill);
         shape.setCornerRadius(radius);
         shape.setStroke(strokeWidth, stroke);
@@ -1796,7 +1814,7 @@ public class MainActivity extends Activity {
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(final View view, boolean focused) {
                 view.setBackgroundDrawable(dockTileBackground(focused, accent));
-                if (dockCaptionView != null)
+                if (dockCaptionView != null && dockCaptionView.getVisibility() == View.VISIBLE)
                     dockCaptionView.setText(focused ? title + "  \u00B7  " + subtitle : "");
                 view.animate().cancel();
                 boolean edgeTile = view.getId() == R.id.tile_smarttube
@@ -1853,8 +1871,8 @@ public class MainActivity extends Activity {
     private GradientDrawable musicGlassBackground(boolean focused) {
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 focused
-                        ? new int[]{0xE68E6FC8, 0xD07A5AB5, 0xD89A7ACF}
-                        : new int[]{0x78C9B2E6, 0x628F75C6, 0x6EB08ACB});
+                        ? new int[]{0xEB8767C4, 0xD9704FAF, 0xE39B78CE}
+                        : new int[]{0xC08B6AC6, 0xB07452AE, 0xB89A78CE});
         shape.setCornerRadius(dp(30));
         shape.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x66F1E6FF);
         return shape;
@@ -1872,15 +1890,15 @@ public class MainActivity extends Activity {
     }
 
     private GradientDrawable homeGlassBackground(boolean focused, int radiusDp) {
+        // Mock: vidro teal escuro e saturado, claro no topo-esquerda e fechando no
+        // fundo. O numero branco de 100sp mantem contraste em qualquer wallpaper.
         GradientDrawable shape = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 focused
-                        ? new int[]{0xC9DDFBFF, 0xA9A7D7E8, 0xB77BC0CC}
-                        // Vidro do relogio: teal mais fechado (mock) para o numero
-                        // branco de 100sp manter contraste sobre qualquer wallpaper.
-                        : new int[]{0xB0709AA8, 0x9A446E7C, 0xA6547C8A});
+                        ? new int[]{0xD26697A1, 0xBF47747F, 0xCC52808C}
+                        : new int[]{0xC4578B96, 0xB33A6472, 0xBF43717D});
         shape.setCornerRadius(dp(radiusDp));
-        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xEFFFFFFF : 0x66E8FAFF);
+        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xEFFFFFFF : 0x66FFFFFF);
         return shape;
     }
 
@@ -1897,10 +1915,10 @@ public class MainActivity extends Activity {
         // Escuro o bastante para o texto branco (cidade/temperatura) manter contraste.
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 focused
-                        ? new int[]{0xD0557F8F, 0xC0456F80}
-                        : new int[]{0xA6557F8F, 0x8B456F80});
+                        ? new int[]{0xDD52818F, 0xCC42707E}
+                        : new int[]{0xBF4E7E8C, 0xA8406C7A});
         shape.setCornerRadius(dp(30));
-        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x88E8FAFF);
+        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x88FFFFFF);
         return shape;
     }
 
@@ -2277,7 +2295,8 @@ public class MainActivity extends Activity {
         button.setId(id);
         button.setGravity(Gravity.CENTER);
         button.setOrientation(LinearLayout.HORIZONTAL);
-        button.setPadding(dp(16), dp(10), dp(16), dp(10));
+        // Mock: botoes mais altos (o mock tem ~57dp de pílula).
+        button.setPadding(dp(16), dp(16), dp(16), dp(16));
         button.setFocusable(true);
         button.setFocusableInTouchMode(true);
         button.setClickable(true);

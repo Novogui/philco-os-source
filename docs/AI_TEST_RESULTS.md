@@ -1319,4 +1319,17 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
   - `chmod 777 /dev/input/event3` aplicado (volatile apos reboot).
 - **VISUALLY_CONFIRMED:** screenshot comparado com o mock; layout esta proximo (falta apenas validacao do usuario em TV ligada).
 - **Bloqueio conhecido:** ADB desliga quando a TV entra em standby (observado pelo usuario). Procedimento: ligar a TV, `adb connect 192.168.0.71:5555`, instalar, aplicar chmod.
-- **Pendente:** teste de analogico (stick) e D-pad segurado (throttle 250 ms) exige entrada fisica; Moonlight H.264 720p30 nao foi exercitado nesta sessao.
+- **Pendente:** teste de analogico (stick) e D-pad segurado (throttle 250 ms) exige entrada fisica; Moonlight H.264 720p30 nao foi exercitado nesta sessao.## HOME-VISUAL-MATCH - Home alinhada ao mock (2026-11-29 05:15)
+- **COMPILED:** `assembleRelease --offline` SUCCESSFUL (3 builds iterativos). APK 3.557.832 bytes, SHA-256 `D02DF15ED28FE901001963B9B19423561BFC1EC253748BF48E9B856AFA2B34C6`.
+- **INSTALLED:** `install -r` SUCCESS em `192.168.0.71:5555` (Android 4.4.2 / API 19); `chmod 777 /dev/input/event3` aplicado.
+- **DEVICE_VALIDATED:**
+  - Home abre sem crash apos reinstall; relogio/data atualizando (05:12/05:13).
+  - Foco por D-pad: `uiautomator dump` mostra `focused=true` em `tile_smarttube` e o anel branco desenhado (comparado com a captura anterior).
+  - Card de musica aparece com faixa tocando (Undertow / Land of Confusion), waveform, foco com anel + dica de teclas, estado alternando tocando/pausada na Dynamic Bar.
+  - Pausa via player (tap no botao central) refletiu "pausada" + glifo ▶ na pilula.
+- **VISUALLY_CONFIRMED (screenshot vs referencia, 1280x720):**
+  - Digitos do relogio: bbox `(99..369, 187..299)` vs referencia `(100..372, 184..299)`.
+  - Card de clima `[816,154][1216,294]` vs referencia normalizada `(846..1237, 165..306)` (5 px de diferenca na borda direita/20 em x por causa da margem segura).
+  - Legenda do dock removida; circulo de mudo, pilula clara da Dynamic Bar e card lilas aplicados.
+  - Diferenca residual conhecida: cores dos vidros dependem do wallpaper (a referencia e um por do sol rosa; a TV estava em outro wallpaper), entao o tom absoluto do vidro nao e comparavel pixel a pixel.
+- **Nao verificado nesta sessao:** botao de mudo circular em tela (o `keyevent 164` do adb nao silenciou o audio; o overlay so aparece quando o audio esta mudo) e o foco no tile Jogos apos voltar do Moonlight (Moonlight nao foi aberto).

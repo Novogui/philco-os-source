@@ -2869,3 +2869,34 @@ Fechar todas as abas da Central Remota (para parar o poll que re-conta tentativa
 - **Instalado:** `install -r` SUCCESS em `192.168.0.71:5555`. Home abre sem crash; card de musica, foco e Dynamic Bar validados. `chmod 777 /dev/input/event3` aplicado.
 - **Observacao:** ADB desliga em standby na TV; sempre religar antes de instalar/testar.
 - **Proximo:** commitar (sem incluir RemoteCommandServer.java, que esta sendo editado por outro agente em paralelo).
+## HOME-VISUAL-MATCH — Home igual a referencia (com Moonlight/modo Gaming) (2026-11-29)
+
+### Objetivo
+Deixar a Home visualmente identica a referencia do mock (painel do relogio, card de clima, card de musica, dock, Dynamic Bar, espacamentos), mantendo o tile Jogos/Moonlight e todas as funcionalidades provadas.
+
+### Alteracoes (IMPLEMENTED)
+- **Home (`MainActivity.createHome`)**
+  - Margens do conteudo: `64/28/64/24` -> `56/28/48/24` dp (painel do relogio em x=56, coluna direita terminando em x=1232, como na referencia; ainda dentro da area segura).
+  - `timeBlock`: 360x196 -> 360x216 dp, `topMargin` 92 -> 106 dp, padding interno esquerdo 26 -> 40 dp.
+  - Relogio: 100sp `sans-serif-thin` -> 116sp `sans-serif-light` (o Thin ficava fino demais; a referencia tem traco Light), sombra `radius 4 / dy 2 / 0x88000000`, altura 116 -> 126 dp. Bounding box dos digitos medido no device: `(99..369, 187..299)` vs referencia `(100..372, 184..299)`.
+  - Data: 22sp -> 28sp (largura 249 vs 271 px da referencia).
+  - `right` column: 420 -> 400 dp de largura, margem superior 48 -> 62 dp.
+  - Botoes Paisagens/Ajustes/Standby: padding vertical 10 -> 16 dp (pilula de ~52 dp, mock tem ~57 dp).
+  - Card de clima: 420x130 -> 400x140 dp (y 154..294; referencia 165..306).
+  - Card de musica: 396x76 -> 368x64 dp, `topMargin` 24 -> 40 dp (referencia y 346..406, x 875..1237).
+  - Indicador de Home: 86 -> 70 dp de largura.
+- **Vidros (`homeGlassBackground`, `weatherGlassBackground`, `musicGlassBackground`)**
+  - Relogio: gradiente teal escuro/saturado `C4578B96 / B33A6472 / BF43717D` (TL->BR), borda `0x66FFFFFF`.
+  - Clima: `BF4E7E8C / A8406C7A` (LEFT_RIGHT), foco mais opaco; borda branca translucida.
+  - Musica: lilas/roxo saturado `C08B6AC6 / B07452AE / B89A78CE` (foco `EB8767C4 / D9704FAF / E39B78CE`).
+- **Dynamic Bar**: a pilula compacta deixou de usar o painel escuro `#12171D` e passou a um vidro claro (`compactGlassBackground()`), como no mock; chip do glifo um pouco mais visivel (`0x26FFFFFF`).
+- **Dock**: legenda (`dockCaptionView`) escondida por padrao (mock e so icones); o nome do atalho focado continua no `contentDescription`. Anel branco de foco e `scale 1.08` preservados.
+- **Mute (`MuteOverlayView`)**: quadrado arredondado escuro -> circulo de vidro teal com borda branca translucida (mock).
+
+### Nao alterado (preservado)
+- Foco/nextFocus do dock, card de musica (OK pausa, <-/-> troca, long OK abre Musica), throttle de `dispatchKeyEvent`, feeds de mercado, tile Jogos/Moonlight, Realtek/backlight, screensaver.
+
+### Validacao
+- `assembleRelease --offline` BUILD SUCCESSFUL; APK instalado na TV (`install -r` OK, `chmod 777 /dev/input/event3`).
+- Capturas: `output/captures/home_final_20261129.png` (sem musica) e `output/captures/home_final_music_20261129.png` (com faixa tocando).
+- Ver `docs/AI_TEST_RESULTS.md` (HOME-VISUAL-MATCH).
