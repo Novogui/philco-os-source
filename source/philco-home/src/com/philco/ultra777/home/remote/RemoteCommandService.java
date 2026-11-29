@@ -30,6 +30,7 @@ public final class RemoteCommandService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        com.philco.ultra777.home.ui.DiagnosticsPanel.installCrashCounter(this);
         instance = this;
         server = new RemoteCommandServer(getApplicationContext());
         try {

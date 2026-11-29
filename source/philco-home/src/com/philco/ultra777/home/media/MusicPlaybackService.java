@@ -22,7 +22,11 @@ public final class MusicPlaybackService extends Service implements AudioManager.
     private final ArrayList<Track> queue = new ArrayList<Track>();
     private final PlaybackQueue playbackQueue = new PlaybackQueue(new Random());
 
-    @Override public void onCreate() { super.onCreate(); audio = (AudioManager)getSystemService(AUDIO_SERVICE); }
+    @Override public void onCreate() {
+        super.onCreate();
+        com.philco.ultra777.home.ui.DiagnosticsPanel.installCrashCounter(this);
+        audio = (AudioManager)getSystemService(AUDIO_SERVICE);
+    }
     @Override public IBinder onBind(Intent intent) { return binder; }
     @Override public int onStartCommand(Intent intent, int flags, int startId) { return START_NOT_STICKY; }
 

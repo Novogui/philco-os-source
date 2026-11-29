@@ -70,7 +70,7 @@ final class NewsRepository {
     private static final int MAX_BYTES = 256 * 1024;
     private static final int TIMEOUT_MS = 8000;
     /** Prazo total de todos os feeds em paralelo antes de desistir de um deles. */
-    private static final int JOIN_BUDGET_MS = 9500;
+    private static final int JOIN_BUDGET_MS = 14000;
 
     static final class Snapshot {
         final String source;
@@ -121,8 +121,12 @@ final class NewsRepository {
             t.start();
             workers.add(t);
         }
+        // Orçamento global (nao por thread): evita esperar ate 3x JOIN_BUDGET_MS.
+        long deadline = System.currentTimeMillis() + JOIN_BUDGET_MS;
         for (Thread t : workers) {
-            try { t.join(JOIN_BUDGET_MS); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0) break;
+            try { t.join(remaining); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
         }
 
         // Intercala os feeds (Money Times -> InfoMoney -> Valor), deduplica e
@@ -229,6 +233,9 @@ final class NewsRepository {
             }
             return out.toString();
         } catch (Throwable t) {
+            // Diagnóstico: sem isso um feed fora do ar só "some" do rótulo.
+            android.util.Log.w("NewsRepository", "Feed falhou: " + feedUrl + " ("
+                    + t.getClass().getSimpleName() + ": " + t.getMessage() + ")");
             return "";
         } finally {
             if (connection != null) try { connection.disconnect(); } catch (Throwable ignored) {}
@@ -271,6 +278,15 @@ final class NewsRepository {
                 "vereador", "prefeito", "governador", "impeachment", "reeleicao",
                 "stf", "supremo tribunal", "stf ",
         };
+        // Lacunas populateares do filtro acima. Termos artificialmente amplos
+        // ("governo", "politica", "camara") ficam de fora de proposito: aparecem
+        // em pauta de mercado (politica monetaria, governo anuncia juros, etc.).
+        final String[] politicsContext = {
+                "politica partidaria", "partidarismo", "partidario", "partidaria",
+                "campanha eleitoral", "comite politico",
+                "politicagem", "filiacao partidaria", "palacio do planalto",
+                "senado federal", "congressista", "congressistas",
+        };
         // Crimes, golpes, violencia e gore (a manchete de loteria/prisao vinha do G1)
         final String[] crime = {
                 "golpe", "golpes", "fraude", "fraudes", "estelionato", "esquema de",
@@ -288,6 +304,7 @@ final class NewsRepository {
         for (String k : gossip) if (lower.contains(k)) return true;
         for (String k : indecent) if (lower.contains(k)) return true;
         for (String k : politics) if (lower.contains(k)) return true;
+        for (String k : politicsContext) if (lower.contains(k)) return true;
         for (String k : crime) if (lower.contains(k)) return true;
         for (String k : promo) if (lower.contains(k)) return true;
         return false;

@@ -399,6 +399,9 @@ private final List<Track> tracks = new ArrayList<Track>();
      currentArtist.setEllipsize(android.text.TextUtils.TruncateAt.END);
      nowText.addView(currentArtist, new LinearLayout.LayoutParams(-1, dp(28)));
      favoriteButton = label("♡  Favoritar", 14, 0xffffdf9a, true);
+     // ID real: sem ele, list.setNextFocusLeftId(NO_ID) cai no FocusFinder
+     // geometrico e a pill fica inalcancavel por D-pad nesta TV.
+     favoriteButton.setId(View.generateViewId());
      favoriteButton.setGravity(Gravity.CENTER);
      favoriteButton.setFocusable(true);
      favoriteButton.setClickable(true);
@@ -1567,6 +1570,14 @@ private final List<Track> tracks = new ArrayList<Track>();
      playbackToggle.setNextFocusUpId(seekBar.getId());
      nowPlaying.setNextFocusRightId(searchButton.getId());
      searchButton.setNextFocusLeftId(nowPlaying.getId());
+     // Saidas deterministicas da pill de favorito (evita navegacao geometrica).
+     // LEFT volta nela mesma, padrao ja usado no botao "mais" da barra.
+     if (favoriteButton != null) {
+         favoriteButton.setNextFocusUpId(listen.getId());
+         favoriteButton.setNextFocusDownId(seekBar.getId());
+         favoriteButton.setNextFocusLeftId(favoriteButton.getId());
+         favoriteButton.setNextFocusRightId(list.getId());
+     }
  }
  private void openSearch() {
      if (searchInput == null) return;
@@ -2513,12 +2524,12 @@ private final List<Track> tracks = new ArrayList<Track>();
      // "controle vazio" que so reagia depois de carregar uma musica).
      boolean seekReady = state.durationMs > 0;
      if (seekBar.isEnabled() != seekReady) {
-         seekBar.setEnabled(seekReady);
-         seekBar.setAlpha(seekReady ? 1f : 0.45f);
-         seekBar.setFocusable(seekReady);
-         seekBar.setFocusableInTouchMode(seekReady);
-         if (!seekReady && seekBar.hasFocus() && playbackToggle != null)
-             playbackToggle.requestFocus();
+          if (!seekReady && seekBar.hasFocus() && playbackToggle != null)
+              playbackToggle.requestFocus();
+          seekBar.setEnabled(seekReady);
+          seekBar.setAlpha(seekReady ? 1f : 0.45f);
+          seekBar.setFocusable(seekReady);
+          seekBar.setFocusableInTouchMode(seekReady);
      }
      if (!userSeeking) seekBar.setProgress(state.durationMs > 0
              ? (int)((long)state.positionMs * seekBar.getMax() / state.durationMs) : 0);

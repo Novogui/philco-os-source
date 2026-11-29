@@ -160,6 +160,9 @@ public final class PadRawInput {
     private final Map<String, Thread> readers = new HashMap<String, Thread>();
     // Leitores que de fato conseguiram abrir o nó (geração corrente). Protegido por readerLock.
     private final java.util.Set<Thread> openedReaders = new java.util.HashSet<Thread>();
+    // Streams abertos por leitor. stop() fecha cada um para desbloquear o
+    // read() bloqueante (FileInputStream não responde a interrupt()). Protegido por readerLock.
+    private final java.util.Set<FileInputStream> openStreams = new java.util.HashSet<FileInputStream>();
     private volatile boolean running = false;
     private volatile int generation = 0;
 
@@ -199,12 +202,20 @@ public final class PadRawInput {
         Thread s = scanner;
         scanner = null;
         if (s != null) s.interrupt();
+        java.util.ArrayList<FileInputStream> toClose;
         synchronized (readerLock) {
             for (Thread t : readers.values()) {
                 if (t != null) t.interrupt();
             }
             readers.clear();
             openedReaders.clear();
+            toClose = new java.util.ArrayList<FileInputStream>(openStreams);
+            openStreams.clear();
+        }
+        // Fechar o stream faz o read() bloqueante do leitor lançar IOException
+        // e o thread sair no finally — stop() volta de imediato.
+        for (FileInputStream stream : toClose) {
+            try { stream.close(); } catch (IOException ignored) { }
         }
     }
 
@@ -217,7 +228,8 @@ public final class PadRawInput {
             long now = android.os.SystemClock.elapsedRealtime();
             for (int i = 0; running && generation == myGen && i < nodes.length; i++) {
                 final PadNode node = nodes[i];
-                Thread existing = readers.get(node.path);
+                Thread existing;
+                synchronized (readerLock) { existing = readers.get(node.path); }
                 if (existing != null && existing.isAlive()) {
                     anyReaderAlive = true;
                     continue;
@@ -254,7 +266,15 @@ public final class PadRawInput {
             return;
         }
         android.util.Log.i(TAG, "Reading axes from " + node.path + " (\"" + node.name + "\")");
+        // Se stop() correu entre o open() e o registro, fechar o stream e sair
+        // sem registrar (evita read() bloqueante segurando a thread).
+        if (!running || generation != myGen) {
+            try { in.close(); } catch (IOException ignored) { }
+            removeReader(node.path);
+            return;
+        }
         synchronized (readerLock) {
+            openStreams.add(in);
             if (running && generation == myGen) openedReaders.add(Thread.currentThread());
         }
         try {
@@ -273,10 +293,13 @@ public final class PadRawInput {
                 }
             }
         } catch (IOException ignored) {
-            // Pad desconectado no meio da leitura.
+            // Pad desconectado no meio da leitura (ou stop() fechou o stream).
         } finally {
             filter.active = false;
-            synchronized (readerLock) { openedReaders.remove(Thread.currentThread()); }
+            synchronized (readerLock) {
+                openedReaders.remove(Thread.currentThread());
+                openStreams.remove(in);
+            }
             if (in != null) {
                 try { in.close(); } catch (IOException ignored) { }
             }

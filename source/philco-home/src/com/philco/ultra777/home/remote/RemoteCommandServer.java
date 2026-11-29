@@ -245,8 +245,10 @@ final class RemoteCommandServer implements Runnable {
             return;
         }
 
+        // PIN somente no header: query string vaza em logs de proxy/navegador
+        // e fica no histórico do lado cliente. A página embutida usa o header
+        // (hdr()) em todas as chamadas.
         String token = headerValue(lines, "x-philco-pin");
-        if (token == null || token.length() == 0) token = query.get("pin");
         if (!authorize(token, output)) return;
         // So requisicao autenticada renova a sessao: um estranho na rede nao
         // consegue manter o servidor ligado tentando PINs errados.
@@ -300,7 +302,7 @@ final class RemoteCommandServer implements Runnable {
         // lockout that was triggered by stale stored PINs or other clients.
         // Previously the lockout check ran first, so a legitimate user could be
         // stuck re-entering the correct code and always getting 429.
-        if (pin != null && pin.equals(token)) {
+        if (pinMatches(pin, token)) {
             failedAttempts = 0;
             lockedUntilMs = 0L;
             return true;
@@ -321,6 +323,24 @@ final class RemoteCommandServer implements Runnable {
         }
         respond(output, 401, "Unauthorized", jsonError("Codigo incorreto"));
         return false;
+    }
+
+    /**
+     * Comparacao do PIN em tempo constante: varre sempre todo o token
+     * (tamanho fixo de varredura), sem early-return por byte — evita que um
+     * cliente na rede meca quanto acertou pelo tempo de resposta.
+     */
+    private static boolean pinMatches(String expected, String provided) {
+        if (expected == null || provided == null || expected.length() == 0) return false;
+        int diff = (expected == null || provided == null) ? 1 : 0;
+        int n = Math.max(expected == null ? 0 : expected.length(),
+                provided == null ? 0 : provided.length());
+        for (int i = 0; i < n; i++) {
+            char e = (expected == null || i >= expected.length()) ? 0x2A : expected.charAt(i);
+            char p = (provided == null || i >= provided.length()) ? 0x2B : provided.charAt(i);
+            diff |= e ^ p;
+        }
+        return diff == 0;
     }
 
     private JSONObject status() throws Exception {
