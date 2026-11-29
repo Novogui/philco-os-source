@@ -3081,3 +3081,34 @@ Fechar a diferenca restante em relacao a referencia: dar ao painel do relogio a 
 ### Next owner / next exact action
 - Usuario: avaliar os menus e o standby na TV; se quiser, aprovar gerar tambem cenas de **neblina**, **garoa fina diurna** e **noite com chuva**.
 - Proximo: aplicar `applyMenuTilt` + `menuShell` em `showSystemStatusDialog` e no painel da Central remota para fechar a familia.
+
+## HOME-DOCK-NAMES-02 — cards com nome no dock, player dourado e menus no tom (2026-11-29)
+
+- **Agent/role:** Codex (implementacao + device).
+- **Branch/base:** main / `85f1d99`.
+- **Goal (pedido do usuario):** mostrar o nome do card na barra de tarefas da TV, cards maiores/mais fieis a referencia, trocar o card do player de musica de roxo/rosa para amarelo e unificar a cor dos menus principais.
+
+### Implementado
+- **Dock = cards com nome (referencia `docs/design/frames_1280x720/home_1280x720.svg`):** cada tile virou card 98x90 com icone 34dp + titulo 12sp + subtitulo 9sp (antes 66x66 so com icone). Capsula de 880→1040x98→110dp, raio 49→28, padding interno 8dp e gap de 5dp entre cards; 9 cards = 906dp dentro da area segura de 1152dp.
+- **Nome do card focado no meio:** `dockCaptionView` (que existia escondido) agora fica visivel, centralizado logo acima do dock (`bottomMargin 180`), em dourado 15sp, mostrando o titulo do card (ex.: "Música", "SmartTube").
+- **Card do player de musica dourado:** `musicGlassBackground` passou de lilas/rosa (`#8767C4…`) para vidro dourado (`#A87D28 / #8A641C / #B48836`, borda `#F6DFA4` no foco), badge, waveform (`#FFF1C9 → #F2C14E → #C98A24`), textos de status (`#FBF1D6` / `#F6E3B4`) e anel no mesmo tom.
+- **Menus no mesmo tom:** `panelGlassBackground` (Central de controle, Paisagens, Status do sistema, Central remota) ficou com o vidro teal diagonal + acento dourado na borda (`0xC4E8C98A`), casando com relogio, card de musica e aneis de foco.
+
+### Files modified
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java`
+- `docs/AI_HANDOFF.md`, `docs/AI_TEST_RESULTS.md`
+
+### Tests executed / results
+- COMPILED: `assembleRelease --offline` SUCCESSFUL. APK 4.029.842 bytes, SHA-256 `39bbfee0280a6467b359ccfc62ec7ae82f4db4c56ea47a66e4f123fb03c162be`.
+- INSTALLED: `install -r` SUCCESS em `192.168.0.71:5555`; `chmod 777 /dev/input/event3`.
+- DEVICE_VALIDATED: 9 cards visiveis e navegaveis com nome (`AR/TV aberta`, `Cabo/TV a cabo`, `AV/Composto`, `HDMI 1/Entrada 1`, `HDMI 2/Entrada 2`, `Apps/Sistema`, `Jogos/Moonlight`, `SmartTube/YouTube`, `Musica/Player local`); legenda central acompanha o foco ("SmartTube", "Musica"); card do player agora dourado com waveform dourada e progresso `0:08 / 2:44`; Paisagens e Central de controle com vidro + acento dourado.
+- VISUALLY_CONFIRMED: `output/captures/home_dock_named_20261129.png`, `home_music_gold_20261129.png`, `home_menu_scenes_gold_20261129.png`, `home_menu_controls_gold_20261129.png`.
+
+### Risks / limitations
+- Legenda acima do dock divide a linha com a assinatura `PHILCO / ULTRA 777 · TV ABERTA ATIVA`; em titulos longos pode encostar na assinatura (titulos atuais cabem).
+- Os 10dp a mais do dock saem do cabecalho (peso 1); relogio/cards continuam nas posicoes do mock nesta resolucao — revalidar se o cabecalho crescer.
+- Escala de foco 1.08 fica limitada na direita (SmartTube/Musica) para nao cortar — comportamento anterior mantido.
+
+### Next owner / next exact action
+- Usuario: avaliar no sofa se os cards do dock estao no tamanho certo; ajustar `98x90`/`110` se quiser ainda maiores.
+- Proximo: revisar `Central de controle` (botoes ainda em azul/ciano) para o dourado se o usuario quiser a paleta 100% quente.

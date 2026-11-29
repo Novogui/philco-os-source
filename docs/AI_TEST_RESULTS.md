@@ -1372,3 +1372,10 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
 - **VISUALLY_CONFIRMED:** `output/captures/home_menu_scenes_3d_20261129.png`, `home_menu_controls_3d_20261129.png`, `home_menu_scenes_preview_20261129.png`, `standby_weather_city_20261129.png`.
 - **PSS:** 25.781 KB com o standby aberto (`dumpsys meminfo`).
 - **Nao verificado:** as cenas sunny/night/partly/storm/snow no aparelho (clima atual = garoa; conferidas so na folha de contato offline); troca automatica de cena com o standby aberto durante mudanca de clima.
+## HOME-DOCK-NAMES-02 - dock com nomes, player dourado e menus no tom (2026-11-29 08:35)
+- **IMPLEMENTED:** dock em cards 98x90 (icone 34 + titulo 12 + subtitulo 9), capsula 1040x110 raio 28; `dockCaptionView` visivel e centralizado (dourado 15sp) mostrando o card focado; `musicGlassBackground` e derivados (badge, waveform, textos) em dourado; `panelGlassBackground` com borda dourada.
+- **COMPILED:** `assembleRelease --offline` SUCCESSFUL. APK 4.029.842 bytes, SHA-256 `39bbfee0280a6467b359ccfc62ec7ae82f4db4c56ea47a66e4f123fb03c162be`.
+- **INSTALLED:** `install -r` SUCCESS em `192.168.0.71:5555`; `chmod 777 /dev/input/event3`.
+- **DEVICE_VALIDATED:** 9 cards com nome no dock; legenda central trocando com o foco; player de musica dourado (`PSALM 91_A BROTHER_S LAMENT`, 0:08/2:44); Paisagens e Central de controle com vidro teal + acento dourado.
+- **VISUALLY_CONFIRMED:** `output/captures/home_dock_named_20261129.png`, `home_music_gold_20261129.png`, `home_menu_scenes_gold_20261129.png`, `home_menu_controls_gold_20261129.png`.
+- **Nao verificado:** titulos longos na legenda central (só os 9 atuais), dock com fonte grande do sistema, e regressao de foco com o dock mais alto em telas de 720p apos standby.

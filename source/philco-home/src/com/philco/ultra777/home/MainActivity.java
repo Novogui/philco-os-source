@@ -742,8 +742,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(-1, -2);
         brandParams.bottomMargin = dp(10);
         content.addView(brandRow, brandParams);
-        // Dock compacto e centralizado, dentro de uma cápsula translúcida.
-        LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(dp(880), dp(98));
+        // Dock centralizado, dentro de uma cápsula translúcida. Mais largo para os
+        // cards com nome (referencia: card com icone + titulo + subtitulo).
+        LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(dp(1040), dp(110));
         dockParams.gravity = Gravity.CENTER_HORIZONTAL;
         content.addView(createDock(), dockParams);
         // Indicador decorativo sob o dock (mock). Nao focavel.
@@ -759,17 +760,18 @@ public class MainActivity extends Activity {
         // Dock so com icones (mock): o nome do atalho focado aparece centralizado
         // logo acima do dock. Overlay no root para nao deslocar o layout vertical
         // (o dock tem altura fixa e o indicador fica colado na borda inferior).
-        dockCaptionView = text("", 14, 0xFFFFE3A0, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        dockCaptionView = text("", 15, 0xFFFFE3A0, Typeface.create("sans-serif-medium", Typeface.NORMAL));
         dockCaptionView.setSingleLine(true);
         dockCaptionView.setEllipsize(TextUtils.TruncateAt.END);
         dockCaptionView.setGravity(Gravity.CENTER);
         dockCaptionView.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
         // Mock puro: o dock mostra so icones (o nome focado vive no
         // contentDescription, para acessibilidade).
-        dockCaptionView.setVisibility(View.GONE);
+        // Nome do card focado, centralizado logo acima da barra (dock), como no mock.
+        dockCaptionView.setVisibility(View.VISIBLE);
         FrameLayout.LayoutParams captionParams = new FrameLayout.LayoutParams(-2, -2,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        captionParams.bottomMargin = dp(170);
+        captionParams.bottomMargin = dp(180);
         root.addView(dockCaptionView, captionParams);
 
         muteOverlay = new MuteOverlayView(this);
@@ -2010,7 +2012,7 @@ public class MainActivity extends Activity {
         dockScroll.setClipChildren(false);
         dockScroll.setClipToPadding(false);
         dockScroll.setFocusable(false);
-        dockScroll.setPadding(dp(18), dp(16), dp(18), dp(16));
+        dockScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
         dockScroll.setBackgroundDrawable(dockCapsuleBackground());
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
@@ -2128,25 +2130,38 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        // Etapa 4: icone maior (39dp) conforme prototipo HTML.
+        // Card do dock como na referencia: icone + titulo + subtitulo visiveis.
         View icon = (glyph == TvGlyphView.HDMI1 || glyph == TvGlyphView.HDMI2)
                 ? createHdmiPortIcon(glyph == TvGlyphView.HDMI1 ? "1" : "2", accent)
                 : new TvGlyphView(this, glyph, accent);
-        // Dock so com icones (mock). Titulo/subtitulo ficam em contentDescription e na legenda acima do dock.
-        tile.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        // Nove tiles precisam caber na area segura de 1280 (margens de 64dp) e dentro
-        // do dock de 158dp: 9*112 + 8*16 = 1136dp. Com 160x170 o dump da TV mostrou
-        // tile_ar em [12,532][172,702] (vazando o dock [0,538][1280,696]), o SmartTube
-        // cortado na borda e o tile Musica fora da tela.
-        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(66), dp(66));
-        tileParams.leftMargin = (id == R.id.tile_ar ? 0 : dp(28));
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        TextView tileTitle = text(title, 12, 0xFFF2FAFD,
+                Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tileTitle.setSingleLine(true);
+        tileTitle.setGravity(Gravity.CENTER);
+        tileTitle.setEllipsize(TextUtils.TruncateAt.END);
+        tileTitle.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams tileTitleParams = new LinearLayout.LayoutParams(-1, dp(14));
+        tileTitleParams.topMargin = dp(5);
+        tile.addView(tileTitle, tileTitleParams);
+        TextView tileSubtitle = text(subtitle, 9, 0xB8D7E6EC,
+                Typeface.create("sans-serif", Typeface.NORMAL));
+        tileSubtitle.setSingleLine(true);
+        tileSubtitle.setGravity(Gravity.CENTER);
+        tileSubtitle.setEllipsize(TextUtils.TruncateAt.END);
+        tileSubtitle.setIncludeFontPadding(false);
+        tile.addView(tileSubtitle, new LinearLayout.LayoutParams(-1, dp(11)));
+        // 9 cards * 96 + 8 * 5 = 904dp dentro da capsula de 1040dp (sobra folga para
+        // o anel de foco e para o texto nao ser cortado).
+        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(98), dp(90));
+        tileParams.leftMargin = (id == R.id.tile_ar ? dp(2) : dp(5));
         tileParams.rightMargin = 0;
         row.addView(tile, tileParams);
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(final View view, boolean focused) {
                 view.setBackgroundDrawable(dockTileBackground(focused, accent));
                 if (dockCaptionView != null && dockCaptionView.getVisibility() == View.VISIBLE)
-                    dockCaptionView.setText(focused ? title + "  \u00B7  " + subtitle : "");
+                    dockCaptionView.setText(focused ? title : "");
                 view.animate().cancel();
                 boolean edgeTile = view.getId() == R.id.tile_smarttube
                         || view.getId() == R.id.tile_settings;
@@ -2190,10 +2205,11 @@ public class MainActivity extends Activity {
      */
     /** Capsula do dock (mock): vidro escuro translucido, sem blur em tempo real. */
     private GradientDrawable dockCapsuleBackground() {
+        // Capsula dos cards: raio menor (28) porque agora ela carrega cards com nome.
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x8A44626E, 0x8A2E4854});
-        shape.setCornerRadius(dp(49));
-        shape.setStroke(dp(1), 0x44FFFFFF);
+                new int[]{0x994A6A76, 0x992F4A56});
+        shape.setCornerRadius(dp(28));
+        shape.setStroke(dp(1), 0x55FFFFFF);
         return shape;
     }
 
@@ -2209,12 +2225,14 @@ public class MainActivity extends Activity {
     /** Card de musica (mock): vidro lilas. Foco = mais vivo + anel branco.
      *  O gradiente focado continua escuro o bastante para o texto branco. */
     private GradientDrawable musicGlassBackground(boolean focused) {
+        // Card de musica em vidro dourado (antes lilas/rosa), na mesma familia do
+        // relogio e dos aneis de foco.
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 focused
-                        ? new int[]{0xEB8767C4, 0xD9704FAF, 0xE39B78CE}
-                        : new int[]{0xC08B6AC6, 0xB07452AE, 0xB89A78CE});
+                        ? new int[]{0xF2A87D28, 0xE08A641C, 0xEBB48836}
+                        : new int[]{0xDC8F6A22, 0xC4735218, 0xD19A742A});
         shape.setCornerRadius(dp(30));
-        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x66F1E6FF);
+        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x88F6DFA4);
         return shape;
     }
 
@@ -2350,10 +2368,10 @@ public class MainActivity extends Activity {
             if (nowPlayingStatusView != null) {
                 if (focused) {
                     nowPlayingStatusView.setText("OK pausa/retoma  \u00B7  \u2190 \u2192 troca  \u00B7  segure OK abre M\u00FAsica");
-                    nowPlayingStatusView.setTextColor(0xFFD9C8F5);
+                    nowPlayingStatusView.setTextColor(0xFFF6E3B4);
                 } else {
                     nowPlayingStatusView.setText(lastNowPlayingArtist);
-                    nowPlayingStatusView.setTextColor(0xFFEDE4F8);
+                    nowPlayingStatusView.setTextColor(0xFFFBF1D6);
                 }
             }
         });
@@ -2378,7 +2396,7 @@ public class MainActivity extends Activity {
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
         badge.setGravity(Gravity.CENTER);
         GradientDrawable badgeShape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xAAD9C2F2, 0xAA9A7FD0});
+                new int[]{0xAAFBE7B4, 0xAAC9A04A});
         badgeShape.setShape(GradientDrawable.OVAL);
         badgeShape.setStroke(dp(1), 0x66FFFFFF);
         badge.setBackgroundDrawable(badgeShape);
@@ -2398,7 +2416,7 @@ public class MainActivity extends Activity {
         nowPlayingTitleView.setEllipsize(TextUtils.TruncateAt.END);
         labels.addView(nowPlayingTitleView, new LinearLayout.LayoutParams(-1, -2));
 
-        nowPlayingStatusView = text("", 12, 0xFFEDE4F8,
+        nowPlayingStatusView = text("", 12, 0xFFFBF1D6,
                 Typeface.create("sans-serif", Typeface.NORMAL));
         nowPlayingStatusView.setSingleLine(true);
         nowPlayingStatusView.setEllipsize(TextUtils.TruncateAt.END);
@@ -2406,7 +2424,7 @@ public class MainActivity extends Activity {
         statusLine.topMargin = dp(2);
         labels.addView(nowPlayingStatusView, statusLine);
 
-        nowPlayingWave = new MusicWaveView(this, 0xFF7FD6FF, 0xFFFFDC86, 0xFFB794F6);
+        nowPlayingWave = new MusicWaveView(this, 0xFFFFF1C9, 0xFFF2C14E, 0xFFC98A24);
         row.addView(nowPlayingWave, new LinearLayout.LayoutParams(dp(78), dp(36)));
 
         nowPlayingProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -4956,7 +4974,8 @@ public class MainActivity extends Activity {
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{0xF01C333A, 0xF2162832, 0xF01B3038});
         background.setCornerRadius(dp(26));
-        background.setStroke(dp(1), 0x9CBEE6E8);
+        // Acento dourado nos menus para casar com relogio, card de musica e aneis.
+        background.setStroke(dp(1), 0xC4E8C98A);
         return background;
     }
 
