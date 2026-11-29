@@ -118,6 +118,8 @@ private final List<Track> tracks = new ArrayList<Track>();
  private TextView libraryEmptyState;
  private SeekBar seekBar;
  private SeekBar volumeSlider;
+ /** Dica visivel na segunda linha do player enquanto o timestamp tem foco (null = nenhuma). */
+ private String seekHint;
  private ActionButton playbackToggle;
  private VolumeGlyph volumeGlyph;
  private ImageView heroArtwork, miniArtwork;
@@ -164,9 +166,9 @@ private final List<Track> tracks = new ArrayList<Track>();
  private final List<Integer> visibleTracks = new ArrayList<Integer>();
  private String searchQuery = "";
  private int lastAudibleVolume = -1;
- private boolean bound, userSeeking, searchOpen, seekAdjustMode, volumeAdjustMode, clockReceiverRegistered, libraryLoadFailed;
+ private boolean bound, userSeeking, searchOpen, clockReceiverRegistered, libraryLoadFailed;
  private boolean shuffleEnabled, completionHandled;
- private int repeatMode, restoredIndex = -1, seekReturnFocusId = View.NO_ID;
+ private int repeatMode, restoredIndex = -1;
  private View moreButtonView;
   private int activeTabDestination = 0;
  private SharedPreferences playerPreferences;
@@ -404,20 +406,21 @@ private final List<Track> tracks = new ArrayList<Track>();
      favoriteButton.setBackground(focusPill());
      // On the focused gold pill, light text disappears — use near-black while focused.
      favoriteButton.setOnFocusChangeListener((view, focused) -> {
-         if (focused) {
+         PlaybackState st = controller == null ? null : controller.getState();
+         if (st != null && st.track != null) {
+             // Caminho unico de render (com cache correto de focado/favoritado):
+             // antes, o focus-lost setava favLastFocused=true (venenando o cache)
+             // e o focus-gained estilizava fora do applyFavoriteVisual.
+             applyFavoriteVisual(isFavorite(st.track), focused, true);
+         } else if (focused) {
+             // Sem faixa: pílula focada dourada com texto quase preto.
              favoriteButton.setTextColor(0xff211b12);
          } else {
-             PlaybackState st = controller == null ? null : controller.getState();
-             if (st != null && st.track != null) {
-                  favLastFocused = true;
-                 applyFavoriteVisual(st.track != null && isFavorite(st.track), false, true);
-             } else {
-                 // Sem faixa carregada updateFavoriteUi() não faz nada e o texto preto
-                 // ficava preso na pílula escura, ilegível.
-                 favoriteButton.setTextColor(0xffffe2a0);
-                 setTextIfChanged(favoriteButton, "♡  Favoritar");
-                 favoriteButton.setContentDescription("Marcar como favorita");
-             }
+             // Sem faixa carregada updateFavoriteUi() não faz nada e o texto preto
+             // ficava preso na pílula escura, ilegível.
+             favoriteButton.setTextColor(0xffffe2a0);
+             setTextIfChanged(favoriteButton, "♡  Favoritar");
+             favoriteButton.setContentDescription("Marcar como favorita");
          }
      });
      favoriteButton.setOnClickListener(v -> toggleFavorite());
@@ -579,11 +582,14 @@ private final List<Track> tracks = new ArrayList<Track>();
      seekBar.setFocusable(true);
      seekBar.setFocusableInTouchMode(true);
      seekBar.setProgressDrawable(goldProgressDrawable());
-     seekBar.setThumb(goldThumb());
-     seekBar.setThumbOffset(dp(9));
-     seekBar.setThumb(null);
+     // O thumb fica SEMPRE visivel: sem ele o trilho muda de geometria no API 19 e
+     // o controle focado virava uma caixa vazia, sem indicar playhead nem ajuste.
+     seekBar.setThumb(seekThumb(false));
+     // Sem o padding lateral o API 19 desenha a alça cortada na borda esquerda.
+     seekBar.setPadding(dp(11), 0, dp(11), 0);
      seekBar.setThumbOffset(0);
-      seekBar.setContentDescription("Progresso da faixa. OK ativa o ajuste; esquerda e direita mudam o tempo");
+      seekBar.setContentDescription(
+              "Tempo da faixa. Esquerda e direita adiantam ou voltam; OK pausa ou continua");
      seekRow.addView(elapsed, new LinearLayout.LayoutParams(dp(48), dp(36)));
      seekRow.addView(seekBar, new LinearLayout.LayoutParams(0, dp(42), 1));
      seekRow.addView(totalTime, new LinearLayout.LayoutParams(dp(52), dp(36)));
@@ -655,11 +661,13 @@ private final List<Track> tracks = new ArrayList<Track>();
      volumeSlider.setMax(Math.max(1, audioManager == null ? 100
              : audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)));
      volumeSlider.setProgressDrawable(volumeProgressDrawable());
-     volumeSlider.setThumb(goldThumb());
-     volumeSlider.setThumbOffset(dp(7));
+     volumeSlider.setThumb(seekThumb(false));
+     volumeSlider.setPadding(dp(11), 0, dp(11), 0);
+     volumeSlider.setThumbOffset(0);
      volumeSlider.setFocusable(true);
      volumeSlider.setFocusableInTouchMode(true);
-     volumeSlider.setContentDescription("Volume. Esquerda diminui, direita aumenta");
+     volumeSlider.setContentDescription(
+             "Volume. Esquerda diminui, direita aumenta; OK silencia ou restaura");
      volumeControl = volumeSlider;
      LinearLayout.LayoutParams volumeSliderParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
      volumeSliderParams.leftMargin = dp(8);
@@ -686,33 +694,24 @@ private final List<Track> tracks = new ArrayList<Track>();
      muteButton.setNextFocusLeftId(volumeSlider.getId());
      muteButton.setNextFocusUpId(volumeSlider.getId());
      muteButton.setNextFocusDownId(volumeSlider.getId());
-      volumeSlider.setOnKeyListener((view, keyCode, event) -> {
+     // Mesmo modelo do tempo: setas mudam o volume na hora; OK silencia/restaura.
+     volumeSlider.setOnKeyListener((view, keyCode, event) -> {
+         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
          if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-             if (event.getAction() == KeyEvent.ACTION_DOWN)
-                 setVolumeAdjustMode(!volumeAdjustMode);
+             if (down && event.getRepeatCount() == 0) toggleMute();
              return true;
          }
          if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-             int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
-             if (volumeAdjustMode) {
-                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                     setVolumeIndex(volumeSlider.getProgress()
-                             + direction * volumeStepsForRepeat(event.getRepeatCount()));
-                 }
-             } else if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                 // Sem OK explícito, as setas apenas navegam — nunca mudam o
-                 // volume por acidente ao passar pelo controle.
-                 int focusDirection = direction > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT;
-                 View nextFocus = volumeSlider.focusSearch(focusDirection);
-                 if (nextFocus != null && nextFocus != volumeSlider) nextFocus.requestFocus(focusDirection);
+             if (down) {
+                 int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+                 setVolumeIndex(volumeSlider.getProgress()
+                         + direction * volumeStepsForRepeat(event.getRepeatCount()));
              }
              return true;
          }
          return false;
      });
-     volumeSlider.setOnFocusChangeListener((view, focused) -> {
-         if (!focused) setVolumeAdjustMode(false);
-     });
+     volumeSlider.setOnFocusChangeListener((view, focused) -> updateVolumeAffordance());
      shuffleButton = null;
      repeatButton = null;
      volumeSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -745,38 +744,24 @@ private final List<Track> tracks = new ArrayList<Track>();
      volumeButton.setNextFocusRightId(moreButton.getId());
      moreButton.setNextFocusLeftId(volumeButton.getId());
      moreButton.setNextFocusRightId(moreButton.getId());
+     // Setas agem direto no tempo (padrao de player de TV): sem etapa extra de OK.
+     // OK continua util e previsivel: pausa/retoma a faixa.
      seekBar.setOnKeyListener((v, keyCode, event) -> {
-          if (event.getAction() != KeyEvent.ACTION_DOWN)
-              return keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
-                      || keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
-          if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-              if (event.getAction() == KeyEvent.ACTION_DOWN && seekBar.isEnabled())
-                   setSeekAdjustMode(!seekAdjustMode);
+         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+         if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+             if (down && event.getRepeatCount() == 0) togglePlayback();
              return true;
          }
-          if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-              if (seekBar.isEnabled()) {
-                  int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
-                  // Fora do modo de ajuste, as setas apenas movem o foco;
-                  // dentro dele, alteram o tempo (OK confirma/entra).
-                  if (seekAdjustMode) {
-                      if (event.getAction() == KeyEvent.ACTION_DOWN)
-                          seekRelative(direction * seekStepForRepeat(event.getRepeatCount()));
-                  } else if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                      // Sem OK explícito, esquerda/direita apenas movem o foco.
-                      int focusDirection = direction > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT;
-                      View nextFocus = seekBar.focusSearch(focusDirection);
-                      if (nextFocus != null && nextFocus != seekBar) nextFocus.requestFocus(focusDirection);
-                  }
-              }
-              return true;
-          }
+         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+             if (down && seekBar.isEnabled()) {
+                 int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+                 seekRelative(direction * seekStepForRepeat(event.getRepeatCount()));
+             }
+             return true;
+         }
          return false;
      });
-     seekBar.setOnFocusChangeListener((v, focused) -> {
-         if (!focused && seekAdjustMode) setSeekAdjustMode(false);
-         updateSeekThumbVisibility();
-     });
+     seekBar.setOnFocusChangeListener((v, focused) -> updateSeekAffordance());
      seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
          @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
              // Durante o arrasto apenas pré-visualiza o tempo no rótulo; o seekTo
@@ -812,40 +797,69 @@ private final List<Track> tracks = new ArrayList<Track>();
      FrameLayout.LayoutParams playerParams = new FrameLayout.LayoutParams(-1, dp(87), Gravity.BOTTOM);
      playerParams.setMargins(dp(48), 0, dp(48), dp(18));
      root.addView(player, playerParams);
-      root.getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus, newFocus) -> {
-          if (newFocus == seekBar && oldFocus != null && oldFocus != seekBar)
-              seekReturnFocusId = oldFocus.getId();
-      });
      return root;
  }
-  private void setSeekAdjustMode(boolean active) {
-      seekAdjustMode = active;
-      if (seekBar == null) return;
-       updateSeekThumbVisibility();
-      seekBar.setContentDescription(active
-              ? "Ajuste de tempo ativo. Direita avança, esquerda retrocede; OK ou Voltar encerra"
-              : "Progresso da faixa. Pressione OK para ajustar; esquerda e direita mudam o foco");
-      seekBar.setBackground(active ? roundRect(0x332e2412, GOLD_FOCUS, dp(10), dp(2)) : null);
-  }
    /**
-    * O volume só muda depois de um OK explícito no slider. Fora do modo de
-    * ajuste, esquerda/direita navegam entre o slider e o botão de mudo; isso
-    * impede que passar pelo controle altere o volume sem confirmação.
-    */
-   private void setVolumeAdjustMode(boolean active) {
-       volumeAdjustMode = active;
-       if (volumeSlider == null) return;
-       volumeSlider.setContentDescription(active
-               ? "Ajuste de volume ativo. Direita aumenta, esquerda diminui; OK ou Voltar encerra"
-               : "Volume. Pressione OK para ajustar; esquerda e direita mudam o foco");
-       volumeSlider.setBackground(active ? roundRect(0x332e2412, GOLD_FOCUS, dp(10), dp(2)) : null);
-   }
-   private void updateSeekThumbVisibility() {
-       if (seekBar == null) return;
-       boolean show = seekAdjustMode || seekBar.hasFocus();
-       seekBar.setThumb(show ? goldThumb() : null);
-       seekBar.setThumbOffset(show ? dp(9) : 0);
-   }
+   * Afordância do timestamp: alça sempre visivel (maior no foco/ajuste) e um anel
+   * que explica o estado — suave no foco ("OK ajusta"), dourado no ajuste.
+   */
+  private void updateSeekAffordance() {
+      if (seekBar == null) return;
+      boolean focused = seekBar.hasFocus();
+      seekBar.setThumb(seekThumb(focused));
+      if (focused) {
+          seekBar.setBackground(roundRect(0x26FFE6A3, 0xB8FFE6A3, dp(10), dp(2)));
+      } else {
+          seekBar.setBackground(null);
+      }
+      // Dica na segunda linha do player: o controle focado nunca fica "vazio".
+      String hint = focused ? "\u2190 \u2192 adiantam  \u00B7  OK pausa" : null;
+      if (!equalsText(hint, seekHint)) {
+          seekHint = hint;
+          if (playerArtist != null) {
+              String artist = hint == null ? currentArtistName()
+                      : hint;
+              setTextIfChanged(playerArtist, artist);
+              playerArtist.setTextColor(hint == null ? 0xffc8c2b8 : GOLD_FOCUS);
+          }
+      }
+  }
+
+  /** Nome do artista da faixa atual ("Biblioteca local" quando vazio). */
+  private String currentArtistName() {
+      PlaybackState state = controller == null ? null : controller.getState();
+      if (state != null && state.track != null && state.track.artist != null
+              && state.track.artist.length() > 0) return state.track.artist;
+      return "Biblioteca local";
+  }
+
+  private boolean equalsText(String a, String b) {
+      return a == null ? b == null : a.equals(b);
+  }
+
+  /** Afordância do volume: mesma alça e mesmo anel do timestamp. */
+  private void updateVolumeAffordance() {
+      if (volumeSlider == null) return;
+      boolean focused = volumeSlider.hasFocus();
+      volumeSlider.setThumb(seekThumb(focused));
+      if (focused) {
+          volumeSlider.setBackground(roundRect(0x26FFE6A3, 0xB8FFE6A3, dp(10), dp(2)));
+      } else {
+          volumeSlider.setBackground(null);
+      }
+      if (volumeValue != null) volumeValue.setTextColor(focused ? GOLD_FOCUS : WHITE);
+  }
+
+  /** Alça do slider: dourada, maior e com anel claro quando ativa. */
+  private Drawable seekThumb(boolean active) {
+      GradientDrawable thumb = new GradientDrawable();
+      thumb.setShape(GradientDrawable.OVAL);
+      thumb.setColor(active ? 0xFFFFE6A3 : GOLD);
+      thumb.setStroke(dp(active ? 3 : 2), active ? 0xFFFFFFFF : 0xFFF5E4A7);
+      int size = dp(active ? 22 : 16);
+      thumb.setSize(size, size);
+      return thumb;
+  }
    private int volumeStepsForRepeat(int repeatCount) {
        if (repeatCount >= 10) return 5;
        if (repeatCount >= 6) return 3;
@@ -1346,21 +1360,17 @@ private final List<Track> tracks = new ArrayList<Track>();
          return;
      }
      volumePopover.setVisibility(View.VISIBLE);
-      setVolumeAdjustMode(false);
-     updateVolumeUi();
-     // Show thumb on the slider before focus arrives so it appears immediately (API 19 safe).
-     if (volumeSlider != null) {
-         volumeSlider.setThumb(goldThumb());
-         volumeSlider.setThumbOffset(dp(7));
-     }
+      updateVolumeUi();
+     // Alça ja existe sempre; garante o estado (focada logo abaixo) sem trocar
+     // a geometria do trilho depois do layout.
      volumeSlider.requestFocus();
+     updateVolumeAffordance();
      scheduleVolumeAutoHide();
  }
  private void hideVolumePopover(boolean returnFocus) {
      if (volumePopover == null || volumePopover.getVisibility() != View.VISIBLE) return;
      volumePopover.removeCallbacks(volumePopoverAutoHide);
      volumePopover.setVisibility(View.GONE);
-     setVolumeAdjustMode(false);
      if (returnFocus && volumeButton != null) volumeButton.requestFocus();
  }
  /** Popover closes itself after four idle seconds so it never lingers over the list. */
@@ -1957,7 +1967,9 @@ private final List<Track> tracks = new ArrayList<Track>();
          volumeGlyph.setMuted(muted);
          volumeGlyph.setLevel(muted ? 0 : (percent < 50 ? 2 : 4));
      }
-     if (volumeValue != null) volumeValue.setText(percent + "%");
+           if (volumeValue != null) volumeValue.setText(percent + "%");
+      if (volumeValue != null)
+          volumeValue.setTextColor(volumeSlider != null && volumeSlider.hasFocus() ? GOLD_FOCUS : WHITE);
      if (volumeButton != null) {
          volumeButton.setText("Volume " + percent + "%");
          volumeButton.setContentDescription("Volume " + percent + " por cento. OK abre o ajuste de volume");
@@ -2122,10 +2134,12 @@ private final List<Track> tracks = new ArrayList<Track>();
      LayerDrawable layers = new LayerDrawable(new Drawable[]{background, clipped});
      layers.setId(0, android.R.id.background);
      layers.setId(1, android.R.id.progress);
-     layers.setLayerInset(0, 0, dp(8), 0, dp(8));
-     layers.setLayerInset(1, 0, dp(8), 0, dp(8));
-     return layers;
- }
+           // O trilho fica fino (~6dp) e a alça de 16/22dp fica por cima dele; antes o
+      // conjunto parecia uma caixa cheia por causa dos insets originais de 8dp.
+      layers.setLayerInset(0, 0, dp(18), 0, dp(18));
+      layers.setLayerInset(1, 0, dp(18), 0, dp(18));
+      return layers;
+  }
  /** Volume-only variant: thinner 12dp rail inside the 46dp slider, softer track. */
  private Drawable volumeProgressDrawable() {
      GradientDrawable background = new GradientDrawable();
@@ -2138,10 +2152,10 @@ private final List<Track> tracks = new ArrayList<Track>();
      LayerDrawable layers = new LayerDrawable(new Drawable[]{background, clipped});
      layers.setId(0, android.R.id.background);
      layers.setId(1, android.R.id.progress);
-     layers.setLayerInset(0, 0, dp(17), 0, dp(17));
-     layers.setLayerInset(1, 0, dp(17), 0, dp(17));
-     return layers;
- }
+           layers.setLayerInset(0, 0, dp(20), 0, dp(20));
+      layers.setLayerInset(1, 0, dp(20), 0, dp(20));
+      return layers;
+  }
  private Drawable goldThumb() {
      GradientDrawable thumb = new GradientDrawable();
      thumb.setShape(GradientDrawable.OVAL);
@@ -2457,7 +2471,9 @@ private final List<Track> tracks = new ArrayList<Track>();
          String artist = state.track.artist == null || state.track.artist.length() == 0
                  ? "Biblioteca local" : state.track.artist;
          setTextIfChanged(playerTitle, title);
-         setTextIfChanged(playerArtist, artist);
+         // Enquanto o timestamp esta focado, a segunda linha mostra a dica de uso
+         // (mesmo padrao do card de musica da Home); o tick de 1s nao sobrescreve.
+         setTextIfChanged(playerArtist, seekHint != null ? seekHint : artist);
          updateFavoriteUi(state.track);
          favoriteButton.setEnabled(true);
          favoriteButton.setAlpha(1f);
@@ -2492,7 +2508,18 @@ private final List<Track> tracks = new ArrayList<Track>();
      setTextIfChanged(toggleLabel, isPlaying ? "PAUSAR" : "REPRODUZIR");
      setTextIfChanged(elapsed, formatTime(state.positionMs));
      setTextIfChanged(totalTime, formatTime(state.durationMs));
-     seekBar.setEnabled(state.durationMs > 0);
+     // Sem faixa com duracao o timestamp fica desabilitado; um controle
+     // desabilitado nao recebe OK/setas, entao nao deve capturar o foco (era o
+     // "controle vazio" que so reagia depois de carregar uma musica).
+     boolean seekReady = state.durationMs > 0;
+     if (seekBar.isEnabled() != seekReady) {
+         seekBar.setEnabled(seekReady);
+         seekBar.setAlpha(seekReady ? 1f : 0.45f);
+         seekBar.setFocusable(seekReady);
+         seekBar.setFocusableInTouchMode(seekReady);
+         if (!seekReady && seekBar.hasFocus() && playbackToggle != null)
+             playbackToggle.requestFocus();
+     }
      if (!userSeeking) seekBar.setProgress(state.durationMs > 0
              ? (int)((long)state.positionMs * seekBar.getMax() / state.durationMs) : 0);
      scheduleRefresh(state);
@@ -2665,7 +2692,6 @@ private final List<Track> tracks = new ArrayList<Track>();
      if (transferDialog != null) dismissDialogSafely(transferDialog);
      else if (transferServer != null) { transferServer.close(); transferServer = null; }
      hideVolumePopover(false);
-     setSeekAdjustMode(false);
      handler.removeCallbacks(refresh);
      handler.removeCallbacks(reloadLibrary);
      if (observerRegistered) {
@@ -2692,18 +2718,7 @@ private final List<Track> tracks = new ArrayList<Track>();
              closeSearch();
          } else if (volumePopover != null && volumePopover.getVisibility() == View.VISIBLE) {
              hideVolumePopover(true);
-          } else if (seekBar != null && seekBar.hasFocus() && seekAdjustMode) {
-              setSeekAdjustMode(false);
-              View returnFocus = seekReturnFocusId == View.NO_ID ? null
-                      : getWindow().getDecorView().findViewById(seekReturnFocusId);
-              // Voltar encerra o ajuste e volta ao controle anterior, nunca para
-              // a ilha de volume/••• (limite pedido pelo usuário).
-              if (returnFocus == volumeButton || returnFocus == volumeControl
-                      || returnFocus == moreButtonView) returnFocus = null;
-              if (returnFocus != null && returnFocus.getVisibility() == View.VISIBLE)
-                  returnFocus.requestFocus();
-              else if (playbackToggle != null) playbackToggle.requestFocus();
-         } else if (volumeControl != null && volumeControl.hasFocus()) {
+          } else if (volumeControl != null && volumeControl.hasFocus()) {
              if (volumeButton != null) volumeButton.requestFocus();
          } else if (seekBar != null && seekBar.hasFocus()) {
              if (playbackToggle != null) playbackToggle.requestFocus();
@@ -2874,13 +2889,7 @@ private final List<Track> tracks = new ArrayList<Track>();
          if (popoverFocus != null) {
              if (x != 0) {
                  if (popoverFocus == volumeSlider) {
-                     if (volumeAdjustMode) {
-                          setVolumeIndex(volumeSlider.getProgress() + (x > 0 ? 1 : -1));
-                      } else {
-                          int focusDirection = x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT;
-                          View nextFocus = volumeSlider.focusSearch(focusDirection);
-                          if (nextFocus != null && nextFocus != volumeSlider) nextFocus.requestFocus(focusDirection);
-                      }
+                     setVolumeIndex(volumeSlider.getProgress() + (x > 0 ? 1 : -1));
                  } else if (volumeSlider != null) {
                      volumeSlider.requestFocus();
                  }
@@ -2911,12 +2920,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      }
      // Seek bar: esquerda/direita fazem seek em vez de mover o foco (gamepad sintético).
      if (focused == seekBar && (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT)) {
-         if (seekAdjustMode) {
-              seekRelative((direction == View.FOCUS_RIGHT ? 1 : -1) * seekStepForRepeat(0));
-          } else {
-              View nextFocus = seekBar.focusSearch(direction);
-              if (nextFocus != null && nextFocus != seekBar) nextFocus.requestFocus(direction);
-          }
+         seekRelative((direction == View.FOCUS_RIGHT ? 1 : -1) * seekStepForRepeat(0));
          return;
      }
      View next = focused.focusSearch(direction);

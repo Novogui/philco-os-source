@@ -2995,3 +2995,43 @@ Fechar a diferenca restante em relacao a referencia: dar ao painel do relogio a 
 ### Next owner / next exact action
 - Usuario: avaliar o resultado na TV; se quiser, ajustar largura da barra (430dp) ou o raio dos vidros.
 - Proximo: rodar `adb install -r` do proximo build e testar standby→volta com foco na Command Bar.
+
+## MUSIC-SEEK-FOCUS-01 — Timestamp e volume focados deixam de parecer "vazios" (2026-11-29)
+
+- **Agent/role:** Codex (implementacao + device).
+- **Branch/base:** main / `06f2aa7` (working tree tambem tem alteracoes de outro agente em `MainActivity.java`, `NewsRepository.java`, `PadRawInput.java`, `RemoteCommandServer.java` e `docs/AI_DECISIONS.md`; nada foi sobrescrito nem commitado por mim).
+- **Goal:** o usuario relatou que, ao selecionar o volume e o timestamp do app de musicas com o controle, o controle ficava "so vazio" — parecia que era preciso clicar OK para ele existir. Deixar o estado focado obvio e utilizavel.
+
+### Causa raiz (ANALYZED)
+1. `updateSeekThumbVisibility()` removia o thumb (`setThumb(null)`) quando o seek bar perdia foco. No API 19 a presenca/ausencia do thumb muda a geometria do `progressDrawable`, entao o trilho focado virava um bloco cheio/cinza sem alca — o "vazio" denunciado.
+2. `seekBar.setEnabled(state.durationMs > 0)`: sem faixa carregada o controle ficava desabilitado. No Android `View.dispatchKeyEvent` so entrega eventos ao `OnKeyListener` de views ENABLED, entao nesse estado o OK/setas eram ignorados mesmo com foco — controle morto (foi instrumentalizado com `Log.d` e confirmado: `dispatch focus=SeekBar` sem a linha do listener).
+3. O modelo exigia OK para entrar em "modo de ajuste" antes de `←/→` mudarem algo; a primeira seta no controle focado apenas movia o foco para o vizinho (Volume/•••), o que reforcava a sensacao de vazio.
+
+### Implementado
+- Thumb **sempre** visivel (16dp em repouso, 22dp dourado com anel claro quando o controle tem foco); `setPadding(11dp)` lateral para nao cortar a alca na borda no API 19.
+- Anel de foco no trilho (`roundRect(0x26FFE6A3, 0xB8FFE6A3, 10, 2)`) + dica na segunda linha do player: `← → adiantam · OK pausa` (mesmo padrao do card de musica da Home). A dica nao e sobrescrita pelo tick de 1 s.
+- **Setas agem direto** (padrao de player de TV): `←/→` no timestamp fazem seek (10 s, acelerando com repeat); `←/→` no slider de volume mudam o volume na hora. Fim do "modo de ajuste" (`seekAdjustMode`/`volumeAdjustMode` e `seekReturnFocusId` removidos).
+- OK continua util e previsivel: no timestamp pausa/continua; no slider de volume silencia/restaura.
+- Timestamp desabilitado (sem duracao) agora nao captura foco (`setFocusable(seekReady)`), fica a 45% de alpha e nao engana mais.
+- `content-desc` atualizadas para o novo modelo.
+
+### Files modified
+- `source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java`
+- `docs/AI_HANDOFF.md`, `docs/AI_TEST_RESULTS.md`
+
+### Tests executed / results
+- COMPILED: `assembleRelease --offline` SUCCESSFUL. APK 3.561.171 bytes, SHA-256 `40feae4fdac42937e744c74c99d3609de255cf256e2a1f61036964db1327390e`.
+- INSTALLED: `install -r` SUCCESS em `192.168.0.71:5555`; `chmod 777 /dev/input/event3`.
+- DEVICE_VALIDATED: foco no timestamp -> 0:07; `→ →` -> 0:14 sem perder o foco; OK -> pausou (0:18, botao em ▶). Volume: popover com slider focado (anel + alca), `→ ×3` -> 38% para 41% sem fechar o popover; OK no slider silenciou (0%).
+- DEVICE_VALIDATED (regressao): sem faixa, `▼` da lista cai no botao Reproduzir — o timestamp desabilitado nao prende mais o foco.
+- VISUALLY_CONFIRMED: `output/captures/music_seek_focus_20261129.png`, `music_seek_paused_20261129.png`, `music_volume_focus_20261129.png`, `music_seek_disabled_20261129.png`.
+
+### Risks / limitations
+- `←/→` no timestamp nao navegam mais para os vizinhos: a saida e `▲/▼` (para o transporte) ou Voltar.
+- OK no timestamp pausa a faixa; se o usuario esperar "OK confirma seek", o comportamento e explicado pela dica na tela.
+- Testes tocaram o volume real da TV (38% -> 41%); restaurado depois.
+- Nao verificado: repeticao com o controle IR fisico (apenas `adb shell input`), e o seek com a tecla segurada ate o fim da faixa.
+
+### Next owner / next exact action
+- Usuario: validar com o controle da TV na sala (foco no timestamp/volume, setas e OK).
+- Proximo: testar seek acelerado com repeticao real (`input keyevent --longpress`) e o popover de volume com mute por OK duas vezes seguidas.

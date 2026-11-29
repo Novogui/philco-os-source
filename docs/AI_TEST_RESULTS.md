@@ -1353,3 +1353,14 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
 - **VISUALLY_CONFIRMED:** `home_cmdbar_20261129.png`, `home_cmdbar_music_20261129.png`, `home_cmdbar_focus_20261129.png` (barra + painel expandido com volume/saida/Wi-Fi/restam), `home_cmdbar_idle_20261129.png`.
 - **Falhas encontradas e corrigidas:** view adicionada duas vezes em `createDynamicBar` (fallback seguro aparecia na TV) e posicao de reproducao lida de fonte desatualizada.
 - **Nao verificado:** screensaver com a barra focada; botao de mudo circular; desempenho medido (PSS/CPU) desta versao.
+## MUSIC-SEEK-FOCUS-01 - timestamp/volume focados (2026-11-29 08:10)
+- **ANALYZED:** thumb removido no blur + `setEnabled(durationMs > 0)` desabilitava o seek sem faixa (view desabilitada nao recebe `OnKeyListener`, confirmado com log temporario) + etapa extra de OK para entrar no "modo de ajuste".
+- **IMPLEMENTED:** thumb sempre visivel (16/22dp), anel de foco, dica `← → adiantam · OK pausa` na segunda linha do player, setas diretas no tempo e no volume, OK pausa/silencia, seek desabilitado sem foco.
+- **COMPILED:** `assembleRelease --offline` SUCCESSFUL. APK 3.561.171 bytes, SHA-256 `40feae4fdac42937e744c74c99d3609de255cf256e2a1f61036964db1327390e`.
+- **INSTALLED:** `install -r` SUCCESS em `192.168.0.71:5555`; `chmod 777 /dev/input/event3`.
+- **DEVICE_VALIDATED:**
+  - Timestamp focado mostra trilho fino + alca dourada + anel + dica; `→ →` levaram 0:07 -> 0:14 mantendo o foco; OK pausou (botao em ▶, 0:18).
+  - Volume: popover abre com o slider focado (anel/alca/`%` dourado); `→ ×3` mudaram 38% -> 41% (`dumpsys audio`) sem fechar o popover; OK no slider silenciou (0%).
+  - Sem faixa carregada: timestamp a 45% de alpha, nao recebe foco (`▼` da lista vai para o botao Reproduzir).
+- **VISUALLY_CONFIRMED:** `output/captures/music_seek_focus_20261129.png`, `music_seek_paused_20261129.png`, `music_volume_focus_20261129.png`, `music_seek_disabled_20261129.png`.
+- **Nao verificado:** controle IR fisico (testes com `adb shell input`), mute por OK duas vezes seguidas de forma reproduzivel e seek ate o fim da faixa.
