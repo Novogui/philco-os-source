@@ -160,6 +160,8 @@ public class MainActivity extends Activity {
     private static final android.graphics.Typeface TYPE_DISPLAY      = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
     private static final android.graphics.Typeface TYPE_DISPLAY_THIN = android.graphics.Typeface.create("sans-serif-thin", android.graphics.Typeface.NORMAL);
     private static final android.graphics.Typeface TYPE_DISPLAY_LIGHT= android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL);
+    // Peso do relogio/data no mock (Roboto Regular): o Light ficava fino demais a 116sp.
+    private static final android.graphics.Typeface TYPE_CLOCK_FACE = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL);
 
     private AuroraBackdropView backdrop;
     private AlertDialog joystickControlDialog;
@@ -619,13 +621,20 @@ public class MainActivity extends Activity {
         timeBlock.setFocusable(false);
         timeBlock.setPadding(dp(40), dp(20), dp(22), dp(18));
         timeBlock.setBackgroundDrawable(homeGlassBackground(false, 34));
+        // Inclinacao 3D do card de horario (mock): perspectiva com o lado esquerdo
+        // mais perto, eixo Y no canto esquerdo. Camera perto o bastante para a
+        // diferenca de altura entre as bordas aparecer, sem texto borrado.
+        timeBlock.setCameraDistance(getResources().getDisplayMetrics().density * 1500f);
+        timeBlock.setPivotX(0f);
+        timeBlock.setPivotY(dp(108));
+        timeBlock.setRotationY(8f);
         // Mock: o relogio usa o peso Light (traco visivel a 100sp); o Thin ficava
         // fino demais ao lado do vidro mais escuro. Sombra um pouco mais densa
         // para destacar o numero sobre qualquer wallpaper.
-        clockView = text("00:00", 116, Color.WHITE, TYPE_DISPLAY_LIGHT);
+        clockView = text("00:00", 116, Color.WHITE, TYPE_CLOCK_FACE);
         clockView.setIncludeFontPadding(false);
         clockView.setShadowLayer(dp(4), 0, dp(2), 0x88000000);
-        dateView = text("", 28, 0xFFF7FBFF, TYPE_DISPLAY_LIGHT);
+        dateView = text("", 28, 0xFFF7FBFF, TYPE_CLOCK_FACE);
         dateView.setIncludeFontPadding(false);
         dateView.setShadowLayer(dp(1), 0, dp(1), 0x55000000);
         timeBlock.addView(clockView, new LinearLayout.LayoutParams(-1, dp(126)));
@@ -642,7 +651,7 @@ public class MainActivity extends Activity {
         right.setOrientation(LinearLayout.VERTICAL);
         right.setGravity(Gravity.TOP | Gravity.RIGHT);
         right.setClipChildren(false);
-        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(dp(400), -2);
+        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(dp(392), -2);
         rightParams.topMargin = dp(62);
         header.addView(right, rightParams);
 
@@ -689,17 +698,17 @@ public class MainActivity extends Activity {
         status.setVisibility(View.GONE);
 
         LinearLayout weather = createWeatherCard();
-        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(400), dp(140));
+        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(392), dp(140));
         weatherParams.topMargin = dp(20);
         right.addView(weather, weatherParams);
 
         nowPlayingBar = createNowPlayingBar();
-        LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(368), dp(64));
+        LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(362), dp(64));
         nowPlayingParams.topMargin = dp(40);
         right.addView(nowPlayingBar, nowPlayingParams);
 
         newsStrip = createNewsStrip();
-        LinearLayout.LayoutParams newsParams = new LinearLayout.LayoutParams(dp(400), dp(52));
+        LinearLayout.LayoutParams newsParams = new LinearLayout.LayoutParams(dp(392), dp(52));
         newsParams.topMargin = dp(8);
         right.addView(newsStrip, newsParams);
         newsStrip.setVisibility(SHOW_NEWS_STRIP ? View.VISIBLE : View.GONE);
@@ -1896,7 +1905,7 @@ public class MainActivity extends Activity {
                 GradientDrawable.Orientation.TL_BR,
                 focused
                         ? new int[]{0xD26697A1, 0xBF47747F, 0xCC52808C}
-                        : new int[]{0xC4578B96, 0xB33A6472, 0xBF43717D});
+                        : new int[]{0xB8578B96, 0xA83A6472, 0xB343717D});
         shape.setCornerRadius(dp(radiusDp));
         shape.setStroke(dp(focused ? 2 : 1), focused ? 0xEFFFFFFF : 0x66FFFFFF);
         return shape;

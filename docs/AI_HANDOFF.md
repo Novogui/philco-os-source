@@ -2900,3 +2900,25 @@ Deixar a Home visualmente identica a referencia do mock (painel do relogio, card
 - `assembleRelease --offline` BUILD SUCCESSFUL; APK instalado na TV (`install -r` OK, `chmod 777 /dev/input/event3`).
 - Capturas: `output/captures/home_final_20261129.png` (sem musica) e `output/captures/home_final_music_20261129.png` (com faixa tocando).
 - Ver `docs/AI_TEST_RESULTS.md` (HOME-VISUAL-MATCH).
+
+## HOME-TILT-3D — Inclinacao 3D do card de horario + acertos finais (2026-11-29)
+
+### Objetivo
+Fechar a diferenca restante em relacao a referencia: dar ao painel do relogio a mesma inclinacao 3D (perspectiva com o lado esquerdo mais perto) e corrigir larguras/posicoes residuais dos cards da direita.
+
+### Alteracoes (IMPLEMENTED)
+- **Card de horario (`timeBlock`)**
+  - `setCameraDistance(density * 1500f)`, `setPivotX(0)`, `setPivotY(dp(108))`, `setRotationY(8f)`.
+  - Efeito: borda esquerda maior, borda direita recuando (trapezio igual ao mock). E transformacao de view apenas (GPU/Canvas da propria View), sem blur, sem Bitmap extra e sem animacao — custo zero em regime.
+  - `rotationY` positivo = lado direito para tras (validado em tela: o `-9f` inicial fazia o lado direito crescer; `8f` casa com o mock).
+  - Peso da tipografia: `sans-serif-light` -> `sans-serif` (Roboto Regular), novo token `TYPE_CLOCK_FACE`, porque a referencia tem traco mais grosso que o Light a 116sp. Vale para relogio e data.
+  - Vidro um pouco mais transparente (`B8578B96 / A83A6472 / B343717D`), mostrando mais o wallpaper como no mock.
+- **Coluna direita**
+  - `right`, card de clima e faixa de noticias: 400 -> 392dp; card de musica 368 -> 362dp (mock: 391 e 362).
+  - Resultado medido: `weather_box` `[840,166][1232,306]` vs referencia normalizada `(846..1237, 165..306)`.
+
+### Validacao
+- `assembleRelease --offline` BUILD SUCCESSFUL; instalado na TV; `chmod 777 /dev/input/event3` aplicado.
+- D-pad: DOWN/DOWN/LEFT levam o foco ao `tile_games` (bounds 72x72 = scale 1.08 do foco, anel branco desenhado).
+- Capturas: `output/captures/home_tilt_20261129.png`; comparativo `tmp/viz/clkcmp2.png`.
+- Efeito colateral conhecido: o card inclinado desenha ligeiramente fora do retangulo original (clipChildren=false no header), por isso a margem esquerda de 56dp (area segura) foi mantida.
