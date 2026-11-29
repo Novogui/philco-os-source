@@ -1333,3 +1333,12 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
   - Legenda do dock removida; circulo de mudo, pilula clara da Dynamic Bar e card lilas aplicados.
   - Diferenca residual conhecida: cores dos vidros dependem do wallpaper (a referencia e um por do sol rosa; a TV estava em outro wallpaper), entao o tom absoluto do vidro nao e comparavel pixel a pixel.
 - **Nao verificado nesta sessao:** botao de mudo circular em tela (o `keyevent 164` do adb nao silenciou o audio; o overlay so aparece quando o audio esta mudo) e o foco no tile Jogos apos voltar do Moonlight (Moonlight nao foi aberto).
+## HOME-TILT-3D - Inclinacao 3D do relogio e acertos de largura (2026-11-29 05:30)
+- **COMPILED:** `assembleRelease --offline` SUCCESSFUL. APK 3.557.965 bytes, SHA-256 `95FF954177C6FD6B77F939D48E54E2F18FB003F73D6B42F45A83944AC3E16A52`.
+- **INSTALLED:** `install -r` SUCCESS em `192.168.0.71:5555`; `chmod 777 /dev/input/event3`.
+- **DEVICE_VALIDATED:**
+  - `rotationY(8)` + pivo no canto esquerdo produz o trapezio do mock (borda esquerda mais alta, direita recuando). O primeiro teste com `rotationY(-9)`/camera 620dp crescia o lado direito e foi descartado.
+  - Tipografia Regular (sans-serif) a 116sp/28sp agora tem o mesmo traco da referencia.
+  - `uiautomator dump`: `weather_box [840,166][1232,306]` (referencia 846..1237 / 165..306); foco por D-pad em `tile_games` com bounds 72x72 (scale 1.08).
+- **VISUALLY_CONFIRMED:** comparativo `clkcmp2.png` (recorte 30..450 x 110..380) — relogio, data, vidro e inclinacao alinhados; a diferenca de tom absoluto do vidro vem do wallpaper.
+- **Nao verificado:** botao de mudo circular (o overlay so aparece com audio mudo; `keyevent 164` nao silenciou nesta firmware) e retorno de foco do Moonlight.
