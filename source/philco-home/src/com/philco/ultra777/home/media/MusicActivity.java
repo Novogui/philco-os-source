@@ -164,7 +164,7 @@ private final List<Track> tracks = new ArrayList<Track>();
  private final List<Integer> visibleTracks = new ArrayList<Integer>();
  private String searchQuery = "";
  private int lastAudibleVolume = -1;
- private boolean bound, userSeeking, searchOpen, seekAdjustMode, clockReceiverRegistered, libraryLoadFailed;
+ private boolean bound, userSeeking, searchOpen, seekAdjustMode, volumeAdjustMode, clockReceiverRegistered, libraryLoadFailed;
  private boolean shuffleEnabled, completionHandled;
  private int repeatMode, restoredIndex = -1, seekReturnFocusId = View.NO_ID;
  private View moreButtonView;
@@ -409,6 +409,7 @@ private final List<Track> tracks = new ArrayList<Track>();
          } else {
              PlaybackState st = controller == null ? null : controller.getState();
              if (st != null && st.track != null) {
+                  favLastFocused = true;
                  applyFavoriteVisual(st.track != null && isFavorite(st.track), false, true);
              } else {
                  // Sem faixa carregada updateFavoriteUi() não faz nada e o texto preto
@@ -686,15 +687,31 @@ private final List<Track> tracks = new ArrayList<Track>();
      muteButton.setNextFocusUpId(volumeSlider.getId());
      muteButton.setNextFocusDownId(volumeSlider.getId());
       volumeSlider.setOnKeyListener((view, keyCode, event) -> {
+         if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+             if (event.getAction() == KeyEvent.ACTION_DOWN)
+                 setVolumeAdjustMode(!volumeAdjustMode);
+             return true;
+         }
          if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-              if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                  int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
-                  setVolumeIndex(volumeSlider.getProgress()
-                          + direction * volumeStepsForRepeat(event.getRepeatCount()));
+             int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+             if (volumeAdjustMode) {
+                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                     setVolumeIndex(volumeSlider.getProgress()
+                             + direction * volumeStepsForRepeat(event.getRepeatCount()));
+                 }
+             } else if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                 // Sem OK explícito, as setas apenas navegam — nunca mudam o
+                 // volume por acidente ao passar pelo controle.
+                 int focusDirection = direction > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT;
+                 View nextFocus = volumeSlider.focusSearch(focusDirection);
+                 if (nextFocus != null && nextFocus != volumeSlider) nextFocus.requestFocus(focusDirection);
              }
              return true;
          }
          return false;
+     });
+     volumeSlider.setOnFocusChangeListener((view, focused) -> {
+         if (!focused) setVolumeAdjustMode(false);
      });
      shuffleButton = null;
      repeatButton = null;
@@ -722,26 +739,35 @@ private final List<Track> tracks = new ArrayList<Track>();
      // Rota do timestamp: play -> próxima -> seek. O RIGHT dentro do seek é
      // consumido como seek, então nunca derrapa para volume e •••.
      next.setNextFocusRightId(seekBar.getId());
-     volumeButton.setNextFocusLeftId(next.getId());
+     seekBar.setNextFocusLeftId(toggle.getId());
+     seekBar.setNextFocusRightId(volumeButton.getId());
+     volumeButton.setNextFocusLeftId(seekBar.getId());
      volumeButton.setNextFocusRightId(moreButton.getId());
      moreButton.setNextFocusLeftId(volumeButton.getId());
+     moreButton.setNextFocusRightId(moreButton.getId());
      seekBar.setOnKeyListener((v, keyCode, event) -> {
-          if (event.getAction() != KeyEvent.ACTION_DOWN) return keyCode == KeyEvent.KEYCODE_DPAD_CENTER
-                  || keyCode == KeyEvent.KEYCODE_ENTER;
+          if (event.getAction() != KeyEvent.ACTION_DOWN)
+              return keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+                      || keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
           if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-              if (seekBar.isEnabled()) setSeekAdjustMode(true);
+              if (event.getAction() == KeyEvent.ACTION_DOWN && seekBar.isEnabled())
+                   setSeekAdjustMode(!seekAdjustMode);
              return true;
          }
           if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
               if (seekBar.isEnabled()) {
                   int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
-                  // Analogamente ao volumeSlider, esquerda/direita sao consumidas pela
-                  // barra: fora do modo de ajuste o seek e direto (step = max(5000 ms,
-                  // 5% da duracao)) em vez de mover o foco para outra view.
-                  if (seekAdjustMode)
-                      seekRelative(direction * seekStepForRepeat(event.getRepeatCount()));
-                  else
-                      seekRelative(direction * seekStepDirect());
+                  // Fora do modo de ajuste, as setas apenas movem o foco;
+                  // dentro dele, alteram o tempo (OK confirma/entra).
+                  if (seekAdjustMode) {
+                      if (event.getAction() == KeyEvent.ACTION_DOWN)
+                          seekRelative(direction * seekStepForRepeat(event.getRepeatCount()));
+                  } else if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                      // Sem OK explícito, esquerda/direita apenas movem o foco.
+                      int focusDirection = direction > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT;
+                      View nextFocus = seekBar.focusSearch(focusDirection);
+                      if (nextFocus != null && nextFocus != seekBar) nextFocus.requestFocus(focusDirection);
+                  }
               }
               return true;
           }
@@ -797,10 +823,23 @@ private final List<Track> tracks = new ArrayList<Track>();
       if (seekBar == null) return;
        updateSeekThumbVisibility();
       seekBar.setContentDescription(active
-              ? "Ajuste de tempo ativo. Direita avança, esquerda retrocede; Voltar encerra e retorna ao controle anterior"
-              : "Progresso da faixa. OK ativa o ajuste; esquerda e direita mudam o tempo");
+              ? "Ajuste de tempo ativo. Direita avança, esquerda retrocede; OK ou Voltar encerra"
+              : "Progresso da faixa. Pressione OK para ajustar; esquerda e direita mudam o foco");
       seekBar.setBackground(active ? roundRect(0x332e2412, GOLD_FOCUS, dp(10), dp(2)) : null);
   }
+   /**
+    * O volume só muda depois de um OK explícito no slider. Fora do modo de
+    * ajuste, esquerda/direita navegam entre o slider e o botão de mudo; isso
+    * impede que passar pelo controle altere o volume sem confirmação.
+    */
+   private void setVolumeAdjustMode(boolean active) {
+       volumeAdjustMode = active;
+       if (volumeSlider == null) return;
+       volumeSlider.setContentDescription(active
+               ? "Ajuste de volume ativo. Direita aumenta, esquerda diminui; OK ou Voltar encerra"
+               : "Volume. Pressione OK para ajustar; esquerda e direita mudam o foco");
+       volumeSlider.setBackground(active ? roundRect(0x332e2412, GOLD_FOCUS, dp(10), dp(2)) : null);
+   }
    private void updateSeekThumbVisibility() {
        if (seekBar == null) return;
        boolean show = seekAdjustMode || seekBar.hasFocus();
@@ -1307,6 +1346,7 @@ private final List<Track> tracks = new ArrayList<Track>();
          return;
      }
      volumePopover.setVisibility(View.VISIBLE);
+      setVolumeAdjustMode(false);
      updateVolumeUi();
      // Show thumb on the slider before focus arrives so it appears immediately (API 19 safe).
      if (volumeSlider != null) {
@@ -1320,6 +1360,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      if (volumePopover == null || volumePopover.getVisibility() != View.VISIBLE) return;
      volumePopover.removeCallbacks(volumePopoverAutoHide);
      volumePopover.setVisibility(View.GONE);
+     setVolumeAdjustMode(false);
      if (returnFocus && volumeButton != null) volumeButton.requestFocus();
  }
  /** Popover closes itself after four idle seconds so it never lingers over the list. */
@@ -1997,12 +2038,16 @@ private final List<Track> tracks = new ArrayList<Track>();
      try {
          audioManager.getClass().getMethod("setStreamVolumeForL4300", Integer.TYPE, Integer.TYPE,
                  Integer.TYPE, Boolean.TYPE).invoke(audioManager, Integer.valueOf(AudioManager.STREAM_MUSIC),
-                 Integer.valueOf(bounded), Integer.valueOf(0), Boolean.TRUE);
+                 Integer.valueOf(bounded), Integer.valueOf(1), Boolean.TRUE);
      } catch (NoSuchMethodException unavailable) {
-         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, bounded, 0);
+         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, bounded, 1);
+     } catch (Throwable vendorFailure) {
+         android.util.Log.w("PhilcoMusic", "Vendor volume bridge failed; using AudioManager", vendorFailure);
+         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, bounded, 1);
      }
-     if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != bounded)
-         throw new IllegalStateException("Volume readback mismatch");
+     int actual = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+     if (actual != bounded)
+         android.util.Log.w("PhilcoMusic", "Volume readback " + actual + " != requested " + bounded);
      if (bounded > 0) clearPersistedMute();
  }
  /** Raising the volume by any path ends a persisted "mute" so Home never restores a stale one. */
@@ -2511,17 +2556,25 @@ private final List<Track> tracks = new ArrayList<Track>();
          super.onDraw(canvas);
          float w = getWidth(), h = getHeight();
          float cx = w * 0.5f, cy = h * 0.54f, r = Math.min(w, h) * 0.46f;
+         // Corpo do vinil com aro dourado e sulcos finos.
          paint.setStyle(Paint.Style.FILL);
          paint.setColor(0xdd10141b);
          canvas.drawCircle(cx, cy, r, paint);
          paint.setStyle(Paint.Style.STROKE);
          paint.setColor(0x59d9b45e);
-         paint.setStrokeWidth(Math.max(1f, r * 0.075f));
-         canvas.drawCircle(cx, cy, r * 0.72f, paint);
-         canvas.drawCircle(cx, cy, r * 0.48f, paint);
+         paint.setStrokeWidth(Math.max(1f, r * 0.05f));
+         canvas.drawCircle(cx, cy, r * 0.96f, paint);
+         paint.setColor(0x33d9b45e);
+         paint.setStrokeWidth(Math.max(1f, r * 0.028f));
+         for (int groove = 0; groove < 3; groove++) {
+             canvas.drawCircle(cx, cy, r * (0.80f - groove * 0.11f), paint);
+         }
          paint.setStyle(Paint.Style.FILL);
          paint.setColor(0xffd9b45e);
-         canvas.drawCircle(cx, cy, r * 0.27f, paint);
+         canvas.drawCircle(cx, cy, r * 0.30f, paint);
+         paint.setColor(0xff1a1408);
+         canvas.drawCircle(cx, cy, r * 0.045f, paint);
+         paint.setColor(0xffffd985);
          // Nota dourada: cabeça oval, haste e bandeira.
          paint.setColor(0xffffd985);
          float headRx = r * 0.34f, headRy = r * 0.26f;
@@ -2670,6 +2723,9 @@ private final List<Track> tracks = new ArrayList<Track>();
  }
  @Override public boolean dispatchKeyEvent(KeyEvent event) {
      event = mapGamepadKey(event);
+     // REV11: seta segurada nao dispara rajada (Home e player usam o mesmo limite).
+     // Na busca o repeat nativo e preservado para o cursor do texto.
+     if (!searchOpen && PadRawInput.throttleDirectionalRepeat(event)) return true;
      int keyCode = event.getKeyCode();
      boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
      boolean firstPress = down && event.getRepeatCount() == 0;
@@ -2734,13 +2790,19 @@ private final List<Track> tracks = new ArrayList<Track>();
              event.getDeviceId(), event.getScanCode(), event.getFlags(), event.getSource());
  }
 
+ /** Primeiro disparo e repeticao do stick/gamepad no player.
+  *  Mais lento que antes (450/320): o stick do firmware dispara variacoes
+  *  demais e o foco saltava dois itens por movimento. */
+ private static final long PAD_AXIS_FIRST_DELAY_MS = 600L;
+ private static final long PAD_AXIS_REPEAT_MS = 520L;
+
  private int padAxisX = 0;
  private int padAxisY = 0;
  private final Runnable padAxisRepeat = new Runnable() {
      @Override public void run() {
          if (padAxisX != 0 || padAxisY != 0) {
              dispatchSyntheticDpad(padAxisX, padAxisY);
-             handler.postDelayed(this, 220L);
+             handler.postDelayed(this, PAD_AXIS_REPEAT_MS);
          }
      }
  };
@@ -2752,8 +2814,40 @@ private final List<Track> tracks = new ArrayList<Track>();
          handler.removeCallbacks(padAxisRepeat);
          if (dx != 0 || dy != 0) {
              dispatchSyntheticDpad(dx, dy);
-             handler.postDelayed(padAxisRepeat, 320L);
+             handler.postDelayed(padAxisRepeat, PAD_AXIS_FIRST_DELAY_MS);
          }
+     }
+ }
+
+ private boolean frameworkPadReleasePending;
+ private final Runnable frameworkPadRelease = new Runnable() {
+     @Override public void run() {
+         if (!frameworkPadReleasePending) return;
+         frameworkPadReleasePending = false;
+         padAxisX = 0;
+         padAxisY = 0;
+         handler.removeCallbacks(padAxisRepeat);
+     }
+ };
+
+ /** Fallback do framework; ignora o (0,0) fantasma de ~20 ms do firmware. */
+ private void handleFrameworkPadAxis(int dx, int dy) {
+     if (dx != 0 || dy != 0) {
+         handler.removeCallbacks(frameworkPadRelease);
+         frameworkPadReleasePending = false;
+         if (dx != padAxisX || dy != padAxisY) {
+             padAxisX = dx;
+             padAxisY = dy;
+             handler.removeCallbacks(padAxisRepeat);
+             dispatchSyntheticDpad(dx, dy);
+             handler.postDelayed(padAxisRepeat, PAD_AXIS_FIRST_DELAY_MS);
+         }
+         return;
+     }
+     if (padAxisX == 0 && padAxisY == 0) return;
+     if (!frameworkPadReleasePending) {
+         frameworkPadReleasePending = true;
+         handler.postDelayed(frameworkPadRelease, 150L);
      }
  }
 
@@ -2780,7 +2874,13 @@ private final List<Track> tracks = new ArrayList<Track>();
          if (popoverFocus != null) {
              if (x != 0) {
                  if (popoverFocus == volumeSlider) {
-                     setVolumeIndex(volumeSlider.getProgress() + (x > 0 ? 1 : -1));
+                     if (volumeAdjustMode) {
+                          setVolumeIndex(volumeSlider.getProgress() + (x > 0 ? 1 : -1));
+                      } else {
+                          int focusDirection = x > 0 ? View.FOCUS_RIGHT : View.FOCUS_LEFT;
+                          View nextFocus = volumeSlider.focusSearch(focusDirection);
+                          if (nextFocus != null && nextFocus != volumeSlider) nextFocus.requestFocus(focusDirection);
+                      }
                  } else if (volumeSlider != null) {
                      volumeSlider.requestFocus();
                  }
@@ -2811,7 +2911,12 @@ private final List<Track> tracks = new ArrayList<Track>();
      }
      // Seek bar: esquerda/direita fazem seek em vez de mover o foco (gamepad sintético).
      if (focused == seekBar && (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT)) {
-         seekRelative((direction == View.FOCUS_RIGHT ? 1 : -1) * seekStepDirect());
+         if (seekAdjustMode) {
+              seekRelative((direction == View.FOCUS_RIGHT ? 1 : -1) * seekStepForRepeat(0));
+          } else {
+              View nextFocus = seekBar.focusSearch(direction);
+              if (nextFocus != null && nextFocus != seekBar) nextFocus.requestFocus(direction);
+          }
          return;
      }
      View next = focused.focusSearch(direction);
@@ -2824,7 +2929,8 @@ private final List<Track> tracks = new ArrayList<Track>();
                  event.getAxisValue(MotionEvent.AXIS_X));
          int dy = padDirection(event.getAxisValue(MotionEvent.AXIS_HAT_Y),
                  event.getAxisValue(MotionEvent.AXIS_Y));
-         handlePadAxis(dx, dy);
+         if (padRawInput != null && padRawInput.hasActiveReader()) return true;
+         handleFrameworkPadAxis(dx, dy);
          return true;
      }
      return super.dispatchGenericMotionEvent(event);

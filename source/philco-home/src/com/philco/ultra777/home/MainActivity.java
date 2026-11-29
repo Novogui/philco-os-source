@@ -38,6 +38,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.MediaStore;
@@ -91,6 +92,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -178,11 +180,16 @@ public class MainActivity extends Activity {
     private TextView clockView, dateView, cityView, temperatureView, highLowMaxLabelView, highLowMinLabelView,
             highLowMaxView, highLowMinView,
             weatherDescriptionView, weatherUpdatedView, brandView,
-             nowPlayingTitleView, nowPlayingStatusView, nowPlayingPlayPause,
-             nowPlayingPrevious, nowPlayingNext;
+            nowPlayingTitleView, nowPlayingStatusView;
+    /** Ultimo artista exibido no card; preservado enquanto o foco mostra a dica de teclas. */
+    private String lastNowPlayingArtist = "";
     private ProgressBar nowPlayingProgress;
     private LinearLayout weatherCard;
     private LinearLayout nowPlayingBar;
+    private MusicWaveView nowPlayingWave;
+    private TextView dynCompactPlay, dockCaptionView;
+    /** Faixa de noticias fora da Home (as manchetes seguem na Dynamic Bar). */
+    private static final boolean SHOW_NEWS_STRIP = false;
     private LinearLayout newsStrip;
     private TextView newsHeadlineView;
     private TextView newsMetaView;
@@ -222,6 +229,23 @@ public class MainActivity extends Activity {
             } catch (Throwable t) { Log.w(TAG, "Home mini-player progress update failed", t); }
         }
     };
+
+    /**
+     * Periodic tick that updates the screensaver now-playing progress bar once
+     * per second while music is actively playing. Mirrors the Home mini-player
+     * tick so the hairline bar advances smoothly during standby.
+     */
+    private final Runnable saverPlaybackProgressTick = new Runnable() {
+        @Override public void run() {
+            if (!isIdleScreensaverVisible() || saverNowPlayingBar == null
+                    || saverNowPlayingBar.getVisibility() != View.VISIBLE) return;
+            PlaybackState state = PlayerStateRepository.get().getState();
+            if (state != null && state.status == PlaybackState.Status.PLAYING) {
+                updateSaverProgress(state);
+                foregroundHandler.postDelayed(this, 1000L);
+            }
+        }
+    };
     private final ServiceConnection homeMusicConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             if (binder instanceof MusicPlaybackService.LocalBinder)
@@ -245,6 +269,8 @@ public class MainActivity extends Activity {
     private LinearLayout saverNowPlayingBar;
     private TextView saverNowPlayingTitleView, saverNowPlayingArtistView;
     private View saverNowPlayingProgressTrack, saverNowPlayingProgressFill;
+    /** Tracks whether a hide animation is in flight so show/hide stay idempotent. */
+    private boolean saverNowPlayingHiding;
     // System status dialog (telemetry): refreshed every five seconds while visible.
     private Dialog systemStatusDialog;
     private TextView statusRamView, statusCpuView, statusTempView, statusClockView,
@@ -271,6 +297,10 @@ public class MainActivity extends Activity {
     private boolean dynP0Gaming = false;
     // Etapa 6 — Gaming Mode
     private boolean gamingModeActive = false;
+    /** Volta do Moonlight deve devolver o foco ao tile que abriu o modo jogo. */
+    private boolean returnFocusToGames = false;
+    private final Set<Integer> shoulderPressed = new HashSet<Integer>();
+    private static final String PREF_MOUSE_MODE = "mouse_mode_enabled";
     private String gamingSavedTrackUri = null;
     private long gamingSavedPositionMs = 0L;
     private boolean gamingSavedWasPlaying = false;
@@ -370,12 +400,13 @@ public class MainActivity extends Activity {
                                     saverStandbyDeferredByMusic = false;
                                     lastHomeInteraction = now - (IDLE_STANDBY_AFTER_MS - IDLE_STANDBY_COUNTDOWN_MS);
                                 }
-                            } else requestRealtekStandby();
+                            } else requestIdleRest();
                         }
                     }
                 }
             } catch (Throwable t) { Log.w(TAG, "Idle screensaver update failed", t); }
-            foregroundHandler.postDelayed(this, idle >= IDLE_STANDBY_AFTER_MS - IDLE_STANDBY_COUNTDOWN_MS ? 1000L : 15000L);
+            foregroundHandler.postDelayed(this, idle >= IDLE_STANDBY_AFTER_MS - IDLE_STANDBY_COUNTDOWN_MS
+                    && !saverStandbyRequested ? 1000L : 15000L);
         }
     };
     private final Runnable periodicWeatherRefresh = new Runnable() {
@@ -561,40 +592,54 @@ public class MainActivity extends Activity {
         content.setClipChildren(false);
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
 
-        // Dynamic Bar floats top-center, above content but below the screensaver.
+        // Dynamic Bar fica no vao livre entre o relogio (ate x=312) e a coluna direita
+        // (a partir de x=796). Centralizada na tela, uma manchete longa empurrava a
+        // pilula ate x~975 e cobria o botao "Paisagens" (visto na TV em 28/11).
         dynamicBar = createDynamicBar();
+        // Pilula centralizada no topo (mock): compacta com no maximo ~350dp, ocupa
+        // x~465..815 e deixa livres o relogio (ate 424) e "Paisagens" (a partir de ~836).
         FrameLayout.LayoutParams dynamicBarParams = new FrameLayout.LayoutParams(-2, -2,
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         dynamicBarParams.topMargin = dp(28);
         root.addView(dynamicBar, dynamicBarParams);
 
         LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setGravity(Gravity.TOP);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setClipChildren(false);
         content.addView(header, new LinearLayout.LayoutParams(-1, 0, 1f));
 
+        // Relógio em painel Liquid Glass estático: o gradiente é desenhado pelo
+        // GradientDrawable (sem blur em tempo real, RenderScript ou alocação por frame).
         LinearLayout timeBlock = new LinearLayout(this);
         timeBlock.setOrientation(LinearLayout.VERTICAL);
-        timeBlock.setGravity(Gravity.CENTER_VERTICAL);
+        timeBlock.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         timeBlock.setFocusable(false);
-        clockView = text("00:00", 96, Color.WHITE, displayTypeface());
-        clockView.setShadowLayer(dp(2), 0, dp(2), 0x70000000);
-        dateView = text("", 22, 0xFFF3F6FC, displayTypeface());
-        dateView.setShadowLayer(dp(2), 0, dp(1), 0x88000000);
-        timeBlock.addView(clockView, wrap());
+        timeBlock.setPadding(dp(26), dp(17), dp(22), dp(17));
+        timeBlock.setBackgroundDrawable(homeGlassBackground(false, 34));
+        clockView = text("00:00", 100, Color.WHITE, TYPE_DISPLAY_THIN);
+        clockView.setIncludeFontPadding(false);
+        clockView.setShadowLayer(dp(2), 0, dp(2), 0x55000000);
+        dateView = text("", 22, 0xFFF7FBFF, TYPE_DISPLAY_LIGHT);
+        dateView.setIncludeFontPadding(false);
+        dateView.setShadowLayer(dp(1), 0, dp(1), 0x55000000);
+        timeBlock.addView(clockView, new LinearLayout.LayoutParams(-1, dp(116)));
         LinearLayout.LayoutParams dateParams = wrap();
-        dateParams.topMargin = dp(2);
+        dateParams.topMargin = dp(5);
         timeBlock.addView(dateView, dateParams);
-        LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        timeParams.rightMargin = dp(24);
+        LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(dp(360), dp(196));
+        timeParams.topMargin = dp(92);
         header.addView(timeBlock, timeParams);
+        View headerSpacer = new View(this);
+        header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setGravity(Gravity.RIGHT);
+        right.setGravity(Gravity.TOP | Gravity.RIGHT);
         right.setClipChildren(false);
-        header.addView(right, new LinearLayout.LayoutParams(dp(472), -2));
+        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(dp(420), -2);
+        rightParams.topMargin = dp(48);
+        header.addView(right, rightParams);
 
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -635,44 +680,70 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams statusParams = wrap();
         statusParams.topMargin = dp(12);
         right.addView(status, statusParams);
+        // O mock nao tem a linha Wi-Fi/Audio: o estado vive na Dynamic Bar (P0 e expandida).
+        status.setVisibility(View.GONE);
 
         LinearLayout weather = createWeatherCard();
-        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(360), dp(111));
-        weatherParams.topMargin = dp(12);
+        LinearLayout.LayoutParams weatherParams = new LinearLayout.LayoutParams(dp(420), dp(130));
+        weatherParams.topMargin = dp(20);
         right.addView(weather, weatherParams);
 
         nowPlayingBar = createNowPlayingBar();
-        LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(360), dp(58));
-        nowPlayingParams.topMargin = dp(10);
+        LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(396), dp(76));
+        nowPlayingParams.topMargin = dp(24);
         right.addView(nowPlayingBar, nowPlayingParams);
 
         newsStrip = createNewsStrip();
-        LinearLayout.LayoutParams newsParams = new LinearLayout.LayoutParams(dp(360), dp(52));
+        LinearLayout.LayoutParams newsParams = new LinearLayout.LayoutParams(dp(420), dp(52));
         newsParams.topMargin = dp(8);
         right.addView(newsStrip, newsParams);
+        newsStrip.setVisibility(SHOW_NEWS_STRIP ? View.VISIBLE : View.GONE);
 
         brandView = text("PHILCO  /  ULTRA 777", 13, 0xDDEEF2FF,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
         brandView.setAllCaps(true);
         brandView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         LinearLayout brandRow = new LinearLayout(this);
+        brandRow.setOrientation(LinearLayout.HORIZONTAL);
         brandRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         brandRow.addView(brandView, wrap());
         LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(-1, -2);
         brandParams.bottomMargin = dp(10);
         content.addView(brandRow, brandParams);
-        LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(-1, dp(158));
-        dockParams.leftMargin = -dp(64);
-        dockParams.rightMargin = -dp(64);
+        // Dock compacto e centralizado, dentro de uma cápsula translúcida.
+        LinearLayout.LayoutParams dockParams = new LinearLayout.LayoutParams(dp(880), dp(98));
+        dockParams.gravity = Gravity.CENTER_HORIZONTAL;
         content.addView(createDock(), dockParams);
+        // Indicador decorativo sob o dock (mock). Nao focavel.
+        View homeIndicator = new View(this);
+        homeIndicator.setFocusable(false);
+        homeIndicator.setBackgroundDrawable(barPanel(0x66FFFFFF, 0, dp(2), 0));
+        LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(dp(86), dp(4));
+        indicatorParams.gravity = Gravity.CENTER_HORIZONTAL;
+        indicatorParams.topMargin = dp(12);
+        indicatorParams.bottomMargin = dp(28);
+        content.addView(homeIndicator, indicatorParams);
+
+        // Dock so com icones (mock): o nome do atalho focado aparece centralizado
+        // logo acima do dock. Overlay no root para nao deslocar o layout vertical
+        // (o dock tem altura fixa e o indicador fica colado na borda inferior).
+        dockCaptionView = text("", 14, 0xFFFFE3A0, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        dockCaptionView.setSingleLine(true);
+        dockCaptionView.setEllipsize(TextUtils.TruncateAt.END);
+        dockCaptionView.setGravity(Gravity.CENTER);
+        dockCaptionView.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
+        FrameLayout.LayoutParams captionParams = new FrameLayout.LayoutParams(-2, -2,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        captionParams.bottomMargin = dp(170);
+        root.addView(dockCaptionView, captionParams);
 
         muteOverlay = new MuteOverlayView(this);
         muteOverlay.setVisibility(View.GONE);
         muteOverlay.setContentDescription("Áudio silenciado");
-        FrameLayout.LayoutParams muteParams = new FrameLayout.LayoutParams(dp(68), dp(68),
+        FrameLayout.LayoutParams muteParams = new FrameLayout.LayoutParams(dp(84), dp(84),
                 Gravity.LEFT | Gravity.BOTTOM);
-        muteParams.leftMargin = dp(64);
-        muteParams.bottomMargin = dp(196);
+        muteParams.leftMargin = dp(60);
+        muteParams.bottomMargin = dp(208);
         root.addView(muteOverlay, muteParams);
         idleScreensaver = createIdleScreensaver();
         idleScreensaver.setVisibility(View.GONE);
@@ -771,9 +842,18 @@ public class MainActivity extends Activity {
         saverNowPlayingBar.setOrientation(LinearLayout.VERTICAL);
         saverNowPlayingBar.setGravity(Gravity.CENTER_HORIZONTAL);
         saverNowPlayingBar.setPadding(dp(24), 0, dp(24), 0);
-        saverNowPlayingTitleView = text("", 17, TOKEN_TEXT_WHITE, TYPE_DISPLAY_LIGHT);
+        // MarqueeTextView overrides isFocused() to reliably enable the built-in
+        // marquee engine on API 19 (where setSelected(true) alone is often
+        // insufficient). It also provides a manual Handler-based scroll as a
+        // fallback (enable via setManualMarqueeEnabled(true) if the built-in
+        // still does not scroll on a specific device).
+        saverNowPlayingTitleView = new MarqueeTextView(this, 17, TOKEN_TEXT_WHITE, TYPE_DISPLAY_LIGHT);
         saverNowPlayingTitleView.setSingleLine(true);
-        saverNowPlayingTitleView.setEllipsize(TextUtils.TruncateAt.END);
+        saverNowPlayingTitleView.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        saverNowPlayingTitleView.setMarqueeRepeatLimit(-1);
+        saverNowPlayingTitleView.setSelected(true);
+        saverNowPlayingTitleView.setFocusable(false);
+        saverNowPlayingTitleView.setFocusableInTouchMode(false);
         saverNowPlayingTitleView.setGravity(Gravity.CENTER);
         saverNowPlayingBar.addView(saverNowPlayingTitleView, new LinearLayout.LayoutParams(-2, dp(26)));
         saverNowPlayingArtistView = text("", 14, TOKEN_MUTED, TYPE_DISPLAY_LIGHT);
@@ -822,10 +902,19 @@ public class MainActivity extends Activity {
         dynCompactLabel = text("", 13, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
         dynCompactLabel.setSingleLine(true);
         dynCompactLabel.setEllipsize(TextUtils.TruncateAt.END);
-        dynCompactLabel.setMaxWidth(dp(574));
+        dynCompactLabel.setMaxWidth(dp(230));
         LinearLayout.LayoutParams compactLabelParams = wrap();
         compactLabelParams.leftMargin = dp(8);
         dynamicBarCompact.addView(dynCompactLabel, compactLabelParams);
+        // Botao play/pausa (indicador) quando a pilula mostra musica, como no mock.
+        dynCompactPlay = text("\u25B6", 14, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
+        dynCompactPlay.setGravity(Gravity.CENTER);
+        dynCompactPlay.setFocusable(false);
+        dynCompactPlay.setBackgroundDrawable(barPanel(0x2EFFFFFF, 0x33FFFFFF, dp(16), dp(1)));
+        dynCompactPlay.setVisibility(View.GONE);
+        LinearLayout.LayoutParams compactPlayParams = new LinearLayout.LayoutParams(dp(32), dp(32));
+        compactPlayParams.leftMargin = dp(12);
+        dynamicBarCompact.addView(dynCompactPlay, compactPlayParams);
         bar.addView(dynamicBarCompact, wrap());
 
         dynamicBarExpanded = new LinearLayout(this);
@@ -859,7 +948,7 @@ public class MainActivity extends Activity {
         dynOutputLabel = text("Alto-falante da TV", 13, TOKEN_TEXT_DIM, TYPE_DISPLAY_LIGHT);
         dynOutputLabel.setSingleLine(true);
         dynOutputLabel.setEllipsize(TextUtils.TruncateAt.END);
-        dynOutputLabel.setMaxWidth(dp(140));
+        dynOutputLabel.setMaxWidth(dp(96));
         row.addView(dynOutputLabel, wrap());
 
         row.addView(barDivider());
@@ -869,7 +958,7 @@ public class MainActivity extends Activity {
         dynWifiLabel = text("Wi-Fi", 13, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
         dynWifiLabel.setSingleLine(true);
         dynWifiLabel.setEllipsize(TextUtils.TruncateAt.END);
-        dynWifiLabel.setMaxWidth(dp(140));
+        dynWifiLabel.setMaxWidth(dp(96));
         LinearLayout.LayoutParams wifiLabel = wrap();
         wifiLabel.leftMargin = dp(7);
         row.addView(dynWifiLabel, wifiLabel);
@@ -879,12 +968,12 @@ public class MainActivity extends Activity {
         dynNowLabel.setSingleLine(true);
         dynNowLabel.setEllipsize(TextUtils.TruncateAt.END);
         dynNowLabel.setGravity(Gravity.CENTER);
-        dynNowLabel.setMaxWidth(dp(480));
+        dynNowLabel.setMaxWidth(dp(400));
         LinearLayout.LayoutParams nowParams = new LinearLayout.LayoutParams(-2, dp(20));
         nowParams.topMargin = dp(6);
         dynamicBarExpanded.addView(dynNowLabel, nowParams);
         dynamicBarExpanded.setVisibility(View.GONE);
-        bar.addView(dynamicBarExpanded, new LinearLayout.LayoutParams(dp(570), LinearLayout.LayoutParams.WRAP_CONTENT));
+        bar.addView(dynamicBarExpanded, new LinearLayout.LayoutParams(dp(440), LinearLayout.LayoutParams.WRAP_CONTENT));
         updateDynamicBar();
         return bar;
     }
@@ -977,26 +1066,31 @@ public class MainActivity extends Activity {
                 // P0: estado persistente (mudo, Wi-Fi off, gaming, transferencia)
                 if (dynP0Muted) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setType(TvGlyphView.VOLUME);
                     dynCompactGlyph.setColor(TOKEN_GOLD);
                     dynCompactLabel.setText("Áudio silenciado");
                     dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
                 } else if (dynP0WifiOff) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setType(TvGlyphView.WIFI);
                     dynCompactGlyph.setColor(0xFFFF8A80);
                     dynCompactLabel.setText("Sem conexão Wi-Fi");
                     dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
                 } else if (dynP0Gaming) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setType(TvGlyphView.GAMING);
                     dynCompactGlyph.setColor(TOKEN_GOLD);
                     dynCompactLabel.setText("GAMING · Moonlight");
                     dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
                 } else if (dynP0Transfer) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setType(TvGlyphView.WIFI);
                     dynCompactGlyph.setColor(TOKEN_CYAN);
                     dynCompactLabel.setText("Transferência Wi-Fi ativa");
                     dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
                 } else if (dynP0Remote) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setType(TvGlyphView.APPS);
                     dynCompactGlyph.setColor(TOKEN_GOLD);
                     dynCompactLabel.setText("Central remota"
                             + (dynRemotePin == null ? " ativa" : " \u00B7 " + dynRemotePin));
@@ -1006,9 +1100,10 @@ public class MainActivity extends Activity {
                 // P1: interação imediata (música, volume ou notícias)
                 if (p1Music && hasTrack) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setType(TvGlyphView.MUSIC);
                     dynCompactGlyph.setColor(playing ? TOKEN_GOLD : 0xFFB8C2D1);
                     String title = state.track.title == null ? "Música" : state.track.title;
-                    dynCompactLabel.setText(title + (playing ? "  ·  tocando" : "  ·  pausada"));
+                    dynCompactLabel.setText(title + (playing ? "  |  tocando" : "  |  pausada"));
                     dynCompactLabel.setTextColor(playing ? TOKEN_TEXT_WHITE : TOKEN_TEXT_DIM);
                 } else if (p1Volume) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
@@ -1017,6 +1112,7 @@ public class MainActivity extends Activity {
                     dynCompactLabel.setTextColor(TOKEN_TEXT_WHITE);
                 } else if (dynP1NewsExpireMs > now && newsSnapshot != null && newsSnapshot.hasTitles()) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setType(TvGlyphView.NEWS);
                     dynCompactGlyph.setColor(TOKEN_CYAN);
                     String headline = newsSnapshot.titles.get(newsIndex < 0 ? 0
                             : (newsIndex % newsSnapshot.titles.size()));
@@ -1027,12 +1123,14 @@ public class MainActivity extends Activity {
                 // P2: estado ocioso
                 if (hasTrack) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setType(TvGlyphView.MUSIC);
                     dynCompactGlyph.setColor(playing ? TOKEN_GOLD : 0xFFB8C2D1);
                     String title = state.track.title == null ? "Música" : state.track.title;
-                    dynCompactLabel.setText(title + (playing ? "  ·  tocando" : "  ·  pausada"));
+                    dynCompactLabel.setText(title + (playing ? "  |  tocando" : "  |  pausada"));
                     dynCompactLabel.setTextColor(playing ? TOKEN_TEXT_WHITE : TOKEN_TEXT_DIM);
                 } else if (newsSnapshot != null && newsSnapshot.hasTitles()) {
                     dynCompactGlyph.setVisibility(View.VISIBLE);
+                    dynCompactGlyph.setType(TvGlyphView.NEWS);
                     dynCompactGlyph.setColor(TOKEN_CYAN);
                     String headline = newsSnapshot.titles.get(newsIndex < 0 ? 0
                             : (newsIndex % newsSnapshot.titles.size()));
@@ -1050,6 +1148,13 @@ public class MainActivity extends Activity {
                     dynCompactLabel.setTextColor(TOKEN_TEXT_DIM);
                 }
             }
+        }
+        if (dynCompactPlay != null) {
+            int shownPriority = dynGetPriority();
+            boolean musicShown = hasTrack && ((shownPriority == 1
+                    && dynP1MusicExpireMs > SystemClock.elapsedRealtime()) || shownPriority == 2);
+            dynCompactPlay.setText(playing ? "II" : "\u25B6");
+            dynCompactPlay.setVisibility(musicShown ? View.VISIBLE : View.GONE);
         }
         if (!dynamicBarExpandedVisible) return;
 
@@ -1179,6 +1284,19 @@ public class MainActivity extends Activity {
     }
 
     private void dismissIdleScreensaver() {
+        // Stop the now-playing progress tick, manual marquee fallback, and any
+        // pending bar animation.
+        foregroundHandler.removeCallbacks(saverPlaybackProgressTick);
+        if (saverNowPlayingTitleView instanceof MarqueeTextView) {
+            ((MarqueeTextView) saverNowPlayingTitleView).stopManualMarquee();
+        }
+        if (saverNowPlayingBar != null) {
+            saverNowPlayingBar.animate().cancel();
+            // cancel() does not fire withEndAction, so reset state manually.
+            saverNowPlayingHiding = false;
+            saverNowPlayingBar.setAlpha(1f);
+            saverNowPlayingBar.setVisibility(View.GONE);
+        }
         if (idleScreensaver == null || idleScreensaver.getVisibility() != View.VISIBLE || saverTransitioning) return;
         saverTransitioning = true;
         idleScreensaver.animate().cancel();
@@ -1242,11 +1360,33 @@ public class MainActivity extends Activity {
         boolean visible = isIdleScreensaverVisible();
         boolean active = visible && state != null && state.track != null
                 && (state.status == PlaybackState.Status.PLAYING || state.status == PlaybackState.Status.PAUSED);
-        saverNowPlayingBar.setVisibility(active ? View.VISIBLE : View.GONE);
-        if (!active) return;
-        saverNowPlayingTitleView.setText(state.track.title);
-        saverNowPlayingArtistView.setText(state.track.artist + (state.status == PlaybackState.Status.PLAYING
-                ? "  ·  Tocando" : "  ·  Pausada"));
+        if (active) {
+            saverNowPlayingTitleView.setText(state.track.title);
+            // Kick the manual marquee fallback (no-op unless enabled).
+            if (saverNowPlayingTitleView instanceof MarqueeTextView) {
+                ((MarqueeTextView) saverNowPlayingTitleView).startManualMarqueeIfNeeded();
+            }
+            saverNowPlayingArtistView.setText(state.track.artist + (state.status == PlaybackState.Status.PLAYING
+                    ? "  ·  Tocando" : "  ·  Pausada"));
+            updateSaverProgress(state);
+            showSaverNowPlayingBar();
+            foregroundHandler.removeCallbacks(saverPlaybackProgressTick);
+            if (state.status == PlaybackState.Status.PLAYING) {
+                foregroundHandler.post(saverPlaybackProgressTick);
+            }
+        } else {
+            hideSaverNowPlayingBar();
+            foregroundHandler.removeCallbacks(saverPlaybackProgressTick);
+        }
+    }
+
+    /**
+     * Updates only the hairline progress bar fill width, without touching
+     * the title/artist text. Called by both the full update and the periodic
+     * tick so the bar advances smoothly during playback.
+     */
+    private void updateSaverProgress(PlaybackState state) {
+        if (saverNowPlayingProgressTrack == null || state == null) return;
         final int duration = state.durationMs;
         final int position = state.positionMs;
         saverNowPlayingProgressTrack.post(new Runnable() {
@@ -1258,6 +1398,52 @@ public class MainActivity extends Activity {
                 saverNowPlayingProgressFill.setLayoutParams(params);
             }
         });
+    }
+
+    /** Smooth fade-in for the now-playing bar (avoids abrupt pop-in).
+     *  Idempotent: cancels any in-flight hide, resets alpha, and only skips
+     *  when the bar is already fully visible (alpha ~1) with no pending hide. */
+    private void showSaverNowPlayingBar() {
+        if (saverNowPlayingBar == null) return;
+        // Cancel any running animation first so we never stack fades.
+        saverNowPlayingBar.animate().cancel();
+        saverNowPlayingHiding = false;
+        // If already visible and fully opaque, nothing to do.
+        if (saverNowPlayingBar.getVisibility() == View.VISIBLE
+                && saverNowPlayingBar.getAlpha() >= 0.99f) {
+            return;
+        }
+        saverNowPlayingBar.setAlpha(0f);
+        saverNowPlayingBar.setVisibility(View.VISIBLE);
+        saverNowPlayingBar.animate().alpha(1f).setDuration(250L).start();
+    }
+
+    /** Smooth fade-out for the now-playing bar (avoids abrupt pop-out).
+     *  Idempotent: cancels any in-flight show, and no-ops when already hidden. */
+    private void hideSaverNowPlayingBar() {
+        // Stop manual marquee fallback if active.
+        if (saverNowPlayingTitleView instanceof MarqueeTextView) {
+            ((MarqueeTextView) saverNowPlayingTitleView).stopManualMarquee();
+        }
+        if (saverNowPlayingBar == null) return;
+        // If already fully hidden, nothing to do.
+        if (saverNowPlayingBar.getVisibility() != View.VISIBLE) {
+            saverNowPlayingHiding = false;
+            return;
+        }
+        // If a hide is already in flight, don't restart it.
+        if (saverNowPlayingHiding) return;
+        saverNowPlayingHiding = true;
+        saverNowPlayingBar.animate().cancel();
+        saverNowPlayingBar.animate().alpha(0f).setDuration(200L).withEndAction(new Runnable() {
+            @Override public void run() {
+                if (saverNowPlayingBar != null) {
+                    saverNowPlayingBar.setVisibility(View.GONE);
+                    saverNowPlayingBar.setAlpha(1f);
+                }
+                saverNowPlayingHiding = false;
+            }
+        }).start();
     }
 
     private int getCurrentWeatherCode() { return preferences().getInt(PREF_CODE, -1); }
@@ -1321,38 +1507,19 @@ public class MainActivity extends Activity {
         });
     }
 
-    @SuppressLint("WrongConstant")
-    private void requestRealtekStandby() {
+    /**
+     * Fim do ciclo de inatividade: mantém a tela ambiente e o sistema acordados.
+     *
+     * O standby elétrico via TvManager.standBy() foi removido de propósito:
+     * nesta firmware ele colocava a TV num estado em que o botão/joystick de
+     * energia não a acordava (só voltava tirando da tomada). O brilho já está
+     * no mínimo desde os 30 min; o usuário continua podendo desligar pela tecla
+     * física do controle, que é o caminho de energia do firmware.
+     */
+    private void requestIdleRest() {
         saverStandbyRequested = true;
-        dismissQuickControlsForStandby("Realtek standby");
         saverCountdownView.setVisibility(View.GONE);
-        restoreBacklightAfterIdle();
-        ensureQuickControlWorker();
-        quickControlWorker.post(new Runnable() {
-            @Override public void run() {
-                try {
-                    Object tvManager = getSystemService("tv");
-                    Object result = tvManager.getClass().getMethod("standBy").invoke(tvManager);
-                    Log.i(TAG, "Realtek TvManager.standBy invoked after one hour idle; reported=" + result);
-                    if (Boolean.FALSE.equals(result)) showStandbyFailure("A TV não aceitou o standby automático");
-                } catch (Throwable t) {
-                    Log.e(TAG, "Realtek standby request failed after idle timer", t);
-                    showStandbyFailure("Standby automático indisponível");
-                }
-            }
-        });
-    }
-
-    private void showStandbyFailure(final String message) {
-        runOnUiThread(new Runnable() {
-            @Override public void run() {
-                saverStandbyUnavailable = true;
-                if (isIdleScreensaverVisible()) {
-                    saverCountdownView.setText(message);
-                    saverCountdownView.setVisibility(View.VISIBLE);
-                }
-            }
-        });
+        Log.i(TAG, "Idle deadline reached: screensaver kept alive; vendor standby disabled for wake safety");
     }
 
     private void scheduleHomeIdleMonitor() {
@@ -1399,7 +1566,7 @@ public class MainActivity extends Activity {
         weatherGlyph = new ImageView(this);
         weatherGlyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
         weatherGlyph.setImageResource(R.drawable.weather_cloud);
-        conditionPanel.addView(weatherGlyph, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        conditionPanel.addView(weatherGlyph, new LinearLayout.LayoutParams(dp(72), dp(72)));
         card.addView(conditionPanel, new LinearLayout.LayoutParams(dp(116), -1));
 
         // The right column receives the remaining width; city, temperature and range share a clear hierarchy.
@@ -1432,11 +1599,11 @@ public class MainActivity extends Activity {
 
         LinearLayout temperatureRow = new LinearLayout(this);
         temperatureRow.setGravity(Gravity.CENTER_VERTICAL);
-        temperatureView = text("--°C", 42, Color.WHITE, displayTypeface());
+        temperatureView = text("--°C", 46, Color.WHITE, displayTypeface());
         temperatureView.setSingleLine(true);
         temperatureView.setIncludeFontPadding(false);
         temperatureView.setShadowLayer(dp(2), 0, dp(1), 0x66000000);
-        temperatureRow.addView(temperatureView, new LinearLayout.LayoutParams(0, dp(50), 1f));
+        temperatureRow.addView(temperatureView, new LinearLayout.LayoutParams(0, dp(56), 1f));
         LinearLayout highLowPanel = new LinearLayout(this);
         highLowPanel.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         highLowPanel.setOrientation(LinearLayout.VERTICAL);
@@ -1469,7 +1636,7 @@ public class MainActivity extends Activity {
         highLowMinRow.addView(highLowMinView, new LinearLayout.LayoutParams(dp(46), dp(20)));
         highLowPanel.addView(highLowMinRow, new LinearLayout.LayoutParams(dp(84), dp(20)));
         temperatureRow.addView(highLowPanel, new LinearLayout.LayoutParams(dp(84), dp(40)));
-        currentPanel.addView(temperatureRow, new LinearLayout.LayoutParams(-1, dp(50)));
+        currentPanel.addView(temperatureRow, new LinearLayout.LayoutParams(-1, dp(56)));
 
         TextView attribution = text(getString(R.string.weather_attribution), 10, 0xCCEBF3FF,
                 Typeface.create("sans-serif", Typeface.NORMAL));
@@ -1494,11 +1661,13 @@ public class MainActivity extends Activity {
         dockScroll.setClipChildren(false);
         dockScroll.setClipToPadding(false);
         dockScroll.setFocusable(false);
+        dockScroll.setPadding(dp(18), dp(16), dp(18), dp(16));
+        dockScroll.setBackgroundDrawable(dockCapsuleBackground());
         LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        row.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
         row.setOrientation(LinearLayout.HORIZONTAL);
         // Full-width viewport plus the original 64dp safe margins keeps all eight tiles visible.
-        row.setPadding(dp(64), dp(8), dp(64), dp(8));
+        row.setPadding(dp(2), dp(2), dp(2), dp(2));
         row.setClipChildren(false);
         // Ordem: entradas primeiro (AR, Cabo, AV, HDMI1, HDMI2), depois Apps e Jogos,
         // e Música por último (à direita) para que swipar à direita abra o player.
@@ -1526,11 +1695,11 @@ public class MainActivity extends Activity {
                 R.id.tile_apps, new View.OnClickListener() {
                     @Override public void onClick(View v) { showAppDrawer(); }
                 });
-        addTile(row, "Jogos", "Moonlight", TvGlyphView.PLAY, 0xFF9B5DE5,
+        addTile(row, "Jogos", "Moonlight", TvGlyphView.GAMING, 0xFF9B5DE5,
                 R.id.tile_games, new View.OnClickListener() {
                     @Override public void onClick(View v) { launchMoonlight(); }
                 });
-        addTile(row, "SmartTube", "YouTube", TvGlyphView.PLAY, 0xFFFF4B55,
+        addTile(row, "SmartTube", "YouTube", TvGlyphView.YOUTUBE, 0xFFFF4B55,
                 R.id.tile_smarttube, new View.OnClickListener() {
                     @Override public void onClick(View v) { launchSmartTube(); }
                 });
@@ -1570,19 +1739,21 @@ public class MainActivity extends Activity {
         tile.setFocusableInTouchMode(true);
         tile.setClickable(true);
         tile.setContentDescription(title + ". " + subtitle);
-        tile.setPadding(dp(9), dp(10), dp(9), dp(8));
-        tile.setBackgroundDrawable(glassBackground(false, accent, 23));
-        tile.setOnFocusChangeListener(focusListener(accent, 23));
+        tile.setPadding(0, 0, 0, 0);
+        tile.setBackgroundDrawable(dockTileBackground(false, accent));
         tile.setOnClickListener(action);
-        int[] ids = {R.id.tile_smarttube, R.id.tile_settings, R.id.tile_games, R.id.tile_ar,
-                R.id.tile_cable, R.id.tile_av, R.id.tile_hdmi1, R.id.tile_hdmi2, R.id.tile_apps};
+        // Ordem visual do dock (precisa espelhar createDock()). O anel anterior estava
+        // em outra ordem: RIGHT em Apps pulava o Jogos e LEFT em AR saltava para ele,
+        // deixando o tile Jogos alcancavel por um unico caminho.
+        int[] ids = {R.id.tile_ar, R.id.tile_cable, R.id.tile_av, R.id.tile_hdmi1,
+                R.id.tile_hdmi2, R.id.tile_apps, R.id.tile_games, R.id.tile_smarttube,
+                R.id.tile_settings};
         int index = 0;
         while (index < ids.length && ids[index] != id) index++;
-        int left = ids[(index + ids.length - 1) % ids.length];
-        // The Home row's right edge leads to the next full-screen page (Music),
-        // rather than wrapping focus back to SmartTube.
-        int right = id == R.id.tile_settings ? R.id.tile_settings
-                : ids[(index + 1) % ids.length];
+        // Bordas param no proprio tile (sem volta circular). A borda direita do tile
+        // Musica ja abre a pagina do player pelo OnKeyListener abaixo.
+        int left = index == 0 ? id : ids[index - 1];
+        int right = index == ids.length - 1 ? id : ids[index + 1];
         tile.setNextFocusLeftId(left);
         tile.setNextFocusRightId(right);
         tile.setNextFocusUpId(R.id.weather_box);
@@ -1612,41 +1783,25 @@ public class MainActivity extends Activity {
         View icon = (glyph == TvGlyphView.HDMI1 || glyph == TvGlyphView.HDMI2)
                 ? createHdmiPortIcon(glyph == TvGlyphView.HDMI1 ? "1" : "2", accent)
                 : new TvGlyphView(this, glyph, accent);
-        tile.addView(icon, new LinearLayout.LayoutParams(dp(39), dp(39)));
-        if (id == R.id.tile_settings) {
-            LinearLayout titleRow = new LinearLayout(this);
-            titleRow.setGravity(Gravity.CENTER);
-            TextView musicName = text(title, 15, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
-            titleRow.addView(musicName, wrap());
-            TextView chevron = text("›", 17, accent,
-                    Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            chevron.setPadding(dp(3), 0, 0, 0);
-            titleRow.addView(chevron, wrap());
-            LinearLayout.LayoutParams musicTitleParams = wrap();
-            musicTitleParams.topMargin = dp(6);
-            tile.addView(titleRow, musicTitleParams);
-        } else {
-            TextView titleView = text(title, 15, TOKEN_TEXT_WHITE, TYPE_DISPLAY);
-            titleView.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams titleParams = wrap();
-            titleParams.topMargin = dp(6);
-            tile.addView(titleView, titleParams);
-        }
-        TextView subView = text(subtitle, 12, TOKEN_MUTED, Typeface.create("sans-serif", Typeface.NORMAL));
-        subView.setGravity(Gravity.CENTER);
-        tile.addView(subView, wrap());
-        // Etapa 4: cards grandes (aproximadamente 160x170dp) conforme prototipo HTML.
-        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(160), dp(170));
-        tileParams.leftMargin = (id == R.id.tile_smarttube ? 0 : dp(20));
+        // Dock so com icones (mock). Titulo/subtitulo ficam em contentDescription e na legenda acima do dock.
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        // Nove tiles precisam caber na area segura de 1280 (margens de 64dp) e dentro
+        // do dock de 158dp: 9*112 + 8*16 = 1136dp. Com 160x170 o dump da TV mostrou
+        // tile_ar em [12,532][172,702] (vazando o dock [0,538][1280,696]), o SmartTube
+        // cortado na borda e o tile Musica fora da tela.
+        LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(dp(66), dp(66));
+        tileParams.leftMargin = (id == R.id.tile_ar ? 0 : dp(28));
         tileParams.rightMargin = 0;
         row.addView(tile, tileParams);
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(final View view, boolean focused) {
-                view.setBackgroundDrawable(glassBackground(focused, accent, 23));
+                view.setBackgroundDrawable(dockTileBackground(focused, accent));
+                if (dockCaptionView != null)
+                    dockCaptionView.setText(focused ? title + "  \u00B7  " + subtitle : "");
                 view.animate().cancel();
                 boolean edgeTile = view.getId() == R.id.tile_smarttube
                         || view.getId() == R.id.tile_settings;
-                float focusScale = focused && !edgeTile ? 1.045f : 1f;
+                float focusScale = focused && !edgeTile ? 1.08f : 1f;
                 view.animate().scaleX(focusScale).scaleY(focusScale)
                         .setDuration(135).start();
                 if (focused && dockScroll != null) {
@@ -1671,6 +1826,64 @@ public class MainActivity extends Activity {
         };
     }
 
+    /**
+     * Lightweight visionOS-inspired glass. This is a pre-composited gradient,
+     * not a live backdrop blur; safe for the RTD298x / 512 MB memory budget.
+     */
+    /** Capsula do dock (mock): vidro escuro translucido, sem blur em tempo real. */
+    private GradientDrawable dockCapsuleBackground() {
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x8A44626E, 0x8A2E4854});
+        shape.setCornerRadius(dp(49));
+        shape.setStroke(dp(1), 0x44FFFFFF);
+        return shape;
+    }
+
+    private GradientDrawable dockTileBackground(boolean focused, int accent) {
+        if (focused) return glassBackground(true, accent, 20);
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0x66304A56, 0x66203541});
+        shape.setCornerRadius(dp(20));
+        shape.setStroke(dp(1), 0x33FFFFFF);
+        return shape;
+    }
+
+    /** Card de musica (mock): vidro lilas. Foco = mais vivo + anel branco.
+     *  O gradiente focado continua escuro o bastante para o texto branco. */
+    private GradientDrawable musicGlassBackground(boolean focused) {
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                focused
+                        ? new int[]{0xE68E6FC8, 0xD07A5AB5, 0xD89A7ACF}
+                        : new int[]{0x78C9B2E6, 0x628F75C6, 0x6EB08ACB});
+        shape.setCornerRadius(dp(30));
+        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x66F1E6FF);
+        return shape;
+    }
+
+    /** Todos os atalhos do dock sobem para o mesmo alvo (card de musica quando visivel, senao o clima). */
+    private void retargetDockUp(int targetId) {
+        int[] tiles = {R.id.tile_ar, R.id.tile_cable, R.id.tile_av, R.id.tile_hdmi1,
+                R.id.tile_hdmi2, R.id.tile_apps, R.id.tile_games, R.id.tile_smarttube,
+                R.id.tile_settings};
+        for (int id : tiles) {
+            View tile = findViewById(id);
+            if (tile != null) tile.setNextFocusUpId(targetId);
+        }
+    }
+
+    private GradientDrawable homeGlassBackground(boolean focused, int radiusDp) {
+        GradientDrawable shape = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                focused
+                        ? new int[]{0xC9DDFBFF, 0xA9A7D7E8, 0xB77BC0CC}
+                        // Vidro do relogio: teal mais fechado (mock) para o numero
+                        // branco de 100sp manter contraste sobre qualquer wallpaper.
+                        : new int[]{0xB0709AA8, 0x9A446E7C, 0xA6547C8A});
+        shape.setCornerRadius(dp(radiusDp));
+        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xEFFFFFFF : 0x66E8FAFF);
+        return shape;
+    }
+
     private GradientDrawable glassBackground(boolean focused, int accent, int radiusDp) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(focused ? 0xE52C3A4D : 0xD0101926);
@@ -1680,17 +1893,14 @@ public class MainActivity extends Activity {
     }
 
     private GradientDrawable weatherGlassBackground(boolean focused) {
-        // Keep a restrained graphite gradient for every weather condition; the icon carries the forecast color.
-        int start = 0xFF454B53;
-        int end = 0xFF747B84;
-        if (focused) {
-            start = blendWeatherColor(start, 0xFF101923, 0.16f);
-            end = blendWeatherColor(end, 0xFF101923, 0.16f);
-        }
+        // Static translucent cyan glass; no runtime blur or off-screen bitmap.
+        // Escuro o bastante para o texto branco (cidade/temperatura) manter contraste.
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{start, end});
-        shape.setCornerRadius(dp(22));
-        shape.setStroke(dp(focused ? 3f : 1f), focused ? 0xFFFFE8A0 : 0x66FFFFFF);
+                focused
+                        ? new int[]{0xD0557F8F, 0xC0456F80}
+                        : new int[]{0xA6557F8F, 0x8B456F80});
+        shape.setCornerRadius(dp(30));
+        shape.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x88E8FAFF);
         return shape;
     }
 
@@ -1701,119 +1911,163 @@ public class MainActivity extends Activity {
         return Color.rgb(r, g, b);
     }
 
+    /** Equalizador decorativo do card de musica. Anima (~8 fps) so enquanto toca e esta visivel. */
+    private static final class MusicWaveView extends View {
+        private static final int BARS = 16;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rect = new android.graphics.RectF();
+        private final int[] colors = new int[BARS];
+        private boolean playing;
+        private float phase;
+
+        MusicWaveView(Context context, int from, int mid, int to) {
+            super(context);
+            for (int i = 0; i < BARS; i++) {
+                float t = i / (float)(BARS - 1);
+                colors[i] = t < 0.5f ? mix(from, mid, t * 2f) : mix(mid, to, (t - 0.5f) * 2f);
+            }
+            setFocusable(false);
+        }
+
+        private static int mix(int a, int b, float t) {
+            return Color.argb(
+                    (int)(Color.alpha(a) * (1f - t) + Color.alpha(b) * t),
+                    (int)(Color.red(a) * (1f - t) + Color.red(b) * t),
+                    (int)(Color.green(a) * (1f - t) + Color.green(b) * t),
+                    (int)(Color.blue(a) * (1f - t) + Color.blue(b) * t));
+        }
+
+        void setPlaying(boolean value) {
+            if (playing != value) { playing = value; invalidate(); }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            // Fora da tela (card escondido / tela do saver) nao ha o que animar.
+            if (!isShown()) return;
+            float slot = w / (float)BARS;
+            float barW = Math.max(2f, slot * 0.46f);
+            for (int i = 0; i < BARS; i++) {
+                float envelope = 0.40f + 0.60f * (float)Math.sin(Math.PI * (i + 0.5f) / BARS);
+                float wave = playing
+                        ? 0.35f + 0.65f * Math.abs((float)Math.sin(phase + i * 0.62f))
+                        : 0.35f + 0.65f * Math.abs((float)Math.sin(i * 1.7f + 0.8f));
+                float barH = Math.max(barW, h * envelope * wave);
+                float left = i * slot + (slot - barW) / 2f;
+                rect.set(left, (h - barH) / 2f, left + barW, (h + barH) / 2f);
+                paint.setColor(playing ? colors[i] : ((colors[i] & 0x00FFFFFF) | 0x88000000));
+                canvas.drawRoundRect(rect, barW / 2f, barW / 2f, paint);
+            }
+            if (playing) { phase += 0.5f; postInvalidateDelayed(200L); }
+        }
+    }
+
     private LinearLayout createNowPlayingBar() {
-        LinearLayout bar = new LinearLayout(this);
+        final LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setOrientation(LinearLayout.VERTICAL);
-        bar.setPadding(dp(9), dp(3), dp(9), dp(3));
-        bar.setBackgroundDrawable(glassBackground(false, 0xFFD6BC75, 17));
+        bar.setPadding(dp(14), dp(6), dp(16), dp(6));
+        bar.setBackgroundDrawable(musicGlassBackground(false));
         bar.setVisibility(View.GONE);
         bar.setId(R.id.music_card);
+        // O card inteiro e UM unico alvo de foco (mock: sem botoes internos). Os botoes
+        // |< > >| antigos ficavam como filhos de um pai nao focavel e o D-pad parava no
+        // "centro". Agora: OK = tocar/pausar, ESQUERDA/DIREITA = faixa anterior/proxima,
+        // segurar OK = abrir a pagina Musica.
         bar.setFocusable(true);
         bar.setFocusableInTouchMode(true);
         bar.setClickable(true);
-        bar.setOnClickListener(v -> openMusicPage());
-        // D-pad real: direita também abre Música (o stick chega pelo
-        // dispatchSyntheticDpad, que não passa por OnKeyListener).
-        bar.setOnKeyListener(new View.OnKeyListener() {
-            @Override public boolean onKey(View v, int keyCode, KeyEvent event) {
-                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-                        && event.getAction() == KeyEvent.ACTION_DOWN) {
-                    openMusicPage();
-                    return true;
+        bar.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        bar.setOnClickListener(v -> toggleHomePlayback());
+        bar.setOnLongClickListener(v -> { openMusicPage(); return true; });
+        bar.setOnFocusChangeListener((v, focused) -> {
+            v.setBackgroundDrawable(musicGlassBackground(focused));
+            v.animate().cancel();
+            v.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f)
+                    .setDuration(135).start();
+            // Ao focar, troca o artista por uma dica curta de teclas; ao sair,
+            // devolve o artista real (sem perder o estado se a faixa mudar).
+            if (nowPlayingStatusView != null) {
+                if (focused) {
+                    nowPlayingStatusView.setText("OK pausa/retoma  \u00B7  \u2190 \u2192 troca  \u00B7  segure OK abre M\u00FAsica");
+                    nowPlayingStatusView.setTextColor(0xFFD9C8F5);
+                } else {
+                    nowPlayingStatusView.setText(lastNowPlayingArtist);
+                    nowPlayingStatusView.setTextColor(0xFFEDE4F8);
                 }
+            }
+        });
+        bar.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT)
                 return false;
-            }
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                skipHomeTrack(keyCode == KeyEvent.KEYCODE_DPAD_RIGHT);
+            return true;
         });
-        bar.setContentDescription("Mini player. OK ou direita abre Música");
-        bar.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override public void onFocusChange(View v, boolean focused) {
-                v.setBackgroundDrawable(glassBackground(focused, 0xFFD6BC75, 17));
-            }
-        });
+        bar.setNextFocusLeftId(R.id.music_card);
+        bar.setNextFocusRightId(R.id.music_card);
+        bar.setNextFocusUpId(R.id.weather_box);
+        bar.setNextFocusDownId(R.id.tile_smarttube);
 
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setOrientation(LinearLayout.HORIZONTAL);
         bar.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
-        TextView note = text("♫", 22, 0xFFFFE3A0,
+
+        TextView badge = text("\u266B", 22, Color.WHITE,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        note.setGravity(Gravity.CENTER);
-        note.setBackgroundDrawable(glassBackground(false, 0xFFD6BC75, 10));
-        row.addView(note, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        badge.setGravity(Gravity.CENTER);
+        GradientDrawable badgeShape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xAAD9C2F2, 0xAA9A7FD0});
+        badgeShape.setShape(GradientDrawable.OVAL);
+        badgeShape.setStroke(dp(1), 0x66FFFFFF);
+        badge.setBackgroundDrawable(badgeShape);
+        row.addView(badge, new LinearLayout.LayoutParams(dp(50), dp(50)));
 
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams labelsParams = new LinearLayout.LayoutParams(0, -1, 1f);
-        labelsParams.leftMargin = dp(8);
-        labelsParams.rightMargin = dp(5);
+        LinearLayout.LayoutParams labelsParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        labelsParams.leftMargin = dp(12);
+        labelsParams.rightMargin = dp(8);
         row.addView(labels, labelsParams);
 
-        nowPlayingPrevious = createNowPlayingSkipButton("|◀", "Faixa anterior");
-        nowPlayingPrevious.setOnClickListener(v -> skipHomeTrack(false));
-        row.addView(nowPlayingPrevious, new LinearLayout.LayoutParams(dp(34), dp(42)));
-
-        nowPlayingTitleView = text("", 15, Color.WHITE,
+        nowPlayingTitleView = text("", 16, Color.WHITE,
                 Typeface.create("sans-serif-medium", Typeface.NORMAL));
         nowPlayingTitleView.setSingleLine(true);
         nowPlayingTitleView.setEllipsize(TextUtils.TruncateAt.END);
         labels.addView(nowPlayingTitleView, new LinearLayout.LayoutParams(-1, -2));
 
-        nowPlayingStatusView = text("", 12, 0xFFE5D39C,
-                Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        nowPlayingStatusView = text("", 13, 0xFFEDE4F8,
+                Typeface.create("sans-serif", Typeface.NORMAL));
         nowPlayingStatusView.setSingleLine(true);
         nowPlayingStatusView.setEllipsize(TextUtils.TruncateAt.END);
-        labels.addView(nowPlayingStatusView, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams statusLine = new LinearLayout.LayoutParams(-1, -2);
+        statusLine.topMargin = dp(2);
+        labels.addView(nowPlayingStatusView, statusLine);
 
-        nowPlayingPlayPause = text("▶", 20, 0xFFFFE3A0,
-                Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        nowPlayingPlayPause.setId(View.generateViewId());
-        nowPlayingPlayPause.setGravity(Gravity.CENTER);
-        nowPlayingPlayPause.setFocusable(true);
-        nowPlayingPlayPause.setFocusableInTouchMode(true);
-        nowPlayingPlayPause.setClickable(true);
-        nowPlayingPlayPause.setContentDescription("Reproduzir ou pausar música");
-        nowPlayingPlayPause.setBackgroundDrawable(glassBackground(false, 0xFFD6BC75, 14));
-        nowPlayingPlayPause.setOnFocusChangeListener(focusListener(0xFFD6BC75, 14));
-        nowPlayingPlayPause.setOnClickListener(v -> toggleHomePlayback());
-        nowPlayingPlayPause.setNextFocusUpId(R.id.weather_box);
-        nowPlayingPlayPause.setNextFocusDownId(R.id.tile_settings);
-        View weatherBox = findViewById(R.id.weather_box);
-        if (weatherBox != null) weatherBox.setNextFocusDownId(R.id.news_strip);
-        bar.setNextFocusUpId(R.id.weather_box);
-        bar.setNextFocusDownId(R.id.news_strip);
-        row.addView(nowPlayingPlayPause, new LinearLayout.LayoutParams(dp(36), dp(42)));
-        nowPlayingNext = createNowPlayingSkipButton("▶|", "Próxima faixa");
-        nowPlayingNext.setOnClickListener(v -> skipHomeTrack(true));
-        row.addView(nowPlayingNext, new LinearLayout.LayoutParams(dp(34), dp(42)));
-        nowPlayingPrevious.setNextFocusRightId(nowPlayingPlayPause.getId());
-        nowPlayingPlayPause.setNextFocusLeftId(nowPlayingPrevious.getId());
-        nowPlayingPlayPause.setNextFocusRightId(nowPlayingNext.getId());
-        nowPlayingNext.setNextFocusLeftId(nowPlayingPlayPause.getId());
-        nowPlayingPrevious.setNextFocusUpId(R.id.weather_box);
-        nowPlayingPlayPause.setNextFocusUpId(R.id.weather_box);
-        nowPlayingNext.setNextFocusUpId(R.id.weather_box);
-        nowPlayingPrevious.setNextFocusDownId(R.id.tile_settings);
-        nowPlayingPlayPause.setNextFocusDownId(R.id.tile_settings);
-        nowPlayingNext.setNextFocusDownId(R.id.tile_settings);
+        nowPlayingWave = new MusicWaveView(this, 0xFF7FD6FF, 0xFFFFDC86, 0xFFB794F6);
+        row.addView(nowPlayingWave, new LinearLayout.LayoutParams(dp(84), dp(38)));
 
         nowPlayingProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         nowPlayingProgress.setMax(1000);
-        android.graphics.drawable.GradientDrawable progressTrack = new android.graphics.drawable.GradientDrawable();
-        progressTrack.setColor(0x55ffffff);
+        GradientDrawable progressTrack = new GradientDrawable();
+        progressTrack.setColor(0x44ffffff);
         progressTrack.setCornerRadius(dp(2));
-        android.graphics.drawable.GradientDrawable progressFill = new android.graphics.drawable.GradientDrawable();
+        GradientDrawable progressFill = new GradientDrawable();
         progressFill.setColor(0xffffdc86);
         progressFill.setCornerRadius(dp(2));
-        android.graphics.drawable.ClipDrawable clipped = new android.graphics.drawable.ClipDrawable(
-                progressFill, Gravity.LEFT, android.graphics.drawable.ClipDrawable.HORIZONTAL);
-        android.graphics.drawable.LayerDrawable progressLayers = new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{progressTrack, clipped});
+        ClipDrawable clipped = new ClipDrawable(progressFill, Gravity.LEFT, ClipDrawable.HORIZONTAL);
+        LayerDrawable progressLayers = new LayerDrawable(new Drawable[]{progressTrack, clipped});
         progressLayers.setId(0, android.R.id.background);
         progressLayers.setId(1, android.R.id.progress);
         nowPlayingProgress.setProgressDrawable(progressLayers);
-        bar.addView(nowPlayingProgress, new LinearLayout.LayoutParams(-1, dp(2)));
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(2));
+        progressParams.leftMargin = dp(4);
+        progressParams.rightMargin = dp(4);
+        bar.addView(nowPlayingProgress, progressParams);
         return bar;
     }
 
@@ -1823,25 +2077,43 @@ public class MainActivity extends Activity {
         boolean active = state != null && state.track != null
                 && (state.status == PlaybackState.Status.PLAYING
                 || state.status == PlaybackState.Status.PAUSED);
-        nowPlayingBar.setVisibility(active ? View.VISIBLE : View.GONE);
+        // Trocar de faixa publica um instante sem track: GONE->VISIBLE derruba o
+        // foco dos filhos. Guardar quem estava focado e devolver evita que o
+        // D-pad salte para "Paisagens" no meio do uso dos botoes.
+        View focusedBefore = nowPlayingBar.findFocus();
+        int visibility = active ? View.VISIBLE : View.GONE;
+        if (nowPlayingBar.getVisibility() != visibility) {
+            nowPlayingBar.setVisibility(visibility);
+            if (visibility == View.VISIBLE && focusedBefore != null
+                    && nowPlayingBar.findFocus() == null) focusedBefore.requestFocus();
+        }
         View weatherBox = findViewById(R.id.weather_box);
         if (weatherBox != null) weatherBox.setNextFocusDownId(active
-                ? R.id.music_card : R.id.news_strip);
-        if (nowPlayingBar != null) nowPlayingBar.setNextFocusDownId(R.id.news_strip);
+                ? R.id.music_card : R.id.tile_smarttube);
+        retargetDockUp(active ? R.id.music_card : R.id.weather_box);
         if (newsStrip != null) newsStrip.setNextFocusDownId(R.id.tile_smarttube);
+        if (nowPlayingWave != null && !active) nowPlayingWave.setPlaying(false);
         if (!active) return;
 
         String title = TextUtils.isEmpty(state.track.title) ? "Faixa sem título" : state.track.title;
         boolean playing = state.status == PlaybackState.Status.PLAYING;
+        String artist = TextUtils.isEmpty(state.track.artist)
+                ? (playing ? "Tocando agora" : "Pausada") : state.track.artist;
+        lastNowPlayingArtist = artist;
         nowPlayingTitleView.setText(title);
-        nowPlayingStatusView.setText(TextUtils.isEmpty(state.track.artist)
-                ? (playing ? "Tocando agora" : "Pausada") : state.track.artist);
-        nowPlayingPlayPause.setText(playing ? "Ⅱ" : "▶");
-        nowPlayingPlayPause.setContentDescription(playing ? "Pausar música" : "Retomar música");
+        // Nao sobrescreve a dica de teclas enquanto o card esta focado.
+        if (!nowPlayingBar.hasFocus()) {
+            nowPlayingStatusView.setText(artist);
+            nowPlayingStatusView.setTextColor(0xFFEDE4F8);
+        }
+        if (nowPlayingWave != null) nowPlayingWave.setPlaying(playing);
         nowPlayingProgress.setProgress(state.durationMs > 0
                 ? (int)((long)state.positionMs * nowPlayingProgress.getMax() / state.durationMs) : 0);
-        nowPlayingBar.setContentDescription(title + " — " + state.track.artist + ". "
-                + (playing ? "Tocando agora. OK ou direita abre Música." : "Pausada. OK ou direita abre Música."));
+        String artistDesc = TextUtils.isEmpty(state.track.artist) ? "" : state.track.artist;
+        nowPlayingBar.setContentDescription(title
+                + (artistDesc.length() == 0 ? "" : " — " + artistDesc) + ". "
+                + (playing ? "Tocando agora. " : "Pausada. ")
+                + "OK pausa ou retoma. Esquerda e direita trocam de faixa. Segure OK para abrir Música.");
     }
 
     private void openMusicPage() {
@@ -1905,7 +2177,6 @@ public class MainActivity extends Activity {
         renderNews();
         strip.setNextFocusUpId(R.id.music_card);
         strip.setNextFocusDownId(R.id.tile_smarttube);
-        if (nowPlayingBar != null) nowPlayingBar.setNextFocusDownId(R.id.news_strip);
         return strip;
     }
 
@@ -2046,6 +2317,117 @@ public class MainActivity extends Activity {
         }
     }
 
+/**
+     * TextView subclass that reliably scrolls marquee text on API 19.
+     *
+     * <p>Primary mechanism: overrides {@link #isFocused()} to return {@code true},
+     * which makes the built-in marquee engine believe the view is focused.
+     * On API 19, {@code setSelected(true)} alone is often insufficient because
+     * the marquee engine checks {@code isFocused()} in addition to selection.
+     *
+     * <p>Fallback mechanism: a manual {@link Handler}-based horizontal scroll
+     * that can be enabled via {@link #setManualMarqueeEnabled(boolean)} if the
+     * built-in marquee still does not scroll on a specific device. When the
+     * manual fallback is active, the built-in marquee is disabled (ellipsize set
+     * to null) to avoid conflicting scroll offsets.
+     */
+    private static class MarqueeTextView extends TextView {
+        private final Handler marqueeHandler = new Handler(Looper.getMainLooper());
+        private boolean manualEnabled;
+        private boolean manualActive;
+        private int manualScrollX;
+        private int manualMaxScroll;
+        private final Runnable manualTick = new Runnable() {
+            @Override
+            public void run() {
+                if (!manualActive) return;
+                manualScrollX += 2; // px per tick
+                if (manualScrollX > manualMaxScroll) {
+                    manualScrollX = 0;
+                    scrollTo(0, 0);
+                    marqueeHandler.postDelayed(this, 1500L); // pause at end
+                    return;
+                }
+                scrollTo(manualScrollX, 0);
+                marqueeHandler.postDelayed(this, 30L);
+            }
+        };
+
+        MarqueeTextView(Context context, float size, int color, Typeface face) {
+            super(context);
+            setText("");
+            setTextColor(color);
+            setTextSize(size);
+            setTypeface(face);
+            setIncludeFontPadding(false);
+            setShadowLayer(dp(context, 1.5f), 0, dp(context, 1), 0x66000000);
+        }
+
+        @Override
+        public boolean isFocused() {
+            // Workaround de API 19: o motor de marquee consulta isFocused().
+            // Nao devolver true quando a view esta GONE, senao findFocus() a
+            // encontra e a travessia de foco da Home pode quebrar.
+            return super.isFocused() || (isShown() && isSelected());
+        }
+
+        /**
+         * Enable or disable the manual scroll fallback. When enabled and the
+         * text is wider than the view, manual scrolling starts after layout.
+         * When disabled, the built-in marquee (via isFocused override) is used.
+         */
+        void setManualMarqueeEnabled(boolean enabled) {
+            if (manualEnabled == enabled) return;
+            manualEnabled = enabled;
+            if (!enabled) {
+                stopManualMarquee();
+                setEllipsize(TextUtils.TruncateAt.MARQUEE);
+            }
+        }
+
+        /**
+         * Start manual marquee if enabled and text overflows the view width.
+         * Safe to call repeatedly; no-ops if already active or not enabled.
+         */
+        void startManualMarqueeIfNeeded() {
+            if (!manualEnabled || manualActive) return;
+            post(new Runnable() {
+                @Override
+                public void run() {
+                    if (!manualEnabled || manualActive) return;
+                    String t = getText().toString();
+                    if (t.isEmpty()) return;
+                    int textWidth = (int) getPaint().measureText(t);
+                    int viewWidth = getWidth();
+                    if (viewWidth <= 0 || textWidth <= viewWidth) return;
+                    manualActive = true;
+                    manualMaxScroll = textWidth - viewWidth + dp(getContext(), 24);
+                    manualScrollX = 0;
+                    // Disable built-in marquee to avoid conflicting scroll offsets.
+                    setEllipsize(null);
+                    marqueeHandler.postDelayed(manualTick, 1000L);
+                }
+            });
+        }
+
+        /** Stop manual marquee and reset scroll position. */
+        void stopManualMarquee() {
+            manualActive = false;
+            marqueeHandler.removeCallbacks(manualTick);
+            scrollTo(0, 0);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            stopManualMarquee();
+        }
+
+        private static int dp(Context ctx, float value) {
+            return (int) (value * ctx.getResources().getDisplayMetrics().density + .5f);
+        }
+    }
+
     private TextView text(String value, float size, int color, Typeface face) {
         TextView view = new TextView(this);
         view.setText(value);
@@ -2068,7 +2450,7 @@ public class MainActivity extends Activity {
         Calendar now = Calendar.getInstance(displayZone);
         clockView.setText(String.format(Locale.getDefault(), "%02d:%02d",
                 now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE)));
-        SimpleDateFormat homeDateFormat = new SimpleDateFormat("EEEE '·' dd/MM/yyyy",
+        SimpleDateFormat homeDateFormat = new SimpleDateFormat("EEEE '•' dd/MM/yyyy",
                 new Locale("pt", "BR"));
         homeDateFormat.setTimeZone(displayZone);
         // Weather icons must follow the real day/night cycle, not just the last fetch.
@@ -3056,6 +3438,19 @@ public class MainActivity extends Activity {
                     }
                 });
             }
+            if (returnFocusToGames) {
+                returnFocusToGames = false;
+                restoreGamesFocus();
+            } else if (getCurrentFocus() == null) {
+                // App externo pode devolver a Home sem foco (janela trocada): sem
+                // semente o D-pad morre no decor. Reassenta no primeiro tile.
+                final View seedTile = findViewById(R.id.tile_smarttube);
+                if (seedTile != null) seedTile.post(new Runnable() {
+                    @Override public void run() {
+                        if (!isIdleScreensaverVisible()) seedTile.requestFocus();
+                    }
+                });
+            }
             checkGamingModeResume();
         } catch (Throwable t) { Log.e(TAG, "Resume recovery failed", t); }
     }
@@ -3132,6 +3527,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (isShoulderButton(keyCode)) shoulderPressed.remove(keyCode);
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && volumeUpUnmuteKeyHeld) {
             volumeUpUnmuteKeyHeld = false;
             return true;
@@ -3295,11 +3691,58 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         if (isFinishing()) return;
                         toast(result);
-                        startExternal(moonlightIntent, "Moonlight não pôde ser aberto.");
+                        // Passa o IP do host como argumento para o Moonlight, se o app suportar.
+                        if (gamingHostIp != null && gamingHostIp.trim().length() > 0) {
+                            moonlightIntent.putExtra("host", gamingHostIp.trim());
+                            moonlightIntent.putExtra("hostname", gamingHostIp.trim());
+                            moonlightIntent.putExtra("ip", gamingHostIp.trim());
+                            moonlightIntent.setAction(Intent.ACTION_VIEW);
+                            moonlightIntent.setData(android.net.Uri.parse("moonlight://" + gamingHostIp.trim()));
+                        }
+                        // Diálogo de instruções antes de lançar: o usuário precisa ter o Moonlight
+                        // configurado no PC (host emparelhado) antes de tentar controlar.
+                        showGamingLaunchDialog(moonlightIntent);
                     }
                 });
             }
         }, "gaming-tcp").start();
+    }
+
+    private void showGamingLaunchDialog(final Intent moonlightIntent) {
+        if (isFinishing()) return;
+        try {
+            new AlertDialog.Builder(this)
+                .setTitle("Abrir Moonlight — " + gamingHostIp)
+                .setMessage("O Moonlight será aberto com o IP do host: " + gamingHostIp + "\n\n" +
+                        "Certifique-se de que:\n" +
+                        "1) O PC com Moonlight está ligado e no mesmo Wi-Fi.\n" +
+                        "2) O host já está emparelhado no Moonlight do PC.\n" +
+                        "3) Use o controle/gamepad para navegar no Moonlight.\n" +
+                        "4) PhilcoOS não alterna mouse — o controle do Moonlight usa o gamepad.\n\n" +
+                        "O modo jogo (pausar música + chip GAMING) está ativo.")
+                                        .setPositiveButton("Abrir Moonlight", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        // Sai do launcher: ao voltar, onResume devolve o foco ao tile Jogos.
+                        returnFocusToGames = true;
+                        if (!startExternal(moonlightIntent, "Moonlight não pôde ser aberto.")) {
+                            returnFocusToGames = false;
+                            cleanupGamingMode();
+                        }
+                    }
+                })
+                .setNegativeButton("Cancelar", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        cleanupGamingMode();
+                    }
+                })
+                .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                    @Override public void onCancel(DialogInterface dialog) { cleanupGamingMode(); }
+                })
+                .show();
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not show gaming launch dialog", t);
+            if (!startExternal(moonlightIntent, "Moonlight não pôde ser aberto.")) cleanupGamingMode();
+        }
     }
 
     private String tcpTestGamingHost(String host) {
@@ -3338,6 +3781,18 @@ public class MainActivity extends Activity {
         gamingSavedWasPlaying = false;
         try { preferences().edit().putBoolean(PREF_GAMING_MODE_ACTIVE, false).apply(); } catch (Throwable ignored) {}
         setDynP0Gaming(false);
+        restoreGamesFocus();
+    }
+
+    /** Devolve o foco ao tile Jogos apos cancelar/falhar o Moonlight ou voltar dele. */
+    private void restoreGamesFocus() {
+        final View gamesTile = findViewById(R.id.tile_games);
+        if (gamesTile == null) return;
+        gamesTile.post(new Runnable() {
+            @Override public void run() {
+                if (!isIdleScreensaverVisible() && !gamesTile.hasFocus()) gamesTile.requestFocus();
+            }
+        });
     }
 
     private void checkGamingModeResume() {
@@ -3550,6 +4005,18 @@ public class MainActivity extends Activity {
         setDynP0Transfer(RemoteCommandService.isUploading());
     }
 
+    /** Texto unico do painel: le o estado real do servico a cada chamada. */
+    private String buildRemoteInfo() {
+        if (!RemoteCommandService.isActive())
+            return "Servidor desligado. Toque em Iniciar para liberar o controle.";
+        String address = RemoteCommandService.getAddress();
+        String code = RemoteCommandService.getPin();
+        return (address == null ? "Sem rede Wi-Fi: conecte a TV a uma rede."
+                : "Endereço: http://" + address)
+                + "\nCódigo na TV: " + (code == null ? "—" : code)
+                + "\nServidor ativo (desliga sozinho após 30 min)";
+    }
+
     /** Etapa 7B: painel sob demanda do centro de comando HTTP (rede local + PIN). */
     private void showRemoteCommandDialog() {
         LinearLayout panel = new LinearLayout(this);
@@ -3582,22 +4049,44 @@ public class MainActivity extends Activity {
         final Runnable refreshInfo = new Runnable() {
             @Override public void run() {
                 if (isFinishing() || !dialog.isShowing()) return;
-                boolean active = RemoteCommandService.isActive();
-                String address = RemoteCommandService.getAddress();
-                String code = RemoteCommandService.getPin();
-                info.setText(active
-                        ? "Endereço: http://" + address + "\nCódigo na TV: " + code
-                        + "\nServidor ativo (desliga sozinho após 30 min)"
-                        : "Servidor desligado. Toque em Iniciar para liberar o controle.");
-                toggle.setText(active ? "Parar servidor" : "Iniciar servidor");
+                info.setText(buildRemoteInfo());
+                toggle.setText(RemoteCommandService.isActive() ? "Parar servidor" : "Iniciar servidor");
                 syncRemoteState();
             }
         };
+        // Fonte unica: o servico publica ACTION_STATE a cada mudanca (inicio,
+        // parada, timeout de 30 min). Sem isso o dialogo exibia PIN morto.
+        final BroadcastReceiver stateReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) { refreshInfo.run(); }
+        };
+        boolean registered = false;
+        try {
+            registerReceiver(stateReceiver, new IntentFilter(RemoteCommandService.ACTION_STATE));
+            registered = true;
+        } catch (Throwable t) { Log.w(TAG, "Could not listen to remote state in dialog", t); }
+        final boolean listening = registered;
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) {
+                if (!listening) return;
+                try { unregisterReceiver(stateReceiver); }
+                catch (Throwable t) { Log.w(TAG, "Could not unregister remote state receiver", t); }
+            }
+        });
         toggle.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (RemoteCommandService.isActive()) RemoteCommandService.stop(MainActivity.this);
-                else RemoteCommandService.start(MainActivity.this);
-                toggle.postDelayed(refreshInfo, 350L);
+                final boolean starting = !RemoteCommandService.isActive();
+                if (starting) RemoteCommandService.start(MainActivity.this);
+                else RemoteCommandService.stop(MainActivity.this);
+                toggle.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        refreshInfo.run();
+                        // onCreate do servico engole a falha de bind e faz stopSelf();
+                        // sem esta mensagem o botao "nao faz nada".
+                        if (starting && !RemoteCommandService.isActive())
+                            info.setText("Não foi possível iniciar o servidor.\n"
+                                    + "A porta 8766 pode estar em uso; toque em Iniciar de novo.");
+                    }
+                }, 500L);
             }
         });
         TextView close = quickPanelButton("Fechar", 0xFFF0D693);
@@ -4544,11 +5033,12 @@ public class MainActivity extends Activity {
         } catch (Throwable t) { Log.e(TAG, "OEM activity " + className + " failed", t); toast(error); }
     }
 
-    private void startExternal(Intent intent, String error) {
+    private boolean startExternal(Intent intent, String error) {
         try {
-            if (intent == null || intent.resolveActivity(getPackageManager()) == null) { toast(error); return; }
+            if (intent == null || intent.resolveActivity(getPackageManager()) == null) { toast(error); return false; }
             startActivity(intent);
-        } catch (Throwable t) { Log.e(TAG, "External activity launch failed", t); toast(error); }
+            return true;
+        } catch (Throwable t) { Log.e(TAG, "External activity launch failed", t); toast(error); return false; }
     }
 
     private void showAppDrawer() {
@@ -4739,6 +5229,8 @@ public class MainActivity extends Activity {
             if (event.getAction() == KeyEvent.ACTION_DOWN) dismissIdleScreensaver();
             return true;
         }
+        // REV11: segurar a seta nao dispara rajada de foco.
+        if (PadRawInput.throttleDirectionalRepeat(event)) return true;
         return super.dispatchKeyEvent(event);
     }
 
@@ -4768,13 +5260,19 @@ public class MainActivity extends Activity {
                 event.getDeviceId(), event.getScanCode(), event.getFlags(), event.getSource());
     }
 
+    /** Primeiro disparo e repeticao do stick/gamepad na Home.
+     *  Valores deliberadamente lentos: o analogico do controle do firmware
+     *  gera muita variacao e a Home precisa de previsibilidade, nao de rajada. */
+    private static final long PAD_AXIS_FIRST_DELAY_MS = 1100L;
+    private static final long PAD_AXIS_REPEAT_MS = 900L;
+
     private int padAxisX = 0;
     private int padAxisY = 0;
     private final Runnable padAxisRepeat = new Runnable() {
         @Override public void run() {
             if (padAxisX != 0 || padAxisY != 0) {
                 dispatchSyntheticDpad(padAxisX, padAxisY);
-                foregroundHandler.postDelayed(this, 600L);
+                foregroundHandler.postDelayed(this, PAD_AXIS_REPEAT_MS);
             }
         }
     };
@@ -4787,7 +5285,7 @@ public class MainActivity extends Activity {
             if (dx != 0 || dy != 0) {
                 if (isIdleScreensaverVisible()) dismissIdleScreensaver();
                 dispatchSyntheticDpad(dx, dy);
-                foregroundHandler.postDelayed(padAxisRepeat, 750L);
+                foregroundHandler.postDelayed(padAxisRepeat, PAD_AXIS_FIRST_DELAY_MS);
             }
         }
     }
@@ -4840,14 +5338,6 @@ public class MainActivity extends Activity {
             seed.requestFocus();
             focused = seed;
         }
-        // Gesto pedido: mini player (coluna direita) + DIREITA = abre o app Música
-        // ("página à direita", mesma convenção do chevron do tile). O stick passa
-        // por aqui; o d-pad real é tratado no OnKeyListener da barra.
-        if (mainWindow && direction == View.FOCUS_RIGHT
-                && focused.getId() == R.id.music_card) {
-            openMusicPage();
-            return;
-        }
         View next = focused.focusSearch(direction);
         if (next != null && next != focused) {
             next.requestFocus(direction);
@@ -4878,14 +5368,57 @@ public class MainActivity extends Activity {
                 dismissIdleScreensaver();
                 return true;
             }
-            // Eixos ficam por conta do PadRawInput (evdev). Neste firmware o
-            // framework entrega MotionEvents de joystick esparsos e com settle
-            // (0,0) fantasma ~20 ms depois do evento real — comprovado em
-            // logcat em 27/11/2026 — o que zerava a direção e matava a
-            // repetição do stick no meio do movimento.
+            // Quando o evdev está acessível (chmod 777), ele é a fonte boa:
+            // MotionEvents esparsos com settle (0,0) fantasma são ignorados.
+            // Sem acesso ao nó (após reboot), usa o fallback do framework para
+            // os analógicos/HAT não ficarem mortos na Home.
+            if (padRawInput == null || !padRawInput.hasActiveReader()) {
+                int dx = padDirection(event.getAxisValue(MotionEvent.AXIS_HAT_X),
+                        event.getAxisValue(MotionEvent.AXIS_X));
+                int dy = padDirection(event.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                        event.getAxisValue(MotionEvent.AXIS_Y));
+                handleFrameworkPadAxis(dx, dy);
+            }
             return true;
         }
         return super.dispatchGenericMotionEvent(event);
+    }
+
+    private boolean frameworkPadReleasePending;
+    private final Runnable frameworkPadRelease = new Runnable() {
+        @Override public void run() {
+            if (!frameworkPadReleasePending) return;
+            frameworkPadReleasePending = false;
+            padAxisX = 0;
+            padAxisY = 0;
+            foregroundHandler.removeCallbacks(padAxisRepeat);
+        }
+    };
+
+    /**
+     * Fallback de eixos pelo framework. O firmware entrega um (0,0) fantasma
+     * ~20 ms depois do evento real; zerar na hora matava a repetição do stick.
+     * O zero só é aceito depois de 150 ms sem novo eixo não-zero.
+     */
+    private void handleFrameworkPadAxis(int dx, int dy) {
+        if (dx != 0 || dy != 0) {
+            foregroundHandler.removeCallbacks(frameworkPadRelease);
+            frameworkPadReleasePending = false;
+            if (dx != padAxisX || dy != padAxisY) {
+                padAxisX = dx;
+                padAxisY = dy;
+                foregroundHandler.removeCallbacks(padAxisRepeat);
+                if (isIdleScreensaverVisible()) dismissIdleScreensaver();
+                dispatchSyntheticDpad(dx, dy);
+                foregroundHandler.postDelayed(padAxisRepeat, PAD_AXIS_FIRST_DELAY_MS);
+            }
+            return;
+        }
+        if (padAxisX == 0 && padAxisY == 0) return;
+        if (!frameworkPadReleasePending) {
+            frameworkPadReleasePending = true;
+            foregroundHandler.postDelayed(frameworkPadRelease, 150L);
+        }
     }
 
     private static int padDirection(float hat, float stick) {
@@ -4919,8 +5452,42 @@ public class MainActivity extends Activity {
             // volume keys until mute is cleared so no key changes the saved level.
             return true;
         }
+        if (isShoulderButton(keyCode)) {
+            shoulderPressed.add(keyCode);
+            if (shoulderPressed.size() >= 4) {
+                shoulderPressed.clear();
+                showGamingOverlay();
+                return true;
+            }
+        }
         if (keyCode == KeyEvent.KEYCODE_MENU) { launchSettings(); return true; }
         return super.onKeyDown(keyCode, event);
+    }
+
+    private boolean isShoulderButton(int code) {
+        return code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_L2
+                || code == KeyEvent.KEYCODE_BUTTON_R1 || code == KeyEvent.KEYCODE_BUTTON_R2;
+    }
+
+    private void showGamingOverlay() {
+        if (isFinishing()) return;
+        try {
+            final boolean current = preferences().getBoolean(PREF_MOUSE_MODE, false);
+            AlertDialog.Builder builder = new AlertDialog.Builder(this);
+            builder.setTitle("Menu de jogo");
+            builder.setMessage("Atalho R1+R2+L1+L2");
+            builder.setPositiveButton(current ? "Desativar modo mouse" : "Ativar modo mouse",
+                    new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface dialog, int which) {
+                            preferences().edit().putBoolean(PREF_MOUSE_MODE, !current).apply();
+                            toast(!current ? "Modo mouse ativado" : "Modo mouse desativado (D-pad)");
+                        }
+                    });
+            builder.setNegativeButton("Fechar", null);
+            builder.show();
+        } catch (Throwable t) {
+            Log.w(TAG, "Gaming overlay failed", t);
+        }
     }
 
     private static final class WeatherResult {

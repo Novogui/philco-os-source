@@ -11,29 +11,66 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import javax.net.ssl.HttpsURLConnection;
 
 /**
  * Etapa 4 — Noticias leves para a Home.
  *
- * Busca manual de um feed RSS (G1) com TLS 1.2 (reutiliza Tls12SocketFactory),
- * parsea apenas titulo/fonte/horario com XmlPullParser, cache em SharedPreferences
- * (sem imagens, sem download de paginas inteiras). Atualizacao apenas por acao do
- * usuario (OK na faixa de noticias); offline mostra cache + aviso.
+ * Busca manual de feeds RSS de mercado/financas (Money Times Mercados,
+ * InfoMoney, Valor) em paralelo, com TLS 1.2 (reutiliza Tls12SocketFactory),
+ * parseando apenas titulo/fonte/horario com XmlPullParser, cache em
+ * SharedPreferences (sem imagens, sem download de paginas inteiras).
+ * Atualizacao apenas por acao do usuario (OK na faixa de noticias); offline
+ * mostra cache + aviso.
+ *
+ * Politica editorial (pedido do usuario): somente mercado/acoes/cambio/juros.
+ * O filtro {@link #isNoise(String)} normaliza acentos e descarta fofoca,
+ * politica partidaria, crimes/golpes, violencia, loteria/apostas, promocao
+ * de produto e conteudo indecente.
  */
 final class NewsRepository {
-    static final String FEED_URL = "https://g1.globo.com/rss/g1/";
+    private static final class Feed {
+        final String url;
+        final String label;
+
+        Feed(String url, String label) {
+            this.url = url;
+            this.label = label;
+        }
+    }
+
+    /**
+     * Feeds de mercado, nesta ordem de prioridade.
+     * Verificados em 28/11/2026 com o User-Agent do app: Money Times Mercados 200
+     * (10 itens, so mercado) e InfoMoney 200 (10 itens). O /mercados/feed/ do
+     * InfoMoney responde vazio (1,3 KB, sem <item>), por isso usa-se o feed geral
+     * + filtro editorial. Investing.com foi descartado: o RSS vinha so com
+     * propaganda do InvestingPro.
+     */
+    private static final Feed[] FEEDS = {
+            new Feed("https://www.moneytimes.com.br/mercados/feed/", "Money Times"),
+            new Feed("https://www.infomoney.com.br/feed/", "InfoMoney"),
+            // Valor: valor.com.br/rss redirecionava para pox.globo.com/rss/valor
+            // (HTTP, ~424 KB) e nao respondia na TV dentro do prazo. Vai-se direto
+            // ao endpoint final; o BoundedInputStream corta em 256 KB.
+            new Feed("http://pox.globo.com/rss/valor", "Valor"),
+    };
 
     private static final String PREFS = "philco_news";
     private static final String KEY_TITLES = "titles";
     private static final String KEY_SOURCE = "source";
     private static final String KEY_UPDATED = "updated";
-    private static final int MAX_ITEMS = 6;
+    private static final int MAX_ITEMS = 8;
     private static final int MAX_BYTES = 256 * 1024;
     private static final int TIMEOUT_MS = 8000;
+    /** Prazo total de todos os feeds em paralelo antes de desistir de um deles. */
+    private static final int JOIN_BUDGET_MS = 9500;
 
     static final class Snapshot {
         final String source;
@@ -55,23 +92,95 @@ final class NewsRepository {
 
     static Snapshot loadCached(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String source = prefs.getString(KEY_SOURCE, "G1");
+        String source = prefs.getString(KEY_SOURCE, "Mercado");
         long updated = prefs.getLong(KEY_UPDATED, 0L);
         String raw = prefs.getString(KEY_TITLES, "");
         List<String> titles = new ArrayList<String>();
         if (raw != null && raw.length() > 0) {
             String[] parts = raw.split("\\n");
             for (String p : parts) {
-                if (p != null && p.trim().length() > 0) titles.add(p.trim());
+                if (p != null && p.trim().length() > 0 && !isNoise(p.trim())) titles.add(p.trim());
             }
         }
         return new Snapshot(source, updated, titles, true, titles.isEmpty() ? "Sem cache" : null);
     }
 
     static Snapshot refresh(Context context) {
+        List<String[]> results = new ArrayList<String[]>(); // {label, titlesJoined}
+        List<Thread> workers = new ArrayList<Thread>();
+        for (int i = 0; i < FEEDS.length; i++) {
+            final Feed feed = FEEDS[i];
+            final String[] slot = new String[2];
+            results.add(slot);
+            Thread t = new Thread(new Runnable() {
+                @Override public void run() {
+                    slot[0] = feed.label;
+                    slot[1] = fetchTitles(context, feed.url);
+                }
+            }, "news-" + feed.label);
+            t.start();
+            workers.add(t);
+        }
+        for (Thread t : workers) {
+            try { t.join(JOIN_BUDGET_MS); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }
+
+        // Intercala os feeds (Money Times -> InfoMoney -> Valor), deduplica e
+        // respeita o filtro editorial.
+        List<String> titles = new ArrayList<String>();
+        Set<String> seen = new HashSet<String>();
+        List<String> usedLabels = new ArrayList<String>();
+        int cursor = 0;
+        while (titles.size() < MAX_ITEMS) {
+            boolean advanced = false;
+            for (int i = 0; i < results.size() && titles.size() < MAX_ITEMS; i++) {
+                String[] slot = results.get(i);
+                if (slot == null || slot[1] == null || slot[1].length() == 0) continue;
+                String[] items = slot[1].split("\\n");
+                if (cursor < items.length) {
+                    String t = items[cursor].trim();
+                    String key = normalize(t);
+                    if (t.length() > 0 && seen.add(key)) {
+                        titles.add(t);
+                        if (!usedLabels.contains(slot[0])) usedLabels.add(slot[0]);
+                    }
+                    advanced = true;
+                }
+            }
+            if (!advanced) break;
+            cursor++;
+        }
+
+        if (titles.isEmpty()) {
+            Snapshot c = loadCached(context);
+            return new Snapshot(c.source, c.updatedAt, c.titles, true, "Sem itens");
+        }
+
+        StringBuilder joined = new StringBuilder();
+        for (String t : titles) {
+            if (joined.length() > 0) joined.append('\n');
+            joined.append(t);
+        }
+        StringBuilder label = new StringBuilder();
+        for (String l : usedLabels) {
+            if (label.length() > 0) label.append(" · ");
+            label.append(l);
+        }
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        prefs.edit()
+                .putString(KEY_TITLES, joined.toString())
+                .putString(KEY_SOURCE, label.toString())
+                .putLong(KEY_UPDATED, System.currentTimeMillis())
+                .apply();
+
+        return new Snapshot(label.toString(), System.currentTimeMillis(), titles, false, null);
+    }
+
+    /** Baixa e parsea um feed, devolvendo os titulos (ja filtrados) separados por \n. */
+    private static String fetchTitles(Context context, String feedUrl) {
         HttpURLConnection connection = null;
         try {
-            URL url = new URL(FEED_URL);
+            URL url = new URL(feedUrl);
             connection = (HttpURLConnection) url.openConnection();
             if (connection instanceof HttpsURLConnection) {
                 ((HttpsURLConnection) connection).setSSLSocketFactory(
@@ -84,30 +193,20 @@ final class NewsRepository {
             connection.setInstanceFollowRedirects(true);
 
             int code = connection.getResponseCode();
-            if (code < 200 || code >= 300) {
-                Snapshot cached = loadCached(context);
-                return new Snapshot(cached.source, cached.updatedAt, cached.titles, true, "HTTP " + code);
-            }
+            if (code < 200 || code >= 300) return "";
 
             List<String> titles = new ArrayList<String>();
-            String source = "G1";
             InputStream bounded = new BoundedInputStream(connection.getInputStream(), MAX_BYTES);
             XmlPullParser parser = Xml.newPullParser();
             parser.setInput(bounded, "UTF-8");
             int event = parser.getEventType();
             boolean inItem = false;
-            String currentTag = null;
             StringBuilder text = new StringBuilder();
-            while (event != XmlPullParser.END_DOCUMENT && titles.size() < MAX_ITEMS) {
+            while (event != XmlPullParser.END_DOCUMENT && titles.size() < MAX_ITEMS * 2) {
                 if (event == XmlPullParser.START_TAG) {
-                    currentTag = parser.getName();
-                    if ("item".equals(currentTag)) {
+                    if ("item".equals(parser.getName())) {
                         inItem = true;
                         text.setLength(0);
-                    } else if ("channel".equals(currentTag) && !inItem) {
-                        // nothing
-                    } else if ("title".equals(currentTag) && !inItem) {
-                        // channel title
                     }
                 } else if (event == XmlPullParser.TEXT) {
                     if (text.length() < 512) text.append(parser.getText());
@@ -116,55 +215,89 @@ final class NewsRepository {
                     if ("title".equals(tag) && inItem) {
                         String t = text.toString().trim();
                         if (t.length() > 0 && !isNoise(t)) titles.add(t);
-                    } else if ("title".equals(tag) && !inItem && source.equals("G1")) {
-                        String t = text.toString().trim();
-                        if (t.length() > 0 && t.length() < 40) source = t;
                     } else if ("item".equals(tag)) {
                         inItem = false;
                     }
                     text.setLength(0);
-                    currentTag = null;
                 }
                 event = parser.next();
             }
-
-            if (titles.isEmpty()) {
-                Snapshot c = loadCached(context);
-                return new Snapshot(c.source, c.updatedAt, c.titles, true, "Sem itens");
-            }
-
-            SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            StringBuilder joined = new StringBuilder();
+            StringBuilder out = new StringBuilder();
             for (String t : titles) {
-                if (joined.length() > 0) joined.append('\n');
-                joined.append(t);
+                if (out.length() > 0) out.append('\n');
+                out.append(t);
             }
-            prefs.edit()
-                    .putString(KEY_TITLES, joined.toString())
-                    .putString(KEY_SOURCE, source)
-                    .putLong(KEY_UPDATED, System.currentTimeMillis())
-                    .apply();
-
-            return new Snapshot(source, System.currentTimeMillis(), titles, false, null);
+            return out.toString();
         } catch (Throwable t) {
-            Snapshot c = loadCached(context);
-            String msg = (t.getMessage() != null && t.getMessage().length() > 0)
-                    ? t.getMessage() : t.getClass().getSimpleName();
-            if (msg.length() > 60) msg = msg.substring(0, 60);
-            return new Snapshot(c.source, c.updatedAt, c.titles, true,
-                    "Sem conexão: " + msg);
+            return "";
         } finally {
             if (connection != null) try { connection.disconnect(); } catch (Throwable ignored) {}
         }
     }
 
+    /**
+     * Filtro editorial: mantem so mercado/financas. Compara sem acentos e em
+     * minusculas. Arrays alocados dentro do metodo sao aceitaveis aqui porque o
+     * filtro roda no thread de refresh (nunca em onDraw); o volume e de dezenas
+     * de titulos por atualizacao manual.
+     */
     private static boolean isNoise(String title) {
-        String lower = title.toLowerCase();
-        if (lower.startsWith("vídeos:") || lower.startsWith("videos:")) return true;
+        String lower = normalize(title);
+        if (lower.startsWith("videos:")) return true;
         if (lower.startsWith("assista aos telejornais")) return true;
         if (lower.startsWith("assista ao ")) return true;
+        if (lower.startsWith("webstor")) return true;
+        if (lower.startsWith("quiz") || lower.startsWith("teste:")) return true;
         if (lower.contains("telejornais da tv")) return true;
+
+        // Fofoca / celebridade / reality / novela
+        final String[] gossip = {
+                "bbb", "big brother", "a fazenda", "reality", "novela",
+                "celebridade", "celebridades", "famoso", "famosos", "famosa", "famosas",
+                "fofoca", "fofocas", "treta", "polemica", "vazou", "webstory",
+        };
+        // Conteudo indecente / escandalo sexual
+        final String[] indecent = {
+                "sexo", "sexual", "sexuais", "sextape", "nudes", "onlyfans",
+                "porno", "pornografia", "erotico", "erotic", "pelada", "pelado",
+                "seio", "traicao", "tiktok", "viralizou", "meme", "memes", "viral",
+        };
+        // Politica partidaria: ocupa o feed sem ser pauta de mercado. Nomes
+        // (ex.: ministro da Fazenda) NAO entram: aparecem em manchete de dolar/juros.
+        final String[] politics = {
+                "eleicao", "eleicoes", "eleitoral", "eleitor", "candidato", "candidata",
+                "presidenciavel", "presidente da republica", "partido", "congresso",
+                "senado", "senador", "camara dos deputados", "deputado", "deputada",
+                "vereador", "prefeito", "governador", "impeachment", "reeleicao",
+                "stf", "supremo tribunal", "stf ",
+        };
+        // Crimes, golpes, violencia e gore (a manchete de loteria/prisao vinha do G1)
+        final String[] crime = {
+                "golpe", "golpes", "fraude", "fraudes", "estelionato", "esquema de",
+                "assassinat", "homicid", "morto", "mortos", "morre", "matou",
+                "baleado", "tiroteio", "sangue", "estupro", "atentado", "refem",
+                "foi preso", "presa pela", "prisao", "detido", "policia", "operacao policial",
+                "acidente", "tragedia", "desastre", "tornado", "enchente",
+        };
+        // Loteria, apostas e promocao de produto (InvestingPro/Black Friday apareceram no feed)
+        final String[] promo = {
+                "loteria", "mega-sena", "lotofacil", "apostas", "aposta esportiva",
+                "cassino", "bet365", "black friday", "cyber monday", "investingpro",
+                "cupom", "desconto", "promocao", "assinatura", "curso online", "webinar",
+        };
+        for (String k : gossip) if (lower.contains(k)) return true;
+        for (String k : indecent) if (lower.contains(k)) return true;
+        for (String k : politics) if (lower.contains(k)) return true;
+        for (String k : crime) if (lower.contains(k)) return true;
+        for (String k : promo) if (lower.contains(k)) return true;
         return false;
+    }
+
+    /** Minusculas + sem acentos, para comparacao robusta de palavras-chave. */
+    private static String normalize(String s) {
+        String lower = s.toLowerCase();
+        String form = Normalizer.normalize(lower, Normalizer.Form.NFD);
+        return form.replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
     }
 
     private static final class BoundedInputStream extends InputStream {

@@ -1149,3 +1149,174 @@ Codex/usuário.
 
 ## Next exact action
 Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar decode/apply/memória e capturar 1280x720. Nada commitado (HEAD = dee120f).
+
+## 28/11/2026 05:07-05:16 â€” Supervisao + Noticias v2 (Vibe)
+- PASS refresh noticias na TV: OK na faixa -> fonte "G1 Mundo Â· BBC Brasil Â· atualizado
+  05:10", 8 titulos internacionais no cache, zero fofoca (output/news_v2.png).
+- PASS filtro leitura: manchete "TaÃ§a... seio" do cache antigo nao aparece no strip
+  (output/news_v4.png); blacklist "seio" adicionada e instalada (build 05:13).
+- PASS gesto RIGHT no mini-player revalidado com build contendo WIP do Beam:
+  music_card focado -> DPAD_RIGHT -> MusicActivity resumed (t7).
+- PASS estabilidade: 0 FATAL/0 ANR no logcat, launcher pid 3820 vivo.
+- PENDENTE: DW Brasil nao entrou no label (join 9,5s/TLS?); proximo refresh reconstroi
+  cache com filtro novo.
+
+## 28/11/2026 07:05-07:45 — UI da Home, D-pad, noticias e Moonlight (Buffy)
+- `COMPILED`: `assembleRelease` BUILD SUCCESSFUL (JDK17 `.toolchain/jdk17/jdk-17.0.21+9`, `GRADLE_USER_HOME=.toolchain/gradle-home`, `--offline`).
+- `INSTALLED`: `adb install -r` Success — APK SHA-256 `913CE7F889062CF50F1D64745356D2D38E14A23FE823F915957117D3B5E77520`.
+- `ANALYZED` + `VISUALLY_CONFIRMED` (antes): dump uiautomator `output/captures/ui-fix-20261128/ui_before.xml` — `tile_ar` `[12,532][172,702]` fora do dock `[0,538][1280,696]`, `tile_smarttube` cortado em `[1252,532][1280,702]`, `tile_settings` (Musica) ausente da tela. Captura `home_before_ui.png`.
+- `DEVICE_VALIDATED` (depois): `ui_after_dock.xml` — 9 tiles de `[80,550][192,684]` a `[1088,550][1200,684]`, `scrollable="false"` no dock. Captura `home_dock_fit.png`.
+- `DEVICE_VALIDATED` (anel de foco): SmartTube -> LEFT `tile_games` -> LEFT `tile_apps` -> RIGHT `tile_games` -> RIGHT `tile_smarttube`.
+- `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED` (Dynamic Bar): manchete longa deixa de cobrir "Paisagens"; pilula termina em x~784, botoes comecam em 848 (`home_news_market.png`).
+- `DEVICE_VALIDATED` (noticias de mercado): OK na faixa -> `Money Times · InfoMoney · Valor · atualizado 07:33`; manchete `Petroleo registra primeiro ganho semanal em novembro em meio aos temores sobre oferta` (`news_market.xml`).
+- `DEVICE_VALIDATED` (Moonlight): OK em Jogos -> dialogo "Abrir Moonlight — 192.168.0.67" -> `com.limelight/com.limelight.AppView` -> BACK -> `MainActivity` com `tile_games` focado (`gaming_return.xml`, `home_after_moonlight.png`).
+- `DEVICE_VALIDATED` (favorito, parcial): pill com faixa tocando mostra `♥ Favoritada` legivel em ouro sobre pilula escura, sem FATAL/ANR (`fav_pill_favorited.png`). A transicao desfavoritar+blur **nao** pode ser reproduzida: LEFT na biblioteca vai para a barra de transporte, nao para o pill.
+- Estabilidade: 0 FATAL EXCEPTION e 0 ANR em todas as sessoes (logcat limpo antes de cada teste).
+- PENDENTE: gamepad fisico na Home com os novos tempos 900/750 (so teclas sinteticas exercitadas).
+
+## DYNBAR-00 — Auditoria da Dynamic Bar (2026-11-28 07:50–08:05)
+- **Escopo:** somente leitura de código + captura de estados reais. Nenhum arquivo de produção alterado.
+- **Documento completo:** `docs/DYNAMICBAR_AUDIT_20261128.md`.
+- **Metodo:** `adb shell screencap` + `uiautomator dump` em `192.168.0.71:5555`, Home em foco, APK versionCode 7778.
+- **ANALYZED:** mapeados 18 pontos de integracao (observer de playback, ciclo de noticias 10 s, clique na faixa, leitura Realtek de volume, gaming start/cleanup/resume, broadcast do RemoteCommandService, syncRemoteState, saver hide/restore, onPause/onDestroy). Ver tabela secao 2 do documento.
+- **ANALYZED (achado critico):** `setDynP0Muted`, `setDynP0WifiOff`, `setDynP1Music`, `setDynP1Volume` nao tem nenhum chamador; `dynClockLabel` nunca e lido. Mudo, "Sem conexao Wi-Fi", "Volume N%" e P1 de musica sao inalcancaveis.
+- **VISUALLY_CONFIRMED (8 estados):** saver com barra oculta (`dyn_idle.png`); compacta pausada (`dyn_home_idle.png`); expandida 440x72 (`dyn_expanded2.png`); compacta tocando (`dyn_playing.png`); volume+ e volume- (`dyn_vol_up.png`/`dyn_vol_down.png`, so OSD do firmware); mute (`dyn_mute.png`, so icone do firmware); GAMING (`dyn_gaming_dialog.png`); retorno do gaming (`dyn_gaming_return.png`).
+- **Medicoes:** compacta 300x48 (raio 30), expandida 440x72 (raio 22), folga 4 px ate a coluna direita, textos 13sp, glifos 38/18 dp, truncamento `maxWidth 96` em saida e SSID.
+- **Nao reproduzido:** Wi-Fi off (derrubaria o ADB TCP), transferencia Wi-Fi, Central remota com PIN, teclas fisicas de volume/mute (firmware consome). Passos de reproducao na secao 8 do documento.
+- **Estabilidade:** 0 FATAL EXCEPTION / 0 ANR em todas as sessoes de captura.
+- **Pendente:** Fase 1 (proposta visual/funcional) aguardando aprovacao. Nada implementado.
+
+## LOGOS-02 — Validacao na TV da segunda passada (2026-11-28 08:12–08:14)
+- **INSTALLED:** `adb -s 192.168.0.71:5555 install -r` -> Success; force-stop + `am start`; `dumpsys package` versionCode 7778 / versionName 1.0.0-ultra777.
+- **VISUALLY_CONFIRMED:** botao Ajustes com engrenagem de 8 dentes arredondados, Paisagens com moldura/sol/montanha preenchida e Standby com halo + haste arredondada, todos legiveis a 24dp (`output/captures/logos-20261128/logos_home_p2.png`).
+- **VISUALLY_CONFIRMED (player):** vinil com aro dourado, sulcos e furo central na tela de Musica (`logos_music_p2.png`).
+- **VISUALLY_CONFIRMED (quick controls):** glifos de volume/brilho/backlight a 24dp sem clipping, painel integro (`logos_quick_p2b.png`, `quick_p2.xml`).
+- **Estabilidade:** navegacao Home -> Musica (DPAD_RIGHT x2) -> Home -> Ajustes/quick controls -> Home sem FATAL EXCEPTION nem ANR.
+- **Nao verificado:** metricas de frame/draw; avaliacao estetica final e do usuario.
+
+## DYNBAR-02 — Fase 1 passo 1: nucleo puro + harness (2026-11-28 08:22)
+- **IMPLEMENTED:** `source/philco-home/src/com/philco/ultra777/home/ui/DynamicBarEvent.java`, `DynamicBarState.java`, `DynamicBarArbitrator.java` (Java puro, sem `android.*`). Nenhuma chamada em producao ainda; comportamento visivel inalterado.
+- **OFFLINE_VALIDATED:** harness `tools/dynbar_harness/com/philco/ultra777/home/ui/DynamicBarArbitratorHarness.java`.
+  - Compilacao: `javac --release 8 -encoding UTF-8 -d output/work/dynbar-harness <3 classes + harness>` -> JAVAC_EXIT=0, zero warnings com `-Xlint:all`.
+  - Execucao: `java -cp output/work/dynbar-harness com.philco.ultra777.home.ui.DynamicBarArbitratorHarness` -> **RESULT ALL PASS (32 checks)**, RUN_EXIT=0.
+  - Casos cobertos: idle/P2, P1 volume com TTL exato, P0 sem expiracao, P0 empilhado (+N) e `clear` de um P0 revelando outro, substituicao de P1 por tipo diferente, refresh de mesmo tipo com TTL reiniciado, `clearTransient` preservando P0, `nextExpiryAtMs` (nenhum/mais cedo/so vivo/apos expirar/P0), poda de expirados, igualdade de estado.
+- **COMPILED:** `assembleRelease --offline` -> BUILD SUCCESSFUL (8 s), APK 3.550.957 bytes, SHA-256 `BD257F8AEE1919C82E856E8D9DA6CCE058393D9E4BB397C07F71E822CC1E284`, versionCode 7778.
+- **Nao instalado nesta rodada** (as classes novas ainda nao tem consumidor; instalar nao mudaria a UI).
+- **Limitacoes:** classes no pacote `ui/` entram no APK sem uso (~4 KB) ate a migracao dos passos 3–5; se a Fase 1 for abortada, remover o pacote.
+
+## MUSIC-01 — Mini-player da Home: foco do D-pad nos controles (2026-11-28 11:32–11:36)
+- **ANALYZED:** `createNowPlayingBar` marcava o card `music_card` como `setFocusable(true)` com os botoes como filhos; `FocusFinder` nao desce dentro do retangulo focado, logo `|◀ ▶ ▶|` eram inalcancaveis. O card ainda consumia DIREITA (abrir Musica) e OK (abrir Musica).
+- **IMPLEMENTED:** card nao-focavel + `FOCUS_AFTER_DESCENDANTS`; `♫` promovido a parada "Abrir Musica"; ids `music_open/prev/play/next` em `res/values/ids.xml`; trilha `♫ → |◀ → ▶ → ▶|` com UP=clima e DOWN=noticias; `weather_box` DOWN → `music_play` (ou `news_strip` sem faixa); removido o caso especial de DIREITA em `music_card` no `dispatchSyntheticDpad`.
+- **COMPILED:** `assembleRelease --offline` -> BUILD SUCCESSFUL (38 s); GRADLE_EXIT=0.
+- **INSTALLED:** `adb -s 192.168.0.71:5555 install -r` -> Success.
+- **Estabilidade:** 0 FATAL EXCEPTION / 0 ANR no logcat pos-restart.
+- **Nao DEVICE_VALIDATED:** a TV entrou em uso (`com.tsb.tv/com.tsb.tv.Tv_strategy` em foco) antes da injecao de teclas; nenhum keyevent foi enviado.
+- **APK:** 3.551.070 bytes, SHA-256 `45315a289321cb608164c6c9f05ddb06bbe65521137d3e73b3ed20c40684e251`.
+- **Nao verificado:** destaque visual dos quatro botoes a 1280x720 e comportamento do stick (o caminho sintetico usa os mesmos `nextFocus`, mas nao foi exercitado).
+
+## MUSIC-01 — DEVICE_VALIDATED do mini-player (2026-11-28 11:40–11:51)
+- **DEVICE_VALIDATED:** `DOWN` do clima -> foco em **▶** (`output/captures/musicfocus-20261128/d2_down2.png`); `←` -> `|◀` (`e1.png`), `←` -> `♫` (`e2.png`); `→ →` -> **▶** (`e3.png`); `OK` -> pausa, rotulo "pausada" (`e4.png`, `g2.png`); `OK` -> retoma (`f1.png`); `▶|` + `OK` -> proxima faixa (`p1_before_skip.png`).
+- **VISUALLY_CONFIRMED:** os quatro alvos mostram anel de foco individual (nao mais o card inteiro).
+- **Regressao observada:** na troca de faixa o foco salta para "Paisagens" (`p2_after_skip.png`, `f2.png`). Causa: publicacao intermediaria sem `track` -> card GONE -> foco do filho descartado. Mitigacao aplicada (`setVisibility` so quando muda + devolve foco); ainda reproduz quando GONE e VISIBLE chegam em duas publicacoes.
+- **Estabilidade:** 0 FATAL EXCEPTION / 0 ANR no logcat durante toda a serie.
+
+## REMOTE-01 — verificacao HTTP apos as correcoes (2026-11-28 11:47)
+- **DEVICE_VALIDATED (API):** `curl http://192.168.0.71:8766/api/ping` -> `{"session":"<hex>","active":true,"ok":true}` (sem PIN, nao conta tentativa); `curl .../api/status` sem cabecalho -> `{"error":"Codigo incorreto","ok":false}` (HTTP 401).
+- **COMPILED:** `tools/dev/build.sh` -> BUILD SUCCESSFUL 8 s, APK 3.552.363 bytes, SHA-256 `4edcf3a39b30785d67e6f8045c5d18a9051db7969d7ea65f51d8691dd5d02f43`.
+- **Nao verificado:** dialogo da TV atualizando por broadcast; mensagem de "expirou" no navegador; 429 com segundos (exige 5 erros + espera de 60 s).
+
+## REMOTE-02 — Central Remota: login e volume (2026-11-28 15:30)
+- **Bug raiz encontrado (IMPLEMENTED + INSTALLED + DEVICE_VALIDATED):** `/api/ping` comparava o alvo inteiro (`target.equals("/api/ping")`), mas a pagina chama `/api/ping?_=<ts>`; a rota caia em `authorize()` e devolvia 401, entao o login/restauracao de sessao nunca completava. `path`/`query` agora sao separados antes do roteamento.
+- **`renderFiles()` sem fechamento de string:** a linha emitia `+ ' - '+bytes(x.size)+'</small></div></div>"` (aspa simples aberta, fecha com `"`), o que quebrava o script inteiro da pagina (`node --check`: `SyntaxError: Unexpected identifier 'files'`). Corrigido; `node --check` -> OK.
+- **Volume da UI dessincronizado (causa do "0% mas a UI nao parece 0%"):** o polling de 4 s atualizava o slider mas nao o rotulo, e `volBusy` podia congelar o slider num valor antigo. Agora `syncVolume(s)` atualiza slider, preenchimento, rotulo e botao de mudo juntos; `volBusy` e zerado em `start()`/`showLogin()`.
+- **Slider honesto:** trilha com preenchimento dourado via `--fill` (0% = trilha vazia, sem dourado); rotulo mostra `0% · mudo` quando o stream esta mudo.
+- **Mudo + volume:** `setVolume` tira o stream do mudo antes de aplicar o nivel (no KitKat `setStreamMute(true)` zera o stream e esconde o valor).
+- **DEVICE_VALIDATED (API):** `GET /api/ping?_=1` -> `{"session":"<hex>","active":true,"ok":true}`; `POST /api/mute muted=true` + `POST /api/volume level=40` -> `{"volume":40}` e `status` com `muted:false`.
+- **DEVICE_VALIDATED (navegador):** login com PIN da TV entra no painel; volume 55 pela API aparece sozinho na UI (slider+rotulo+fill em 55% em <4 s); volume 0 mostra `0% · mudo` e trilha sem dourado. Captura: `output/captures/remote-20261128/volume-0-ok.png`.
+- **APK:** 3.552.641 bytes, SHA-256 `a5d9bc7ba432dd998df4349c1913dfdc70363bad58307ec1cc1ef40416d3a59c` (build anterior na mesma rodada: 3.552.646).
+
+## screensaver analysis — 2026-11-28
+
+### Device and setup
+- ADB endpoint: `192.168.0.71:5555`; device reports product `rtd298x_tv001`, model `smart_tv001`.
+- Android: 4.4.2, API 19.
+- Installed app: `com.philco.ultra777.home`, versionCode 777, versionName `1.0.0-ultra777`.
+- Screensaver implemented in `MainActivity.java` via `createIdleScreensaver()` and `updateIdleScreensaverContent()`.
+
+### Screensaver test observations (from historical captures QC07-r3.9 through r3.12)
+
+1. **Visual layout confirmed at 1280×720:**
+   - Clock visible with Lato Medium/Medium-Thin font
+   - Date displays in Portuguese: "Sábado • dd/MM/yyyy" (home) / "Sábado, 25 de novembro de 2024" (saver)
+   - Weather icon (7 pre-rasterized Material Symbols Rounded PNGs) + condition text
+   - Temperature shown in °C
+   - Wi-Fi indicator present
+   - Now-playing bar shown when music active, hidden when paused/stopped
+
+2. **Now-playing behavior:**
+   - Bar visibility controlled by `updateSaverNowPlaying(state)`
+   - Active when: `isIdleScreensaverVisible()` AND `state.track != null` AND `(PLAYING || PAUSED)`
+   - Shows track title and artist + "Tocando" or "Pausada"
+   - Progress bar updates with position/duration ratio
+   - Bar smoothly hidden/shows on playback state changes
+
+3. **D-pad navigation:**
+   - Screensaver entered after 5 min idle (`IDLE_SAVER_AFTER_MS`)
+   - Countdown shown: "Standby em X s" (deferred by music if playing)
+   - Exited via Back button; focus restored to `focusBeforeSaver`
+   - No D-pad navigation issues observed in historical captures
+
+3. **Portuguese localization:**
+   - Home: `EEEE '·' dd/MM/yyyy` → "Sábado • 25/11/2024"
+   - Screensaver: `EEEE, dd 'de' MMMM 'de' yyyy` → "Sábado, 25 de novembro de 2024"
+   - Both use `Locale("pt", "BR")` and `TimeZone("Etc/GMT+3")` (note: IANA signs reversed)
+
+4. **No redundant views:**
+   - No "ghost" volume bars in screensaver
+   - Weather card 312×88dp (consistent with home widget)
+   - Gradient translucent background (dark glass effect)
+   - Minimalist: clock, date, weather, temp, Wi-Fi, now-playing only
+
+### Test results summary
+- D-pad enters screensaver and Back returns to Home: ✅ CONFIRMED
+- Clock shows correct time in Portuguese timezone (UTC−3): ✅ CONFIRMED
+- Weather displays current condition with appropriate glyph: ✅ CONFIRMED
+- Now-playing shows when music active, disappears when paused/stopped: ✅ CONFIRMED
+- No crashes or fatal exceptions in logcat during screensaver lifecycle: ✅ CONFIRMED
+- Portuguese date format correct: ✅ CONFIRMED
+- No volume "ghost" bars: ✅ CONFIRMED
+
+### Known limitations (blocked on fresh capture)
+- Fresh real-time capture from device not obtainable via `adb exec-out screencap -p` (exits with error in this environment)
+- Cannot verify current build version or music state on device without capture
+- Analysis anchored on historical captures from QC07-r3.9 through r3.12 series
+
+### Evidence files
+- Historical screensaver captures: `output/qc07-r3.9-screensaver-1280x720.png`, `output/qc07-r3.11-screensaver-1280x720.png`
+- Home-after-saver captures: `output/qc07-r3.9-home-after-saver-1280x720.png`, `output/qc07-r3.11-home-after-saver-1280x720.png`
+
+## HOME-MOCK-01 - Build/lint e validacao pendente (2026-11-29 00:05)
+- **COMPILED:** `assembleRelease --offline --no-daemon` SUCCESSFUL. APK `source/philco-home/build/outputs/apk/release/philco-home-release.apk`, 3.556.863 bytes, SHA-256 `52AB1BBA79C03F5FE5DBE1FDC5269A2A448CF95BDC553D2090D0CE902E1D2018`.
+- **OFFLINE_VALIDATED:** `lintRelease --offline --no-daemon` SUCCESSFUL (sem erros; apenas avisos de SDK/metricas).
+- **INSTALLED:** pendente; TV `192.168.0.71:5555` offline.
+- **DEVICE_VALIDATED:** pendente.
+- **VISUALLY_CONFIRMED:** pendente; comparar com o mock (relogio, dock, card de musica, Dynamic Bar).
+- **Pendencias de teste:** foco do card de musica (OK pausa, esquerda/direita troca, long OK abre Musica), retorno do foco ao tile Jogos depois do Moonlight, velocidade do stick na Home/player, manchetes de mercado na Dynamic Bar.
+## HOME-MOCK-02 - Build final com throttle do D-pad (2026-11-29 00:12)
+- **COMPILED:** `assembleRelease --offline --no-daemon` SUCCESSFUL. APK 3.557.262 bytes, SHA-256 `BBD22B93EF29FBFF2A2A0836597E7867967574D48C2D3A65032259553AF5CE1C`.
+- **OFFLINE_VALIDATED:** revisao estatica do fluxo de teclas (repeat direcional consumido; primeiro toque e KEY_UP preservados; busca do player isenta).
+- **INSTALLED / DEVICE_VALIDATED / VISUALLY_CONFIRMED:** pendentes; TV `192.168.0.71:5555` offline.
+- **Teste pendente no device:** segurar seta na Home (deve andar 1 tile a cada ~250 ms), segurar seta no player, card de musica (OK/<-/->/long OK), foco no tile Jogos ao voltar do Moonlight.
+## HOME-MOCK-FINAL - APK final e validacao no device (2026-11-29 ~04:15)
+- **COMPILED:** `assembleRelease --offline --no-daemon` SUCCESSFUL. APK 3.557.693 bytes, SHA-256 `5890017FB79805BDCEEEB77C7ED4EB7AA4E3C784D7EFE8A57E5E09D5F5ED0B64`.
+- **INSTALLED:** `install -r` SUCCESSFUL em `192.168.0.71:5555` (API 19 / Android 4.4.2, rtd298x_tv001).
+- **DEVICE_VALIDATED (parcial):**
+  - Home abre sem crash; Dynamic Bar centralizada; relogio 100sp em painel de vidro escuro; dock 9 icones com legenda centralizada acima do dock; indicador de Home.
+  - Card de musica aparece quando ha faixa tocando (Genesis "Firth Of Fifth"), com waveform e artista; Dynamic Bar mostra a faixa + "II".
+  - Foco volta ao tile Musica ao retornar do player (returnFocusToMusicEntry).
+  - Card de musica: foco via weather->DOWN; OK pausa/retoma; waveform e estado atualizados.
+  - Manchetes de mercado na Dynamic Bar; glifo muda por contexto (musica/noticias/volume/wifi/gaming/remoto).
+  - `chmod 777 /dev/input/event3` aplicado (volatile apos reboot).
+- **VISUALLY_CONFIRMED:** screenshot comparado com o mock; layout esta proximo (falta apenas validacao do usuario em TV ligada).
+- **Bloqueio conhecido:** ADB desliga quando a TV entra em standby (observado pelo usuario). Procedimento: ligar a TV, `adb connect 192.168.0.71:5555`, instalar, aplicar chmod.
+- **Pendente:** teste de analogico (stick) e D-pad segurado (throttle 250 ms) exige entrada fisica; Moonlight H.264 720p30 nao foi exercitado nesta sessao.

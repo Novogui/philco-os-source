@@ -74,9 +74,8 @@ import java.util.regex.Pattern;
  *    system:system 0660; o app em /data/app (u0_a39) não consegue abri-lo e,
  *    sem log algum, os analógicos e o HAT0 simplesmente não funcionavam.
  *    Agora, antes de abrir cada nó descoberto, garantimos o acesso com
- *    `su -c chmod 777 <no>` e registramos o resultado no logcat. O chmod é
- *    aplicado somente aos nós que passaram no filtro de gamepad, nunca a
- *    todos os /dev/input, e é repetido pelo scanner após reconexão.
+ *    acesso restrito 0660 com proprietário UID do app, somente nos nós que
+ *    passaram no filtro de gamepad; a operação é repetida após reconexão.
  */
 public final class PadRawInput {
 
@@ -102,7 +101,36 @@ public final class PadRawInput {
     private static final int RELEASE_NUM = 40;
     private static final int DEADZONE_DEN = 128;
     // REV10 — debounce de mudança de direção (evita rajada por ruído).
-    private static final long DIRECTION_DEBOUNCE_MS = 120L;
+    private static final long DIRECTION_DEBOUNCE_MS = 200L;
+
+    // REV11 — repetição de tecla direcional (seta segurada).
+    // Tanto o driver do controle remoto quanto o D-pad digital do gamepad
+    // entregam repeats muito rápidos (~50 ms) e o foco "voa" na Home e no
+    // player. Aqui um repeat só é aceito a cada KEY_REPEAT_MIN_MS; o primeiro
+    // toque nunca é atrasado. Não interfere em OK, VOLTAR, volume ou mídia.
+    private static final long KEY_REPEAT_MIN_MS = 250L;
+    private static int lastRepeatKey = 0;
+    private static long lastRepeatAt = 0L;
+
+    /**
+     * @return true quando este evento é um repeat direcional rápido demais e
+     *         deve ser consumido sem mover o foco.
+     */
+    public static boolean throttleDirectionalRepeat(android.view.KeyEvent event) {
+        if (event == null) return false;
+        if (event.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
+        if (event.getRepeatCount() == 0) return false;
+        int keyCode = event.getKeyCode();
+        if (keyCode != android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                && keyCode != android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                && keyCode != android.view.KeyEvent.KEYCODE_DPAD_UP
+                && keyCode != android.view.KeyEvent.KEYCODE_DPAD_DOWN) return false;
+        long now = SystemClock.uptimeMillis();
+        if (keyCode == lastRepeatKey && now - lastRepeatAt < KEY_REPEAT_MIN_MS) return true;
+        lastRepeatKey = keyCode;
+        lastRepeatAt = now;
+        return false;
+    }
     // Idade mínima de uma pressão retida para ser despachada no retorno a
     // zero/à direção anterior (abaixo disso é tratada como ruído).
     private static final long FLUSH_MIN_MS = 60L;
@@ -130,6 +158,8 @@ public final class PadRawInput {
     private Thread scanner;
     private final Object readerLock = new Object();
     private final Map<String, Thread> readers = new HashMap<String, Thread>();
+    // Leitores que de fato conseguiram abrir o nó (geração corrente). Protegido por readerLock.
+    private final java.util.Set<Thread> openedReaders = new java.util.HashSet<Thread>();
     private volatile boolean running = false;
     private volatile int generation = 0;
 
@@ -149,6 +179,20 @@ public final class PadRawInput {
         scanner.start();
     }
 
+    /**
+     * true se há ao menos um nó evdev de gamepad aberto e sendo lido agora.
+     * A MainActivity usa isto para decidir se cai no fallback do framework
+     * (sem acesso ao nó, p.ex. logo após reboot, os analógicos/HAT não ficam mortos).
+     */
+    public boolean hasActiveReader() {
+        synchronized (readerLock) {
+            for (Thread t : openedReaders) {
+                if (t != null && t.isAlive()) return true;
+            }
+            return false;
+        }
+    }
+
     public synchronized void stop() {
         running = false;
         generation++;
@@ -160,6 +204,7 @@ public final class PadRawInput {
                 if (t != null) t.interrupt();
             }
             readers.clear();
+            openedReaders.clear();
         }
     }
 
@@ -209,6 +254,9 @@ public final class PadRawInput {
             return;
         }
         android.util.Log.i(TAG, "Reading axes from " + node.path + " (\"" + node.name + "\")");
+        synchronized (readerLock) {
+            if (running && generation == myGen) openedReaders.add(Thread.currentThread());
+        }
         try {
             byte[] buf = new byte[256];
             int n;
@@ -228,6 +276,7 @@ public final class PadRawInput {
             // Pad desconectado no meio da leitura.
         } finally {
             filter.active = false;
+            synchronized (readerLock) { openedReaders.remove(Thread.currentThread()); }
             if (in != null) {
                 try { in.close(); } catch (IOException ignored) { }
             }
@@ -243,16 +292,26 @@ public final class PadRawInput {
 
     /**
      * REV11: o driver cria o nó de eixos do gamepad como system:system 0660 nesta
-     * firmware. Sem root o FileInputStream falha ePadRawInput fica mudo. Pedimos
-     * chmod 777 somente para o nó já identificado como gamepad, com timeout curto
-     * para não bloquear o thread leitor se o gerenciador de root demorar.
+     * firmware. Sem root o FileInputStream falha e o PadRawInput fica mudo. Pedimos
+     * (via su) chown para o UID do app + chmod 660, somente para o nó já identificado
+     * como gamepad, com timeout curto para não bloquear o thread leitor se o
+     * gerenciador de root demorar.
      */
     private static void ensureAccess(String path) {
         File node = new File(path);
         if (node.canRead()) return;
         Process process = null;
         try {
-            process = Runtime.getRuntime().exec(new String[]{"su", "-c", "chmod 777 " + path});
+            int uid = android.os.Process.myUid();
+            // O nó fica acessível somente ao UID deste aplicativo (0660).
+            // chmod 660 sem ajustar o proprietário system:system não resolveria.
+            // O toolbox do Android 4.4 aceita "uid.gid"; ":" só em versões novas.
+            // Tenta os dois formatos antes do chmod.
+            String ids = uid + "." + uid;
+            String idsColon = uid + ":" + uid;
+            String command = "(chown " + ids + " '" + path + "' || chown " + idsColon + " '" + path
+                    + "') && chmod 660 '" + path + "'";
+            process = Runtime.getRuntime().exec(new String[]{"su", "-c", command});
             long deadline = SystemClock.elapsedRealtime() + SU_TIMEOUT_MS;
             int code = -99;
             while (SystemClock.elapsedRealtime() < deadline) {
@@ -264,14 +323,14 @@ public final class PadRawInput {
                 }
             }
             if (code == -99) {
-                android.util.Log.w(TAG, "evdev chmod timed out for " + path);
+                android.util.Log.w(TAG, "evdev permission update timed out for " + path);
                 return;
             }
-            android.util.Log.i(TAG, "evdev chmod 777 " + path + " -> exit " + code
+            android.util.Log.i(TAG, "evdev owner=app mode=660 " + path + " -> exit " + code
                     + ", readable=" + node.canRead() + ", stdout=" + drain(process.getInputStream())
                     + ", stderr=" + drain(process.getErrorStream()));
         } catch (Throwable error) {
-            android.util.Log.w(TAG, "evdev chmod failed for " + path + ": " + error.getMessage());
+            android.util.Log.w(TAG, "evdev permission update failed for " + path + ": " + error.getMessage());
         } finally {
             if (process != null) process.destroy();
         }

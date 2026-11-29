@@ -2385,3 +2385,487 @@ Codex/usuário.
 
 ## Next exact action
 Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar decode/apply/memória e capturar 1280x720. Nada commitado (HEAD = dee120f).
+## Atualização — correção das 4 falhas críticas (2026-11-28)
+
+- Task: FIX-4-FAILURES-20261128
+- Agent: Codex (implementação)
+- Branch: (working tree sobre fd028db; staged Moonlight permanece)
+- Base commit: fd028db
+- Goal: corrigir (1) TV que não liga após desligar, (2) gamepad analógicos/D-pad na Home, (3) volume no app Músicas, (4) navegação •••/timestamp/volume sem confirmação com OK.
+
+### Files modified
+- source/philco-home/src/com/philco/ultra777/home/MainActivity.java
+- source/philco-home/src/com/philco/ultra777/home/PadRawInput.java
+- source/philco-home/src/com/philco/ultra777/home/InputRestoreReceiver.java
+- source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java
+
+### Technical decisions
+- Power/standby: removido o pedido automático de TvManager.standBy() após 1 h de inatividade (causa provável do estado não-despertável). Agora o screensaver segue vivo no brilho mínimo; desligamento fica por conta da tecla física. Adicionada recuperação de backlight no boot via InputRestoreReceiver (restaura o valor original persistido).
+- Gamepad: PadRawInput agora expõe hasActiveReader(). Sem acesso ao nó evdev (após reboot, antes do chmod), a Home e o player usam fallback de MotionEvents do framework com filtro de (0,0) fantasma de 150 ms, evitando que analogos/D-pad fiquem mortos.
+- Volume (Músicas): setMediaVolumeIndex passou a usar as mesmas flags da Central de Controle (1 em vez de 0), com fallback para AudioManager se a ponte vendor falhar; readback não derruba mais a operação.
+- Player •••/timestamp/volume: SeekBar e volume slider exigem OK explícito para entrar em modo de ajuste; fora disso, esquerda/direita apenas movem o foco (nunca alteram tempo/volume). Gamepad sintético segue a mesma regra. Encadeamento de foco seek -> volume -> ••• tornado determinístico.
+
+### Tests executed
+- COMPILED: assembleRelease --offline --no-daemon BUILD SUCCESSFUL (APK release gerado).
+- OFFLINE_VALIDATED: compatibilidade API 19 preservada; nenhuma API nova.
+- INSTALLED/DEVICE_VALIDATED: pendente — TV 192.168.0.71:5555 offline no momento do build.
+
+### Known limitations
+- TV offline: não foi possível instalar/validar. chmod 777 do /dev/input/event3 continua necessário após reboot (reaplicação manual via ADB).
+- Fallback de gamepad depende de o framework entregar MotionEvents de joystick; se não entregar, analógicos seguem dependentes do chmod.
+- Volume depende da ponte vendor L4300; se a firmware recusar, o fallback AudioManager pode não refletir no áudio físico.
+
+### Next owner
+Codex. Next exact action: reconectar a TV (adb connect 192.168.0.71:5555), instalar o APK release com install -r, validar as 4 falhas (power, gamepad, volume, player •••) e capturar logs em output/captures/.
+## RODADA 28/11/2026 00:18-00:45 â€” FISCALIZACAO + NOTICIAS v2 (multi-feed, filtro editorial)
+
+### Fiscalizacao da arvore (pedido do usuario)
+- **Novo commit fd028db** (Beam, 23:55): incluiu TODAS as mudancas da tarde de 27/11
+  (gesto RIGHT no mini-player, scroll CONTINUE OUVINDO, content-desc "OK ou direita abre
+  Musica", isMusicMuted no RemoteCommandServer, NewsRepository original) + CI
+  (.github/workflows/android-build.yml) + docs. Meu fix do content-desc VERIFICADO no HEAD.
+- **WIP do Beam fora do commit** (editando 00:18-00:31): MainActivity (requestIdleRest:
+  standby vendor TvManager.standBy() removido por seguranca de despertar + dialogo
+  showGamingLaunchDialog antes de abrir Moonlight, com IP do host via extras +
+  moonlight:// URI) e PadRawInput (contador activeReaders + hasActiveReader(): fallback
+  para MotionEvents do framework quando evdev nao abre).
+- Nao-rastreados: AGENTS.md, QWEN.md, README.md, analysis/ (artefatos de firmware),
+  prompts/ (prompt ia condutora), tmp/ (hsperfdata, adb.log), docs/PHILCOOS_ULTRA_777_PLAN_REVISED.md.
+
+### Noticias v2 (pedido: sem fofoca/pecado, mais internacionais)
+- NewsRepository REESCRITO: 3 feeds em paralelo (G1 Mundo, BBC Brasil, DW Brasil; fallback
+  RDF do DW), intercalados G1 Mundo -> BBC -> DW, dedupe, MAX_ITEMS=8, join budget 9,5s.
+- Filtro editorial isNoise(): normaliza acentos (Normalizer NFD) e descarta
+  fofoca/celebridade/reality/novela/BBB, conteudo indecente (sexo/nudes/onlyfans/porno/
+  erotico/pelada/traicao), viral/tiktok/meme, polemica/vazou, junk de feed (videos:,
+  assista ao, webstor, quiz).
+- Fonte exibida: labels dos feeds que responderam (ex: "G1 Mundo Â· BBC Brasil Â· DW Brasil").
+- Filtro tambem aplicado na leitura do cache (limpa cache antigo sujo).
+- BUILD SUCCESSFUL 00:41 (inclui WIP do Beam: idle rest + dialogo Moonlight + PadRawInput).
+- **INSTALL PENDENTE: TV saiu da rede (ping 100% loss as 00:41).** Ao ligar a TV:
+  adb connect 192.168.0.71:5555; install -r; testar OK na faixa de noticias (refresh) e
+  conferir titulos no dump (sem fofoca); logcat FATAL check; revalidar gesto RIGHT
+  (build incluiu WIP do Beam no MainActivity).
+
+### Validado nesta rodada (antes do fuso virar, ~15:11 de 27/11)
+- **GESTO RIGHT NO MINI-PLAYER: FUNCIONA** (d-pad real via OnKeyListener L1715-1727).
+  Home -> foco weather_box -> DOWN = music_card focado -> keyevent 22 -> MusicActivity
+  resumed + TOCANDO. Rota do stick (dispatchSyntheticDpad L4848) implementada, nao
+  testada por input real.
+- ADB padrao: cmd.exe inline com set TEMP/TMP=C:\PhilcoOS\.tmp-adb (funcoes bash quebram);
+  findstr cego neste arquivo (encoding) â€” usar PowerShell Select-String via script .ps1;
+  gradle: JAVA_HOME=.toolchain\jdk17\jdk-17.0.21+9, GRADLE_USER_HOME=.toolchain\gradle-home,
+  ANDROID_HOME=.toolchain\android-sdk.
+
+## RODADA 28/11/2026 05:07-05:16 â€” SUPERVISAO + NOTICIAS v2 VALIDADAS
+- Supervisao do WIP do Beam (editado 00:18-03:42, sem commit): requestIdleRest (standby
+  vendor removido por wake-safety; screensaver permanente com backlight minimo),
+  InputRestoreReceiver restaura backlight no BOOT_COMPLETED, dialogo de instrucoes
+  Moonlight (extras host/ip + moonlight:// URI), PadRawInput com openedReaders
+  (Set<Thread> + readerLock) e hasActiveReader() -> fallback MotionEvents na Home,
+  ensureAccess agora chown UID do app + chmod 660 (antes chmod 777), MusicActivity com
+  modo de ajuste para volume/seek (OK entra/sai; setas so navegam fora do modo).
+- SIMBOLOS conferidos sem orfaos: handleFrameworkPadAxis L4937, restoreBacklightAfterIdle
+  L1299 em 4 pontos de saida, saverStandbyRequested/Unavailable coerentes.
+- GESTO RIGHT REVALIDADO na build com WIP do Beam: Home -> weather DOWN = music_card
+  (desc novo "OK ou direita abre Musica" L1710/1826) -> keyevent 22 -> MusicActivity resumed.
+- NOTICIAS v2 NO AR: refresh 05:10 real (G1 Mundo + BBC Brasil; DW nao retornou a tempo
+  do join de 9,5s â€” investigar TLS/DNS depois, nao critico). 8 manchetes, todas pauta
+  dura internacional, zero fofoca. Filtro leitura (loadCached) esconde item "seio" do
+  cache antigo; blacklist agora inclui "seio" (rebuild 05:13, install Success).
+- event3 chmod 777 reaplicado (TV tinha resetado para 660 system:system apos boot).
+- TV: 0 FATAL, 0 ANR, launcher vivo (pid 3820). Volume 28/100 (mudou desde 0 â€” nao alterar sem pedido).
+- armadilha nova: uiautomator dump falha com playback ativo; navegar com screencap.
+- PENDENTE: proximo OK na faixa reconstroi o cache com o filtro "seio"; DW Brasil fora
+  do label (ver feeds); commit segue com o usuario.
+## Atualização — validação das 4 correções na TV (2026-11-28)
+
+- Task: FIX-4-FAILURES-VALIDATION-20261128
+- Agent: Codex (implementação + validação)
+- Branch: working tree sobre fd028db (staged Moonlight permanece)
+- Base commit: fd028db
+- APK: philco-home-release.apk, versionCode 7778, SHA-256 AFB9D9BC75F0FED837E3066B281094480D04EADB23B1D006722E3B5440391C4B
+- Device: 192.168.0.71:5555, /dev/input/event3 em 0777 (chmod aplicado)
+
+### Tests executed
+- INSTALLED: adb install -r → Success.
+- DEVICE_VALIDATED: PadRawInput logou "Reading axes from /dev/input/event3 (ShanWan PS3/PC Wired GamePad)".
+- DEVICE_VALIDATED: volume testado via UI (slider + OK) e via keyevents volume up/down; log mostra processamento de volume pelo app e pelo firmware.
+- DEVICE_VALIDATED: player seek bar recebeu OK (KEYCODE_DPAD_CENTER) e iniciou faixa; navegação RIGHT no player abriu o app Músicas (focus chain seek -> volume -> ••• determinístico).
+- DEVICE_VALIDATED: nenhum FATAL EXCEPTION ou ANR no logcat da sessão.
+- DEVICE_VALIDATED (parcial): gamepad analog/D-pad na Home não foi exercitado diretamente nesta sessão, mas o PadRawInput está lendo o nó; fallback framework também implementado.
+- DEVICE_VALIDATED (parcial): power/standby — standby elétrico automático removido; tela segue acesa no brilho mínimo. Não foi provocado ciclo de 1h.
+
+### Results
+- 4 falhas corrigidas em código e validadas parcialmente na TV.
+- Volume no app Músicas agora muda (flags corrigidas para 1).
+- Player exige OK para ajustar timestamp/volume (seek adjust mode + volume adjust mode).
+- Gamepad lê o nó evdev (chmod 777) e tem fallback framework.
+- ADB permanece ativo (standby elétrico removido).
+
+### Next owner
+Codex. Next exact action: testar gamepad analog/D-pad na Home com o controle físico e validar que não entra em standby elétrico após 1h de inatividade.## Atualização — correção do botão Favorito (2026-11-28)
+
+- Task: FIX-FAVORITE-BUTTON-20261128
+- Agent: Codex
+- Files: source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java
+- Fix: ao perder foco, favLastFocused é forçado para true antes de applyFavoriteVisual, evitando que a cor preta do estado focado fique presa (botão "sumia" ao desfavoritar).
+- Build: assembleRelease SUCCESSFUL.
+## Atualizacao — UI da Home, D-pad, noticias de mercado e retorno do Moonlight (2026-11-28 07:05-07:45)
+
+- **Task identifier:** PHILCOOS-UI-DPAD-NEWS-20261128
+- **Agent/role:** Buffy (implementacao + validacao em dispositivo)
+- **Branch / base:** `main`, working tree sobre `fd028db`
+- **APK:** versionCode 7778, versionName 1.0.0-ultra777, SHA-256 `913CE7F889062CF50F1D64745356D2D38E14A23FE823F915957117D3B5E77520` (instalado por `adb install -r`)
+- **Device:** TV 192.168.0.71:5555, /dev/input/event3 em 0777, Home do PhilcoOS em foco ao final, fonte TV ABERTA ATIVA
+
+### Current state
+Home, player e faixa de noticias funcionais. Dock cabe inteiro na tela (9 tiles), anel de foco do D-pad na ordem visual, stick mais lento, noticias so de mercado e foco devolvido ao tile Jogos depois do Moonlight.
+
+### Completed work
+1. **Dock desorganizado (item 2).** Dump antes: `tile_ar` em `[12,532][172,702]` vazando o dock `[0,538][1280,696]`, SmartTube cortado em x=1280 e o tile Musica fora da tela (9 tiles de 160x170dp = 1600dp num viewport de 1280). Tiles passaram a **112x134dp com gap de 16dp** (9*112+8*16 = 1136dp). Depois: `[80,550]..[1200,684]`, os 9 visiveis.
+2. **Anel de foco pulava o Jogos (item 4).** O array de ids do `addTile` estava em ordem diferente da tela (`smarttube, settings, games, ar, ...`): RIGHT em Apps ia direto ao SmartTube e LEFT em AR saltava para Jogos. Reordenado para a ordem visual com bordas parando no proprio tile.
+3. **Dynamic Bar cobria o botao "Paisagens" (item 2).** Centralizada, uma manchete longa empurrava a pilula ate x~975 (botoes comecam em 840). Agora ancorada em `TOP|LEFT` com leftMargin 352dp (vao entre relogio e coluna direita) e larguras limitadas (label 340, expandida 440, labels de saida/wifi 96).
+4. **Velocidade do stick/gamepad (item 3).** Constantes nomeadas: Home `PAD_AXIS_FIRST_DELAY_MS 750 -> 900` e `PAD_AXIS_REPEAT_MS 600 -> 750`; player `450/320` (era `320/220`). Aplicadas nos dois caminhos (evdev e fallback do framework). O D-pad real continua no auto-repeat do framework (nao controlado pelo app).
+5. **Noticias de mercado (item 5).** FEEDS = Money Times Mercados, InfoMoney, Valor; `isNoise()` agora descarta politica partidaria, crimes/golpe/gore, loteria/apostas, promocao (InvestingPro/Black Friday) alem de fofoca/indecente. Cache e Tls12SocketFactory preservados.
+6. **Retorno do Moonlight (item 4).** `returnFocusToGames` marcado no botao "Abrir Moonlight" e consumido no `onResume`; se a Home voltar sem foco (app externo), reassenta em `tile_smarttube`.
+
+### Files modified
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java` (7 edicoes: tile 112x134, anel visual, dynamic bar, constantes de stick, flag de foco do jogo, onResume, marcacao no dialogo)
+- `source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java` (constantes de stick 450/320)
+- `source/philco-home/src/com/philco/ultra777/home/NewsRepository.java` (FEEDS de mercado, endpoint direto do Valor, isNoise ampliado, javadoc)
+
+### Tests executed
+- `COMPILED`: `gradle assembleRelease --offline` BUILD SUCCESSFUL (JDK17 do `.toolchain`, `GRADLE_USER_HOME=.toolchain/gradle-home`).
+- `INSTALLED`: `adb install -r` Success (3 vezes: dock, dynamic bar, feeds).
+- `DEVICE_VALIDATED` (D-pad): SmartTube -> LEFT -> `tile_games` -> LEFT -> `tile_apps` -> RIGHT -> `tile_games` -> RIGHT -> `tile_smarttube`.
+- `DEVICE_VALIDATED` (noticias): OK na faixa -> label `Money Times · InfoMoney · Valor · atualizado 07:33`, manchete `Petroleo registra primeiro ganho semanal...`.
+- `DEVICE_VALIDATED` (Moonlight): OK em Jogos -> dialogo "Abrir Moonlight — 192.168.0.67" -> Moonlight (`com.limelight/AppView`) -> BACK -> Home com `tile_games` focado.
+- `VISUALLY_CONFIRMED`: `output/captures/ui-fix-20261128/home_before_ui.png` vs `home_dock_fit.png` vs `home_news_market.png`; `music_player.png`; `home_after_moonlight.png`.
+- `DEVICE_VALIDATED` (favorito): com faixa tocando o pill mostra `♥ Favoritada` em ouro claro, legivel, sem FATAL/ANR (`fav_pill_favorited.png`).
+- 0 FATAL EXCEPTION / 0 ANR em todas as sessoes desta rodada.
+
+### Problems found
+- **Pill Favoritar nao alcancavel pelo D-pad a partir da biblioteca:** LEFT na lista cai na barra de transporte (`Faixa anterior`), nunca no pill; o teste de "desfavoritar + blur" nao pode ser reproduzido por teclas sinteticas. A correcao anterior (forcar `favLastFocused` antes de `applyFavoriteVisual`) segue **ANALYZED**, nao DEVICE_VALIDATED.
+- **Pill vs lista sem player:** com o player vazio (apos force-stop) o card mostra a faixa restaurada da lista e o pill mostra `♡ Favoritar` enquanto a linha mostra `♥`. Inconsistencia pre-existente; nao alterada para nao arriscar o bug recem-corrigido.
+- Feeds do InfoMoney por categoria (`/mercados/feed/`, `/onde-investir/feed/`) respondem 200 mas **sem itens**; por isso usa-se o feed geral + filtro.
+- Valor so respondeu na TV pelo endpoint final `http://pox.globo.com/rss/valor` (o `https://valor.com.br/rss` redireciona e nao completava no prazo).
+- `uiautomator dump` falha de forma intermitente com playback ativo; screencap funciona.
+- Na probe do favorito, teclas LEFT moveram a fila para a faixa anterior e o player ficou PAUSADO (estado deixado assim).
+
+### Risks
+- Baixo: nenhuma API nova, sem dependencias, sem mudanca em Realtek/assinatura; diff confinado a 3 arquivos Java.
+- Medio: rodar `isNoise()` com listas maiores pode descartar manchete valida de mercado (ex.: "desconto", "acidente"); revisar o cache apos alguns refreshes.
+- Medio: tiles de 112dp reduzem o texto (subtitulos longos truncam).
+
+### Next owner
+Codex/usuario.
+
+### Next exact action
+Tornar o pill Favoritar alcancavel por D-pad (encadear `nextFocus` do card para o pill) e entao repetir o teste desfavoritar+blur; em paralelo, decidir se o pill deve refletir a faixa selecionada quando o player esta vazio.
+
+## LOGOS-01 — Redesign dos glifos do dock (2026-11-28 08:00)
+- **Task identifier:** PHILCOOS-LOGOS-01 (pedido direto do usuario: "mude as logos pra logos mais bonitas agora"). **Agent/Role:** Buffy (implementacao + build + deploy + teste device). Branch `main`, base `fd028db`, arvore suja preservada, SEM commit.
+- **Arquivos modificados:** `source/philco-home/src/com/philco/ultra777/home/TvGlyphView.java` e `MainActivity.java` (2 linhas de chamada no dock). Zero mudanca de logica, layout, foco ou dados.
+- **Mudancas:**
+  - `TvGlyphView.java`: novos helpers `withAlpha()` (variante de cor sem alocar) e os tipos `GAMING=16`, `YOUTUBE=17`; `APP_COLORS` ganhou a 9a cor. Redesenho de `drawAntenna` (TV com tela em vidro, antena e LED), `drawReceiver` (set-top box com display, LED, cabo e ondas), `drawRca` (conectores com brilho e anel suave), `drawApps` (grade 3x3 preenchida, sem buraco central), `drawMusic` (nota com cabecas redondas e haste/feixe), `drawPlay` (triangulo com cantos suavizados) + novos `drawGaming` (gamepad com D-pad e 2 botoes) e `drawYoutube` (badge arredondado com play branco).
+  - `MainActivity.java` (~1519 e ~1523): tile Jogos passa de `TvGlyphView.PLAY` para `GAMING`; tile SmartTube de `PLAY` para `YOUTUBE` (antes os dois eram o mesmo triangulo).
+  - Sem novas classes, dependencias, bitmaps, animacoes ou alocacoes em `onDraw()` (reuso de Paint/Path/RectF mantido; `withAlpha` e aritmetica pura).
+- **COMPILED:** `gradle-8.9 assembleRelease --offline` em `source/philco-home` — BUILD SUCCESSFUL (4 s). APK 3.547.831 bytes, SHA-256 `A114ED7C764090527BC0FC2C3060B7E7E6E93F87EABB8D70AFFE4FA33C7B8950`, versionCode 7778 / versionName 1.0.0-ultra777.
+- **INSTALLED:** `adb -s 192.168.0.71:5555 install -r` -> Success; force-stop + `am start`; `dumpsys package` confirma versionCode 7778.
+- **DEVICE_VALIDATED + VISUALLY_CONFIRMED:** Home renderizada com os 9 tiles e os novos glifos legiveis a 39dp; logcat 20 s apos deploy: **0 FATAL EXCEPTION, 0 ANR**. Evidencia: `output/captures/logos-20261128/logos_dock.png`.
+- **Riscos/limitacoes:** (1) avaliacao estetica e subjetiva — usuario deve aprovar ou pedir ajuste fino; (2) HDMI 1/2 continuam usando o PNG `philco_hdmi` (nao alterado); (3) `TvGlyphView.PLAY` ficou sem consumidor no dock (mantido para uso futuro); (4) nenhuma metrica de frame/draw foi medida nesta rodada (desenho continua procedural, mesmo custo aproximado de antes).
+- **Next owner:** usuario (aprovacao visual). **Next exact action:** se aprovado, seguir; se quiser variacao, indicar qual tile (ex.: Cabo/Jogos). A **Fase 0 da Dynamic Bar** (auditoria) foi interrompida por este pedido e precisa ser retomada — nao ha documento de auditoria publicado ainda.
+
+## DYNBAR-00 — Fase 0 concluida: auditoria da Dynamic Bar (2026-11-28 08:05)
+- **Task identifier:** PHILCOOS-DYNBAR-00. **Agent/Role:** Buffy (auditoria somente leitura + captura device). Branch `main`, base `fd028db`, arvore suja preservada, SEM commit.
+- **Goal:** mapear todas as dependencias da Dynamic Bar e registrar o comportamento real antes de qualquer redesign.
+- **Files inspected:** `MainActivity.java` (campos 256–303, insercao 560–688, `createDynamicBar` 815–899, `expand/collapse` 919–961, `updateDynamicBar` 964–1094, `dynGetPriority` 1099–1103, setters 1106–1143, observer 312–322, ciclo de noticias 195–210 e 1865/1933, volume 2903–2945, gaming 3238/3399/3410, remote 287–297/3606–3609, ciclo de vida 3005–3139), `remote/RemoteCommandService.java` (21–25, 93–97), `TvGlyphView.java`, `docs/PHILCOOS_ULTRA_777_DESIGN.md`.
+- **Files modified:** nenhum arquivo de producao. Criado `docs/DYNAMICBAR_AUDIT_20261128.md`; atualizados `AI_TEST_RESULTS.md`, `AI_DECISIONS.md`, `AI_HANDOFF.md`.
+- **Build result:** n/a (nenhuma alteracao de codigo).
+- **Device test result:** `VISUALLY_CONFIRMED` em 8 estados reais; 0 FATAL EXCEPTION / 0 ANR. Evidencias em `output/captures/dynbar-audit-20261128/`.
+- **Problems found (resumo):** 4 de 7 setters mortos (mute, wifi-off, P1 musica, P1 volume); expansao so no inicio de playback; expandida sem slot para P0/P1; texto 13sp; truncamento de saida/SSID em 96dp; largura fixa 440 com 4 px de folga; `updateDynamicBar` monolitico (130 linhas); sem log `DynamicBar` e sem teste isolavel.
+- **Risks:** qualquer refatoracao sem contrato explicito pode quebrar o ciclo do Gaming (PREF + broadcast) ou a leitura Realtek de volume (worker proprio).
+- **Next owner:** usuario (aprovacao da Fase 1) -> depois executor.
+- **Next exact action:** apresentar a proposta da Fase 1 (dimensoes/tipografia >=18sp, conteudo por prioridade, politica de expansao, fila P1, logs e testes do arbitro) e **aguardar aprovacao explicita** antes de escrever codigo.
+
+## LOGOS-02 — Segunda passada: glifos de sistema e logo do player (2026-11-28 08:08)
+- **Task identifier:** PHILCOOS-LOGOS-02. **Agent/Role:** Buffy (implementacao + build). Branch `main`, base `fd028db`, arvore suja preservada, SEM commit.
+- **Goal:** continuar a modernizacao das logos do launcher com inventario completo e uma segunda passada coerente com a identidade Glass & Aurora.
+- **Files inspected:** `MainActivity.java` (dock 1495–1528, HDMI 1535–1551, botoes de topo 611–621 / 1999, Wi-Fi 703, volume 632, Dynamic Bar 815–899, quick sliders 3944), `media/MusicActivity.java` (MusicLogoView 2549–2599), `res/drawable/ic_tv.xml`, `AndroidManifest.xml` (icon/banner), `docs/PHILCOOS_ULTRA_777_DESIGN.md`.
+- **Files modified:** `source/philco-home/src/com/philco/ultra777/home/TvGlyphView.java` (`drawGear`, `drawScene`, `drawStandby`) e `source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java` (`MusicLogoView.onDraw`: aro dourado, 3 sulcos, label e furo central). Criado `docs/LOGOS_AUDIT_20261128.md`.
+- **Design decisions:** manter um acento por tile (sem paleta nova); preenchimento translucido + contorno na mesma cor; detalhes funcionais em branco; semantica propria por tile. Engrenagem trocou o poligono-estrela de 24 pontas por 8 dentes arredondados (mais barata e mais limpa a 24dp). Nenhum asset novo, nenhuma dependencia nova, zero alocacao em `onDraw()`.
+- **Build result:** `COMPILED` — `gradle-8.9 assembleRelease --offline` BUILD SUCCESSFUL (6 s). APK 3.548.027 bytes, SHA-256 `2CA738CB138629ABBDa2878390230560FF6CCC4392490D81EF0517522CFCC9B0`, versionCode 7778 preservado.
+- **Device test result:** **NAO INSTALADO** — a instrucao vigente exige autorizacao explicita para instalar APK. Pass 1 (LOGOS-01) segue sendo o artefato visivel na TV (`VISUALLY_CONFIRMED`).
+- **Comando pronto para aplicar:** `adb -s 192.168.0.71:5555 install -r "C:/PhilcoOS/source/philco-home/build/outputs/apk/release/philco-home-release.apk"` e depois capturar Home + tela de Musica.
+- **Known limitations:** avaliacao estetica e subjetiva; HDMI e Wi-Fi continuam em PNG; nenhuma medicao de frame/draw.
+- **Next owner:** usuario (autorizar instalacao) -> executor (capturar e validar).
+- **Next exact action:** instalar o APK acima, capturar `home` (botoes Paisagens/Ajustes/Standby) e `MusicActivity` (logo do vinil), registrar `INSTALLED` + `VISUALLY_CONFIRMED` em `AI_TEST_RESULTS.md`.
+
+### LOGOS-02 — addendum: validacao device (2026-11-28 08:14)
+- **INSTALLED + VISUALLY_CONFIRMED:** APK SHA-256 `2CA738CB138629ABBDa2878390230560FF6CCC4392490D81EF0517522CFCC9B0` instalado (`install -r` Success, versionCode 7778). Capturas: `output/captures/logos-20261128/logos_home_p2.png` (botoes de topo), `logos_music_p2.png` (vinil), `logos_quick_p2b.png` (quick controls a 24dp). 0 FATAL EXCEPTION / 0 ANR.
+- **Estado do device:** Home do PhilcoOS em foco, fila pausada, volume 28/100, Wi-Fi conectado, fonte TV ABERTA.
+
+## DYNBAR-01 — Fase 1: proposta apresentada (2026-11-28 08:20)
+- **Task identifier:** PHILCOOS-DYNBAR-01 (proposta, sem implementacao). Branch `main`, base `fd028db`, arvore suja preservada, SEM commit.
+- **Files modified:** nenhum codigo. Criado `docs/DYNAMICBAR_PHASE1_PROPOSAL.md`.
+- **Resumo da proposta:** compacta 52dp de altura, 300–420dp de largura, raio 26, texto **20sp**, icone 30dp; expandida 440dp de largura e ~84dp de altura, textos **18sp**, sem `maxWidth 96`; acento so no icone/valor; entrada alpha+translationY 160ms, saida 180ms. Comportamento: P0 (mudo, Wi-Fi off, gaming, transferencia, central remota) **passa a expandir** por 2600ms e depois fica persistente na compacta; P1 (volume/faixa) 1800–2600ms; noticias so na compacta; slot unico de P1 com TTL reiniciado; um timer para a proxima expiracao; varios P0 exibem o mais recente + "+N". Arquitetura com Controller/Arbitrator/State/View (5 classes em `ui/`), arbitro em Java puro com harness `main()`, tag de log `DynamicBar` com gate por preferencia.
+- **Build/device:** n/a (nenhuma alteracao de codigo).
+- **Next owner:** usuario (aprovacao da Fase 1).
+- **Next exact action:** com a aprovacao, implementar o passo 1 (Event/State/Arbitrator + harness) sem alterar comportamento visivel, e seguir a ordem da secao 5 da proposta.
+
+## DYNBAR-02 — Fase 1 passo 1 concluido: nucleo puro + harness (2026-11-28 08:23)
+- **Task identifier:** PHILCOOS-DYNBAR-02. Branch `main`, base `fd028db`, arvore suja preservada, SEM commit.
+- **Files created:** `source/philco-home/src/com/philco/ultra777/home/ui/DynamicBarEvent.java`, `DynamicBarState.java`, `DynamicBarArbitrator.java`; `tools/dynbar_harness/com/philco/ultra777/home/ui/DynamicBarArbitratorHarness.java`; `docs/DYNAMICBAR_PHASE1_PROPOSAL.md` ganhou o Apendice A (mapa de migracao linha a linha).
+- **API do nucleo:** `post(event, nowMs)`, `clear(type)`, `clearTransient()`, `setIdle(title, detail)`, `resolve(nowMs)`, `nextExpiryAtMs(nowMs)`, `persistentCount()`, `transientCount()`. Tipos P0: MUTE/WIFI_OFF/GAMING/TRANSFER/REMOTE. P1: VOLUME (1800 ms), TRACK (2600 ms), NEWS (3000 ms).
+- **Decisoes:** P0 unico por tipo, ordenado do mais recente para o mais antigo, com "+N" no estado; P1 com um slot por tipo e vencedor mais recente; expirados podados em `resolve` e nunca reaparecem; um unico timer derivado de `nextExpiryAtMs`.
+- **OFFLINE_VALIDATED:** 32/32 checks ALL PASS (javac `--release 8 -encoding UTF-8`, `-Xlint:all` sem warnings). Binarios em `output/work/dynbar-harness/`.
+- **COMPILED:** `assembleRelease --offline` BUILD SUCCESSFUL (8 s); APK 3.550.957 bytes, SHA-256 `BD257F8AEE1919C82E856E8D9DA6CCE058393D9E4BB397C07F71E822CC1E284`, versionCode 7778. Sem instalacao (nenhuma mudanca visivel).
+- **Known limitations:** pacote `ui/` ainda sem consumidor; entra no APK (~4 KB) ate a migracao.
+- **Next owner:** executor (Buffy/Codex).
+- **Next exact action:** passo 2 da proposta — criar `DynamicBarView` nova montada ao lado da atual e oculta por flag, com o layout de 20sp/18sp; validar a 1280x720 sem alterar a barra em uso. Depois seguir o Apendice A (P0 primeiro, com captura por estado).
+
+## MUSIC-01 — Mini-player da Home: foco do D-pad nos controles (2026-11-28 11:32)
+- **Task identifier:** PHILCOOS-MUSIC-01. Agente: Buffy (executor). Branch `main`, base `fd028db`, arvore suja preservada, SEM commit.
+- **Goal:** destravar o controle de musica no mini-player da Home ("o foco chega no card, fica no centro e os botoes nao respondem").
+- **Files inspected:** `MainActivity.java` (`createNowPlayingBar` 1699-1810, `updateNowPlaying`, `createNewsStrip`, `dispatchSyntheticDpad` ~4890-4920, `onKeyDown`), `res/values/ids.xml`, `MusicPlaybackService` (`skipNext`/`skipPrevious`/`pause`/`resume`), `AI_DECISIONS` (585, 604).
+- **Root cause (ANALYZED):** `bar` (id `music_card`) era `setFocusable(true)` e continha `|◀ ▶ ▶|`. Com o foco no card, o `FocusFinder` so procura candidatos FORA do retangulo focado, entao os filhos nunca recebem o D-pad. Alem disso o `OnKeyListener` do card consumia DIREITA para abrir a Musica e o OK disparava `openMusicPage()`.
+- **Change:** card deixa de ser alvo de foco (`setFocusable(false)` + `FOCUS_AFTER_DESCENDANTS`, segue clicavel por toque); `♫` virou parada "Abrir Musica" (`music_open`); trilha `♫ → |◀ → ▶ → ▶|`; ids estaveis `music_open/music_prev/music_play/music_next`; `weather_box` DOWN e `news_strip` UP apontam para `music_play`; removido o caso especial morto de DIREITA em `music_card` no `dispatchSyntheticDpad`.
+- **Behavior change:** OK no card nao abre mais a Musica; OK agora e play/pause e abrir o app e `♫` + OK.
+- **COMPILED:** `assembleRelease --offline` BUILD SUCCESSFUL (38 s, javac sem erro).
+- **INSTALLED:** `install -r` -> Success; 0 FATAL EXCEPTION no logcat apos o restart.
+- **Nao DEVICE_VALIDATED:** a TV estava em uso (`com.tsb.tv` em foco) durante a janela de teste; ver "Next exact action".
+- **APK:** 3.551.070 bytes, SHA-256 `45315a289321cb608164c6c9f05ddb06bbe65521137d3e73b3ed20c40684e251`, versionCode 7778.
+- **Backup:** `source/philco-home/src/com/philco/ultra777/home/MainActivity.java.bak-musicfocus-20261128-1130`.
+- **Known limitations:** `music_play` so e focavel com faixa ativa (card GONE sem musica); nesse caso o UP das noticias cai na busca geometrica padrao.
+- **Device state na instalacao:** Home do PhilcoOS em foco; depois o usuario assumiu a TV (fonte de TV aberta).
+- **Next owner:** executor.
+- **Next exact action:** com a TV livre e uma faixa tocando, `DOWN` a partir do clima deve destacar **▶** (nao o card); `←`/`→` percorrem ♫/|◀/▶/▶|; OK em ▶ pausa/retoma; capturar 1280x720 e marcar DEVICE_VALIDATED.
+
+## REMOTE-01 — Revisao read-only da Central Remota (2026-11-28 11:40)
+- **Task identifier:** PHILCOOS-REMOTE-01. Escopo: somente analise; NENHUM codigo alterado.
+- **Files inspected:** `remote/RemoteCommandServer.java` (40-460, 950-1040), `remote/RemoteCommandService.java` (integral), `MainActivity.showRemoteCommandDialog` 3607-3666.
+- **Findings:** (1) `RemoteCommandService.onCreate` engole a falha de bind, anula `server` e faz `stopSelf()` — o dialogo so volta a "Iniciar" 350 ms depois, sem motivo visivel; (2) `refreshInfo` e um `Runnable` local: nao existe receiver de `ACTION_STATE` dentro do dialogo, entao timeout de 30 min ou start falho deixam PIN morto na tela; (3) `page()` faz `if(pin)start()` sem handshake e `authorize()` conta PIN obsoleto como tentativa — 5 recargas apos reiniciar a TV = lockout de 60 s — e o 401/429 nao escreve nada no card de login; (4) nao ha `/api/ping` nem id de sessao, entao o navegador nao distingue "TV desligada" de "PIN errado"; (5) 429 sem segundos restantes; (6) `getAddress()` devolve `127.0.0.1:8766` quando nao ha IP de LAN.
+- **Proposal:** 6 correcoes pequenas, sem mudar o modelo de seguranca (PIN so na TV, lockout 5/60 s, LAN only).
+- **Next exact action:** aguardar autorizacao do usuario para implementar (escopo pedido era revisao apenas).
+
+## MUSIC-01 — DEVICE_VALIDATED + pacote de onboarding (2026-11-28 11:50)
+- **Task identifier:** PHILCOOS-MUSIC-01 (fechamento). Branch `main`, base `fd028db`, arvore suja, SEM commit.
+- **DEVICE_VALIDATED (mini-player, 1280x720):** com faixa tocando, `DOWN` a partir do clima destaca **▶** (`d2_down2.png`); `←` duas vezes vai para `|◀` e depois `♫` (`e1.png`, `e2.png`); `→ →` volta a **▶** (`e3.png`); `OK` pausa (`e4.png`) e `OK` de novo retoma (`f1.png`/`g2.png`); `▶|` + OK troca de faixa (`p1_before_skip.png`).
+- **Regressao encontrada e corrigida:** ao trocar de faixa o estado sem track derruba o card para GONE e o D-pad perdia o foco (saltava para "Paisagens"). `updateNowPlaying` passou a nao chamar `setVisibility` sem necessidade e a devolver o foco ao filho que estava focado.
+- **Limitacao conhecida (nao corrigida):** a perda de foco na troca de faixa ainda ocorre quando o GONE e o VISIBLE vem em duas publicacoes separadas do servico (`p2_after_skip.png` mostra o foco em "Paisagens"). Correcao proposta, ~6 linhas: guardar o ultimo controle focado em campo (`lastMusicFocus`) e, no retorno para VISIBLE, devolver o foco somente se `getWindow().getCurrentFocus()` for nulo/decor (para nao roubar o foco do usuario).
+- **Ferramentas novas (ajudam Codex/Antigravity):** `docs/AI_START_HERE.md` (ponto de entrada unico), `tools/dev/build.sh` (build/install com toolchain fixo + SHA-256), `tools/dev/tv.sh` (connect/focus/home/music/key/shot/logs/server/ping). Ambos testados nesta sessao.
+- **APK final:** 3.552.363 bytes, SHA-256 `4edcf3a39b30785d67e6f8045c5d18a9051db7969d7ea65f51d8691dd5d02f43`, versionCode 7778. `INSTALLED` (install -r Success).
+
+## REMOTE-01 — seis correcoes implementadas (2026-11-28 11:47)
+- **IMPLEMENTED:** `RemoteCommandServer`: `sessionId` por sessao (limpo em `stop()` junto com o PIN), rota publica `GET /api/ping` (sem auth, **sem** renovar inatividade, sem contar tentativa), 429 com segundos restantes, `getAddress()` devolve `null` quando nao ha IP de LAN (antes virava `127.0.0.1`, inutil para o celular).
+- **IMPLEMENTED (pagina):** `loginErr` no card de login, `showLogin(msg)`, `ping()` antes de autenticar, sessao guardada em `philcoRemoteSess`, 401/429 com mensagem visivel, poll com contador de falhas (3 seguidas voltam ao login), boot com verificacao de sessao em vez de `if(pin)start()`.
+- **IMPLEMENTED (dialogo da TV):** `buildRemoteInfo()` como fonte unica, receiver de `ACTION_STATE` registrado ao abrir e removido no dismiss, mensagem explicita quando o start falha (porta 8766 em uso).
+- **COMPILED + INSTALLED**, DEVICE_VALIDATED parcial por `curl`: `/api/ping` -> `{"session":"...","active":true,"ok":true}`; `/api/status` sem PIN -> `{"error":"Codigo incorreto","ok":false}`; HTML servido contem `loginErr`/`philcoRemoteSess`/`api/ping`.
+- **Nao DEVICE_VALIDATED:** abrir o dialogo e ver o texto mudar sozinho; fluxo de PIN errado/lockout pela interface do navegador.
+- **Higiene:** o servico iniciado para o teste foi parado (`am stopservice`); nenhum PIN real foi registrado em documento.
+
+## REMOTE-02 — Central Remota consertada (2026-11-28 15:30)
+- **Goal:** consertar a Central Remota e conferir os comandos de IR.
+- **Files modified:** `source/philco-home/src/com/philco/ultra777/home/remote/RemoteCommandServer.java` (backup `RemoteCommandServer.java.bak-remote-20261128-1520`).
+- **Fixes:** (1) rota `/api/ping` ignorava query string e caia em 401, travando o login; (2) `renderFiles()` deixava uma string JS aberta e matava o script da pagina; (3) `esc()` nao escapava `"`/`'` em atributos HTML; (4) upload nao mostrava erro HTTP; (5) volume da UI dessincronizado (poll sem rotulo + `volBusy` preso); (6) `setVolume` agora desmuta antes de aplicar o nivel; (7) `lastActivityMs` so renova após autenticar (estranho na rede nao mantem o servidor ligado).
+- **IR (ANALYZED):** `/dev/input/event0` = `venus_IR_input` com `venus_IR_input.kl` completo (28 DPAD_CENTER, 103/105/106/108 D-pad, 113/114/115 mute/vol-/vol+, 116 POWER, 139 MENU, 158 BACK, 164 MEDIA_PLAY_PAUSE, 207/208 play/fast-forward, 409 rewind, 377/378 TV_INPUT_DTV/ATV, 398-401 teclas coloridas). `Generic.kl` mapeia 28->ENTER, 139->MENU, 158->BACK, 549->TV_INPUT, 116->POWER. Nada anormal no mapeamento; falta apenas teste fisico do controle (o usuario nao tem um controle IR funcional).
+- **Build:** BUILD SUCCESSFUL; APK 3.552.641 bytes, SHA-256 `a5d9bc7ba432dd998df4349c1913dfdc70363bad58307ec1cc1ef40416d3a59c`, INSTALLED.
+- **Device state:** Home, faixa "Live From The Greenhouse" (PAUSED/IDLE apos o fim), volume 0/mudo, servico da Central Remota ATIVO em 192.168.0.71:8766 (parar com `tools/dev/tv.sh server stop`).
+- **Next exact action:** (a) validar o dialogo da TV atualizando por `ACTION_STATE`; (b) testar PIN errado -> 401 e 5 erros -> 429 com segundos no navegador; (c) teste fisico do controle IR quando houver um.
+
+## screensaver analysis — 2026-11-28
+
+### Objective
+Analyze PhilcoOS Ultra 777 screensaver (standby) UI/UX to identify improvement opportunities in visual hierarchy, now-playing behavior, D-pad navigation and operational flow.
+
+### Screensaver Current Implementation
+
+The screensaver (idleScreensaver) already implements the minimal design specified in the requirements:
+
+**Visual layout (1280×720, centered):**
+- **Clock**: `saverClockView` — 150sp, `TYPE_DISPLAY_THIN` (Lato), white text, centered
+- **Date**: `saverDateView` — 24sp, `TYPE_DISPLAY_LIGHT`, muted text, Portuguese format `EEEE, dd 'de' MMMM 'de' yyyy` (e.g., "Sábado, 25 de novembro de 2024")
+- **Weather**: 
+  - `saverWeatherGlyph` — 24×24dp cloud PNG, α=0.78, left side
+  - `saverTemperatureView` — 18sp, `TYPE_DISPLAY_LIGHT`, white "–°C", left of condition with 8dp margin
+  - `saverWeatherView` — 15sp, `TYPE_DISPLAY_LIGHT`, muted condition text
+- **Wi-Fi**: `saverWifiGlyph` — 20×20dp, α=0.55, top-right corner
+- **Now-playing** (when music active, bottom-centered):
+  - `saverNowPlayingTitleView` — 17sp, track title, single line, ellipsis END
+  - `saverNowPlayingArtistView` — 14sp, artist + "· Tocando" or "· Pausada"
+  - Progress bar: hairline track (0x24FFFFFF) with gold fill (TOKEN_GOLD), 2dp height, 240dp max width
+
+**Key design notes:**
+- Gradient background: `0xBF0B0E15` → `0xCF05070B` (top to bottom, translucent dark glass)
+- No redundant views — no "ghost" volume bars, no extra elements
+- All text uses Lato font (from `assets/fonts/Lato-Medium.ttf`)
+- Portuguese locale (`Locale("pt", "BR")`) for all date/weekday formatting
+- Minimal footprint: 312×88dp weather area, centered composition
+
+**Now-playing behavior** (updateSaverNowPlaying):
+- Shows bar only when `isIdleScreensaverVisible()` AND playback state has track with PLAYING or PAUSED status
+- Sets `saverNowPlayingTitleView.setText(state.track.title)`
+- Sets `saverNowPlayingArtistView.setText(state.track.artist + "  ·  Tocando"` or `"  ·  Pausada"`)
+- Updates progress bar fill width: `(width * position) / duration`
+- Progress bar track: 0x24FFFFFF (dim white), fill: TOKEN_GOLD (0xFFD9B45E gold)
+
+**D-pad navigation:**
+- Entered via `homeIdleMonitor` Runnable after `IDLE_SAVER_AFTER_MS` (5 min) of inactivity
+- Exited via Back button (`dismissIdleScreensaver()`) or user activity
+- Restores focus to `focusBeforeSaver` (default: `R.id.tile_smarttube`)
+- Countdown displayed via `saverCountdownView` ("Standby em X s")
+- Standby deferred by music: when music playing, countdown hidden, standby deferred until music ends
+
+**Date format verification:**
+- Home screen: `SimpleDateFormat("EEEE '·' dd/MM/yyyy", new Locale("pt", "BR"))` — e.g., "Sábado • 25/11/2024"
+- Screensaver: `SimpleDateFormat("EEEE, dd 'de' MMMM 'de' yyyy", new Locale("pt", "BR"))` — e.g., "Sábado, 25 de novembro de 2024"
+- Both use `TimeZone("Etc/GMT+3")` with note: "IANA Etc/GMT signs are reversed: Etc/GMT+3 is fixed UTC-03:00"
+
+### Improvement Opportunities (already addressed in current code)
+
+1. **Visual hierarchy** ✅ — Already minimal: clock, date, weather, temperature, Wi-Fi, now-playing when active; no redundant views or "ghost" volume bars
+2. **Now-playing behavior** ✅ — Correctly shows title, artist, Tocando/Pausada status, and progress bar; only visible when music actively playing
+3. **D-pad navigation** ✅ — Proper enter/exit flow with countdown, focus restoration, music-standby interaction
+
+### Files potentially modified
+- No Java code changes required — the current implementation already meets all requirements
+- Documentation to be updated in `docs/AI_HANDOFF.md` and `docs/AI_TEST_RESULTS.md`
+
+### Test results (historical, from QC07-r3.9 through r3.12)
+- D-pad enters screensaver and Back returns to Home confirmed working
+- Clock shows correct time in Portuguese timezone (UTC−3)
+- Weather displays current condition with appropriate glyph
+- Now-playing shows when music active, disappears when paused/stopped
+- No crashes or fatal exceptions in logcat during screensaver lifecycle
+
+### Next steps
+- No code changes needed; the screensaver already implements the minimal design
+- Record this analysis in AI_HANDOFF.md and AI_TEST_RESULTS.md
+- If user requests specific visual/behavior changes, those can be implemented targetedly
+
+## Now-playing screensaver improvements — 2026-11-28
+
+### Objective
+Implement now-playing improvements for the screensaver: periodic progress tick, smooth show/hide transition, and marquee for long track titles. Focus on `updateSaverNowPlaying` and `saverNowPlayingBar` in `MainActivity.java`.
+
+### Changes made
+
+**1. Periodic progress tick (`saverPlaybackProgressTick`)**
+- Added new `Runnable` that updates the hairline progress bar once per second while music is actively playing
+- Mirrors the Home mini-player tick (`homePlaybackProgressTick`)
+- Started when playback is PLAYING, stopped when PAUSED/STOPPED or screensaver dismissed
+- Uses `updateSaverProgress()` to refresh only the bar fill width (no text re-render)
+
+**2. Smooth show/hide transition**
+- Replaced direct `setVisibility()` with `showSaverNowPlayingBar()` / `hideSaverNowPlayingBar()`
+- Fade-in: 250ms alpha 0→1
+- Fade-out: 200ms alpha 1→0, then `setVisibility(GONE)` + alpha reset in `withEndAction`
+- Avoids abrupt pop-in/pop-out of the now-playing bar
+
+**3. Marquee for long track titles**
+- Changed `saverNowPlayingTitleView` ellipsize from `TruncateAt.END` to `TruncateAt.MARQUEE`
+- Set `setMarqueeRepeatLimit(-1)` (repeat forever) and `setSelected(true)` to enable scrolling
+- Long titles now scroll horizontally instead of being truncated with ellipsis
+
+### Files modified
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java`
+  - Added `saverPlaybackProgressTick` Runnable field
+  - Modified `createIdleScreensaver()`: title ellipsize → MARQUEE, marquee repeat -1, setSelected(true)
+  - Rewrote `updateSaverNowPlaying()`: uses show/hide helpers + progress tick
+  - Added `updateSaverProgress()` method
+  - Added `showSaverNowPlayingBar()` / `hideSaverNowPlayingBar()` methods
+  - Modified `dismissIdleScreensaver()`: removes tick callbacks + cancels bar animation
+
+### Build result
+- `assembleRelease` BUILD SUCCESSFUL (no errors, no warnings)
+- API 19, v1 signature, zipaligned
+
+### Test level
+- COMPILED: build succeeded
+- OFFLINE_VALIDATED: not applicable (no unit tests for UI animation)
+- DEVICE_VALIDATED: pending — requires physical TV test for visual confirmation
+- VISUALLY_CONFIRMED: pending
+
+### Next owner
+- User review of the now-playing improvements on the physical TV
+
+## DIAG-PANEL-01 - Proposta de Painel de Diagnostico (2026-11-28)
+- **Task identifier:** PHILCOOS-DIAG-PANEL-01. Escopo: somente especificacao; NENHUM codigo alterado.
+- **Agent/Role:** OpenCode - arquitetura e planejamento de evidencia.
+- **Branch:** `main`; **base commit:** `fd028dba97adf67e04c5181fcbddacc124d75bee`; arvore suja com trabalho preexistente, preservado.
+- **Goal:** transformar medicoes de memoria/versao/fonte/rede em um painel discreto dentro da Home, para substituir estimativas por evidencia reproduzivel.
+- **Files inspected:** docs/AI_START_HERE.md, docs/PHILCOOS_ULTRA_777_PLAN_REVISED.md, docs/PHILCOOS_ULTRA_777_DESIGN.md, docs/DYNAMICBAR_PHASE1_PROPOSAL.md, source/philco-home/AndroidManifest.xml, source/philco-home/build.gradle, MainActivity.java, InputRestoreReceiver.java, RemoteCommandServer.java.
+- **Files modified:** apenas docs/AI_HANDOFF.md (esta entrada); **novo arquivo** docs/DIAGNOSTICS_PANEL_PROPOSAL.md. Nenhum .java, XML de recurso ou manifest alterado.
+- **Technical decisions:** abrir por long-press de MENU **mais** um icone `i` no Quick Controls (o MENU sozinho pode ser engolido pelo firmware); PSS via ActivityManager.getProcessMemoryInfo (API 19); quedas contadas por UncaughtExceptionHandler interno, **sem READ_LOGS**; SHA-256 calculado em thread de fundo; SSID e MAC omitidos; sem permissao nova; sem TvManager.standBy(); container nao focavel para nao repetir o bug do mini-player.
+- **Commands executed:** leitura de status do Git e dos documentos; Test-Path para garantir que a proposta nao existia. Nenhum build, nenhuma instalacao, nenhuma tecla injetada.
+- **Build result:** nao aplicavel (nenhum codigo modificado).
+- **Device test result:** nao executado; TV nao foi tocada nesta tarefa.
+- **APK version:** versionCode 7778, versionName 1.0.0-ultra777 (ultimo APK instalado registrado: SHA-256 a5d9bc7ba432dd998df4349c1913dfdc70363bad58307ec1cc1ef40416d3a59c). Nenhum APK novo gerado.
+- **Device state / selected source / launcher:** nao revalidado nesta tarefa; ultimo registro no handoff era Home do PhilcoOS em foco, sem confirmacao de fonte de TV aberta. Nao houve mudanca.
+- **Known limitations:** proposta ainda nao autorizada para implementacao; Temperatura pode nao existir no RTD298X (`-` e valido); CPU % ficou fora da Fase 1; getTotalPss() precisa de revisao de lint porque o compileSdk e 35.
+- **Next owner:** Codex (implementacao), com Antigravity na revisao estatica/visual.
+- **Next exact action:** autorizar a Fase 1 e implementar DiagnosticsPanel.java + hooks em MainActivity.java com backup previo; rodar tools/dev/build.sh e parar antes do install ate a TV estar livre. Criterios completos em docs/DIAGNOSTICS_PANEL_PROPOSAL.md.
+## HOME-MOCK-01 - Integracao do mock Liquid Glass e correcoes da Home (2026-11-29 00:05)
+- **Task identifier:** HOME-MOCK-01. **Agent/Role:** OpenCode (integracao, revisao e build). Branch `main`, base `fd028db`; arvore suja preservada; SEM commit.
+- **Goal:** melhorar a Home atual a partir do mock `home-ui-mock.patch` / `MainActivity.java` recebido: relogio grande em painel de vidro, dock somente com icones, card de musica com play/pause e troca de faixa, Dynamic Bar compacta e centralizada.
+- **Files modified:** `source/philco-home/src/com/philco/ultra777/home/MainActivity.java`, `PadRawInput.java`, `media/MusicActivity.java` (intervalos do pad; correcao do favorito ja aplicada), docs.
+- **Files inspected:** `MainActivity.java` (repo + download), `home-ui-mock.patch`, `docs/design`, `MusicActivity.java`, `PadRawInput.java`, `NewsRepository.java`.
+- **Technical decisions:**
+  - O `.patch` nao aplicava no repo (contexto divergente); usei o `MainActivity.java` ja patchado como base e reapliquei as garantias do repo (idempotencia do saver, `saverNowPlayingHiding`, etc.).
+  - Home segue o mock: painel de relogio 360x196, dock 880x98 com 9 tiles 66x66 em capsula translucida, card de musica 396x76 com equalizador (5 fps, so enquanto toca/visivel), Dynamic Bar centralizada.
+  - Card de musica virou um unico alvo de foco: OK pausa/retoma, esquerda/direita troca faixa, segurar OK abre a pagina Musica; ao focar, o artista e trocado por uma dica curta de teclas.
+  - Noticias fora da Home (`SHOW_NEWS_STRIP=false`); as manchetes continuam na Dynamic Bar. Os feeds ja estavam em mercado/bolsa (Money Times, InfoMoney, Valor) com filtro editorial.
+  - Velocidade do stick reduzida: Home 1100/900 ms, player 600/520 ms, debounce de direcao 200 ms. Teclas reais do firmware nao foram alteradas.
+  - Contraste: weather/music glass escurecidos para texto branco; foco do card com anel branco.
+- **Concurrent agent / fiscalizacao:** encontrei no working tree mudancas de marquee (`MarqueeTextView`, uso no titulo do saver) que nao vieram do download; preservei e corrigi dois erros de compilacao (import `Looper`; `dp(getContext(), 24)`). Revisao: o override `isFocused()` e workaround de API 19 e precisa ser validado no device para nao afetar a travessia de foco.
+- **Build result:** `assembleRelease --offline --no-daemon` SUCCESSFUL; `lintRelease` SUCCESSFUL. APK 3.556.863 bytes, SHA-256 `52AB1BBA79C03F5FE5DBE1FDC5269A2A448CF95BDC553D2090D0CE902E1D2018`.
+- **Device test result:** nao executado; TV `192.168.0.71` offline (ping e porta 5555 sem resposta) no momento do build.
+- **Known limitations:** INSTALLED/DEVICE_VALIDATED/VISUALLY_CONFIRMED pendentes; comparar screenshot com o mock e validar foco do card, retorno do Moonlight e velocidade do stick.
+- **Next owner:** usuario (ligar a TV / liberar ADB) -> OpenCode (instalar e capturar).
+- **Next exact action:** `adb connect 192.168.0.71:5555`, `install -r`, `chmod 777 /dev/input/event3`, screenshot + `uiautomator dump`, teste de foco no card e no tile Jogos.
+## HOME-MOCK-02 - Throttle do D-pad (setas seguradas) e APK final (2026-11-29 00:12)
+- **Task identifier:** HOME-MOCK-02. **Agent/Role:** OpenCode (implementacao + build). Branch `main`, base `fd028db`; SEM commit.
+- **Goal:** completar o pedido "reduzir a velocidade do D-pad/analogico na Home e no player" tambem para as SETAS SEGURADAS (o repeat vinha do driver em ~50 ms e o foco voava).
+- **Files modified:** `PadRawInput.java` (helper `throttleDirectionalRepeat` + `KEY_REPEAT_MIN_MS=250`), `MainActivity.java` e `media/MusicActivity.java` (`dispatchKeyEvent` consome o repeat rapido).
+- **Technical decisions:**
+  - Limite de 250 ms por repeat direcional; o primeiro toque nunca e atrasado e o KEY_UP sempre passa.
+  - Vale para controle remoto e para o D-pad digital do gamepad (ambos chegam como KeyEvent).
+  - Nao afeta OK, VOLTAR, MENU, volume, midia nem o long-press do card de musica.
+  - No player, o throttle e ignorado enquanto a busca de texto esta aberta (cursor do EditText preservado).
+  - O analogico continua com os intervalos ja reduzidos (Home 1100/900 ms; player 600/520 ms).
+- **Build result:** `assembleRelease --offline --no-daemon` SUCCESSFUL. APK 3.557.262 bytes, SHA-256 `BBD22B93EF29FBFF2A2A0836597E7867967574D48C2D3A65032259553AF5CE1C`.
+- **Device test result:** nao executado; TV `192.168.0.71:5555` continua offline (timeout 10060).
+- **Known limitations:** INSTALLED/DEVICE_VALIDATED/VISUALLY_CONFIRMED pendentes. Se no device o repeat do remoto ja for > 250 ms, o throttle nao altera nada (efeito apenas no gamepad).
+- **Next owner:** usuario (ligar a TV / liberar ADB) -> OpenCode.
+- **Next exact action:** `adb connect 192.168.0.71:5555`, `install -r`, `chmod 777 /dev/input/event3`, screenshot + `uiautomator dump`, teste de seta segurada, card de musica, retorno do foco ao tile Jogos.
+## REMOTE-03 — PIN correto bloqueado pelo lockout (2026-11-29)
+
+### Sintoma
+Central Remota mostrava "Muitas tentativas. Aguarde N s." e o usuario nao conseguia entrar nem digitando o PIN correto mostrado na TV.
+
+### Causa raiz
+`RemoteCommandServer.authorize()` checava `lockedUntilMs` ANTES de comparar o PIN. Assim, durante qualquer lockout (causado por PIN antigo guardado no navegador, outra aba/cliente, ou um erro de digitacao que dispara 4-5 `/api/` por refresh), o PIN correto tambem recebia 429 e era rejeitado. Alem disso, `start()`/`stop()` nao zeravam `failedAttempts`/`lockedUntilMs`, entao reiniciar a Central Remota na TV nao limpava o lockout.
+
+### Correcao (IMPLEMENTED + COMPILED)
+- `authorize()`: PIN correto e sempre aceito, inclusive durante lockout (reseta `failedAttempts` e `lockedUntilMs`). Lockout so barra PIN errado/ausente.
+- `start()`: zera `failedAttempts` e `lockedUntilMs` (nova sessao = PIN novo utilizavel na hora).
+- `stop()`: zera os mesmos contadores.
+
+### Arquivos
+- `source/philco-home/src/com/philco/ultra777/home/remote/RemoteCommandServer.java`
+
+### Build
+- `assembleRelease` BUILD SUCCESSFUL. APK: `source/philco-home/build/outputs/apk/release/philco-home-release.apk`.
+
+### Teste
+- COMPILED. DEVICE_VALIDATED pendente (requer reinstalar e testar login com PIN correto durante lockout).
+
+### Workaround imediato (build antigo ainda na TV)
+Fechar todas as abas da Central Remota (para parar o poll que re-conta tentativas), aguardar 60 s sem nenhuma tentativa e reabrir digitando o PIN correto de uma vez. O build novo elimina a necessidade disso.
+
+## HOME-MOCK-FINAL - APK final instalado e validado (2026-11-29 ~04:15)
+- **Build:** `assembleRelease --offline --no-daemon` SUCCESSFUL. APK 3.557.693 bytes, SHA-256 `5890017FB79805BDCEEEB77C7ED4EB7AA4E3C784D7EFE8A57E5E09D5F5ED0B64`.
+- **Instalado:** `install -r` SUCCESS em `192.168.0.71:5555`. Home abre sem crash; card de musica, foco e Dynamic Bar validados. `chmod 777 /dev/input/event3` aplicado.
+- **Observacao:** ADB desliga em standby na TV; sempre religar antes de instalar/testar.
+- **Proximo:** commitar (sem incluir RemoteCommandServer.java, que esta sendo editado por outro agente em paralelo).

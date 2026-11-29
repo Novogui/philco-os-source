@@ -11,10 +11,11 @@ import android.view.View;
 final class TvGlyphView extends View {
     static final int PLAY=0, ANTENNA=1, RECEIVER=2, RCA=3, HDMI1=4, HDMI2=5,
             APPS=6, SETTINGS=7, WEATHER=8, WIFI=9, VOLUME=10, SCENE=11,
-            BRIGHTNESS=12, BACKLIGHT=13, STANDBY=14, MUSIC=15;
+            BRIGHTNESS=12, BACKLIGHT=13, STANDBY=14, MUSIC=15, GAMING=16, YOUTUBE=17,
+            NEWS=18;
     private static final int[] RCA_COLORS={0xFFFFD34F,0xFFE95F5F,0xFF72C987};
     private static final int[] APP_COLORS={0xFFFF625E,0xFFFFC04D,0xFF55D69A,0xFF54B7F2,
-            0xFFAA7AF6,0xFFF276BC,0xFF76D6D1,0xFFE6EAFF};
+            0xFFAA7AF6,0xFFF276BC,0xFF76D6D1,0xFFE6EAFF,0xFF7FE0FF};
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final Path path = new Path();
@@ -27,6 +28,8 @@ final class TvGlyphView extends View {
     void setMuted(boolean muted) { this.muted=muted; invalidate(); }
     void setWeatherCode(int code) { weatherCode=code; invalidate(); }
     void setColor(int value) { if (color != value) { color=value; invalidate(); } }
+    /** Troca o glifo em tempo de execucao (a pilula compacta da Home usa um so view). */
+    void setType(int value) { if (type != value) { type=value; invalidate(); } }
     int getLevel() { return level; }
     boolean isMuted() { return muted; }
 
@@ -51,50 +54,93 @@ final class TvGlyphView extends View {
             case BACKLIGHT: drawBacklight(c,cx,cy,s); break;
             case STANDBY: drawStandby(c,cx,cy,s); break;
             case MUSIC: drawMusic(c,cx,cy,s); break;
+            case GAMING: drawGaming(c,cx,cy,s); break;
+            case YOUTUBE: drawYoutube(c,cx,cy,s); break;
+            case NEWS: drawNews(c,cx,cy,s); break;
         }
         p.setStyle(Paint.Style.FILL);
     }
 
+    /** Alpha variant of the accent color without allocating a Color object. */
+    private static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+    }
+    // Soft-cornered play mark: fill plus a same-color round-joined stroke.
     private void drawPlay(Canvas c,float x,float y,float s) {
-        path.rewind(); path.moveTo(x-s*.27f,y-s*.37f); path.lineTo(x+s*.39f,y); path.lineTo(x-s*.27f,y+s*.37f); path.close();
-        p.setStyle(Paint.Style.FILL); c.drawPath(path,p); p.setStyle(Paint.Style.STROKE);
+        p.setStyle(Paint.Style.FILL); p.setColor(color);
+        path.rewind(); path.moveTo(x-s*.23f,y-s*.32f); path.lineTo(x+s*.34f,y); path.lineTo(x-s*.23f,y+s*.32f); path.close();
+        c.drawPath(path,p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.10f); p.setStrokeJoin(Paint.Join.ROUND);
+        c.drawPath(path,p);
+        p.setStyle(Paint.Style.FILL);
     }
-    // Beamed eighth-note pair with a rising beam and tilted heads.
+    // Beamed eighth-note pair: round heads, slim stems and a thick rising beam.
     private void drawMusic(Canvas c,float x,float y,float s) {
-        float beamLeft=y-s*.14f, beamRight=y-s*.26f;   // beam rises to the right
-        float stemBot=y+s*.30f, headRy=s*.095f, headRx=s*.125f;
-        p.setStyle(Paint.Style.FILL);
-        for(int i=0;i<2;i++){
-            float hx=x+(i==0?-s*.26f:s*.28f);
-            c.save(); c.translate(hx,stemBot); c.rotate(-20f);
-            r.set(-headRx,-headRy,headRx,headRy);
-            c.drawOval(r,p);
-            c.restore();
-        }
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.058f);
-        c.drawLine(x-s*.26f,beamLeft,x-s*.26f,stemBot,p);
-        c.drawLine(x+s*.28f,beamRight,x+s*.28f,stemBot,p);
-        p.setStyle(Paint.Style.FILL);
-        path.rewind();
-        path.moveTo(x-s*.26f,beamLeft-s*.05f); path.lineTo(x+s*.28f,beamRight-s*.05f);
-        path.lineTo(x+s*.28f,beamRight+s*.075f); path.lineTo(x-s*.26f,beamLeft+s*.075f);
-        path.close(); c.drawPath(path,p);
-        p.setStyle(Paint.Style.STROKE);
+        float headY=y+s*.24f, leftStem=x-s*.13f, rightStem=x+s*.37f;
+        float beamLeft=y-s*.14f, beamRight=y-s*.30f;
+        p.setStyle(Paint.Style.FILL); p.setColor(color);
+        c.drawCircle(x-s*.24f,headY,s*.115f,p);
+        c.drawCircle(x+s*.26f,headY+s*.02f,s*.115f,p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.055f);
+        c.drawLine(leftStem,headY,leftStem,beamLeft,p);
+        c.drawLine(rightStem,headY+s*.02f,rightStem,beamRight,p);
+        p.setStrokeWidth(s*.12f);
+        c.drawLine(leftStem,beamLeft,rightStem,beamRight,p);
+        p.setStrokeWidth(s*.055f); p.setStyle(Paint.Style.FILL);
     }
+    // Jornal: folha com manchete, duas colunas de texto e um bloco de imagem.
+    private void drawNews(Canvas c,float x,float y,float s) {
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.06f);
+        r.set(x-s*.38f,y-s*.30f,x+s*.38f,y+s*.30f);
+        c.drawRoundRect(r,s*.07f,s*.07f,p);
+        p.setStrokeWidth(s*.09f);
+        c.drawLine(x-s*.26f,y-s*.14f,x+s*.02f,y-s*.14f,p);
+        p.setStrokeWidth(s*.055f);
+        c.drawLine(x-s*.26f,y+s*.01f,x-s*.08f,y+s*.01f,p);
+        c.drawLine(x-s*.26f,y+s*.15f,x-s*.08f,y+s*.15f,p);
+        p.setStyle(Paint.Style.FILL); p.setColor(withAlpha(color,0x33));
+        r.set(x+s*.04f,y-s*.01f,x+s*.26f,y+s*.19f);
+        c.drawRoundRect(r,s*.03f,s*.03f,p);
+    }
+    // Television: bunny-ear antenna, glass screen inset and a live LED on the bezel.
     private void drawAntenna(Canvas c,float x,float y,float s) {
-        c.drawLine(x,y-s*.18f,x,y+s*.4f,p); c.drawLine(x-s*.28f,y+s*.4f,x+s*.28f,y+s*.4f,p);
-        r.set(x-s*.5f,y-s*.48f,x+s*.5f,y+s*.52f); c.drawArc(r,225,90,false,p);
-        r.set(x-s*.34f,y-s*.31f,x+s*.34f,y+s*.37f); c.drawArc(r,225,90,false,p);
-        p.setStyle(Paint.Style.FILL); c.drawCircle(x,y-s*.18f,s*.065f,p); p.setStyle(Paint.Style.STROKE);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.06f);
+        c.drawLine(x-s*.11f,y-s*.19f,x-s*.31f,y-s*.45f,p);
+        c.drawLine(x+s*.11f,y-s*.19f,x+s*.31f,y-s*.45f,p);
+        r.set(x-s*.46f,y-s*.19f,x+s*.46f,y+s*.36f);
+        p.setStyle(Paint.Style.FILL); p.setColor(withAlpha(color,0x26)); c.drawRoundRect(r,s*.11f,s*.11f,p);
+        p.setStyle(Paint.Style.STROKE); p.setColor(color); c.drawRoundRect(r,s*.11f,s*.11f,p);
+        r.set(x-s*.35f,y-s*.09f,x+s*.35f,y+s*.26f);
+        p.setStyle(Paint.Style.FILL); p.setColor(withAlpha(color,0x3D)); c.drawRoundRect(r,s*.07f,s*.07f,p);
+        p.setColor(0xE6FFFFFF); c.drawCircle(x+s*.27f,y+s*.31f,Math.max(1.3f,s*.042f),p);
+        p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.055f);
+        c.drawLine(x-s*.30f,y+s*.36f,x-s*.30f,y+s*.45f,p);
+        c.drawLine(x+s*.30f,y+s*.36f,x+s*.30f,y+s*.45f,p);
     }
+    // Set-top box: glass body, front display slit, power LED and a cable lead.
     private void drawReceiver(Canvas c,float x,float y,float s) {
-        r.set(x-s*.42f,y-s*.15f,x+s*.42f,y+s*.34f); c.drawRoundRect(r,s*.06f,s*.06f,p);
-        c.drawLine(x-s*.27f,y-s*.18f,x-s*.12f,y-s*.38f,p); c.drawLine(x+s*.27f,y-s*.18f,x+s*.12f,y-s*.38f,p);
-        p.setStyle(Paint.Style.FILL); c.drawCircle(x+s*.25f,y+s*.1f,s*.045f,p); p.setStyle(Paint.Style.STROKE);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.05f); p.setColor(withAlpha(color,0xAA));
+        path.rewind(); path.moveTo(x-s*.28f,y+s*.34f);
+        path.cubicTo(x-s*.34f,y+s*.47f,x-s*.06f,y+s*.47f,x+s*.06f,y+s*.41f);
+        c.drawPath(path,p);
+        r.set(x-s*.46f,y-s*.16f,x+s*.46f,y+s*.30f);
+        p.setStyle(Paint.Style.FILL); p.setColor(withAlpha(color,0x26)); c.drawRoundRect(r,s*.09f,s*.09f,p);
+        p.setStyle(Paint.Style.STROKE); p.setColor(color); p.setStrokeWidth(s*.06f); c.drawRoundRect(r,s*.09f,s*.09f,p);
+        p.setStyle(Paint.Style.FILL); p.setColor(withAlpha(color,0x66));
+        r.set(x-s*.30f,y+s*.05f,x-s*.02f,y+s*.14f); c.drawRoundRect(r,s*.035f,s*.035f,p);
+        p.setColor(0xE6FFFFFF); c.drawCircle(x+s*.28f,y+s*.095f,Math.max(1.3f,s*.045f),p);
+        p.setStyle(Paint.Style.STROKE); p.setColor(withAlpha(color,0x88)); p.setStrokeWidth(s*.045f);
+        r.set(x-s*.17f,y-s*.48f,x+s*.17f,y-s*.16f); c.drawArc(r,200,140,false,p);
+        r.set(x-s*.30f,y-s*.57f,x+s*.30f,y-s*.07f); c.drawArc(r,205,130,false,p);
     }
+    // Composite video: glossy cable connectors with soft outer rings.
     private void drawRca(Canvas c,float x,float y,float s) {
-        // Keep the outer rings inside a small status/tile glyph viewport.
-        for(int i=0;i<3;i++){float cx=x+(i-1)*s*.27f;p.setColor(RCA_COLORS[i]);p.setStyle(Paint.Style.FILL);c.drawCircle(cx,y,s*.145f,p);p.setColor(0xFFFFFFFF);p.setStyle(Paint.Style.STROKE);c.drawCircle(cx,y,s*.17f,p);}
+        for(int i=0;i<3;i++){
+            float cx=x+(i-1)*s*.27f;
+            p.setColor(RCA_COLORS[i]); p.setStyle(Paint.Style.FILL); c.drawCircle(cx,y,s*.135f,p);
+            p.setColor(0x55FFFFFF); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.03f); c.drawCircle(cx,y,s*.175f,p);
+            p.setColor(0x73FFFFFF); p.setStyle(Paint.Style.FILL); c.drawCircle(cx-s*.04f,y-s*.045f,s*.038f,p);
+        }
     }
     private void drawHdmi(Canvas c,float x,float y,float s,String n) {
         // HDMI jack silhouette with its port number above and a compact HDMI wordmark.
@@ -105,11 +151,52 @@ final class TvGlyphView extends View {
         path.lineTo(x+s*.30f,y+s*.31f);path.lineTo(x-s*.30f,y+s*.31f);path.close();c.drawPath(path,p);
         p.setStyle(Paint.Style.FILL);p.setTextSize(s*.19f);c.drawText("HDMI",x,y+s*.22f,p);p.setStyle(Paint.Style.STROKE);
     }
+    // Colorful app grid: nine rounded tiles, no hollow center.
     private void drawApps(Canvas c,float x,float y,float s) {
-        int k=0;for(int row=-1;row<=1;row++)for(int col=-1;col<=1;col++)if(!(row==0&&col==0)){p.setColor(APP_COLORS[k++]);p.setStyle(Paint.Style.FILL);r.set(x+col*s*.22f-s*.075f,y+row*s*.22f-s*.075f,x+col*s*.22f+s*.075f,y+row*s*.22f+s*.075f);c.drawRoundRect(r,s*.035f,s*.035f,p);}
+        int k=0;
+        p.setStyle(Paint.Style.FILL);
+        for(int row=-1;row<=1;row++)for(int col=-1;col<=1;col++){
+            p.setColor(APP_COLORS[k++ % APP_COLORS.length]);
+            r.set(x+col*s*.23f-s*.077f,y+row*s*.23f-s*.077f,x+col*s*.23f+s*.077f,y+row*s*.23f+s*.077f);
+            c.drawRoundRect(r,s*.042f,s*.042f,p);
+        }
     }
+    // Gamepad: glass body with grips, plus a bright D-pad and two action buttons.
+    private void drawGaming(Canvas c,float x,float y,float s) {
+        p.setStyle(Paint.Style.FILL); p.setColor(withAlpha(color,0x33));
+        r.set(x-s*.47f,y-s*.26f,x+s*.47f,y+s*.21f); c.drawRoundRect(r,s*.20f,s*.20f,p);
+        r.set(x-s*.45f,y+s*.02f,x-s*.21f,y+s*.42f); c.drawRoundRect(r,s*.10f,s*.10f,p);
+        r.set(x+s*.21f,y+s*.02f,x+s*.45f,y+s*.42f); c.drawRoundRect(r,s*.10f,s*.10f,p);
+        p.setStyle(Paint.Style.STROKE); p.setColor(color); p.setStrokeWidth(s*.05f);
+        r.set(x-s*.47f,y-s*.26f,x+s*.47f,y+s*.21f); c.drawRoundRect(r,s*.20f,s*.20f,p);
+        p.setColor(0xE6FFFFFF); p.setStrokeWidth(s*.075f);
+        c.drawLine(x-s*.31f,y-s*.025f,x-s*.14f,y-s*.025f,p);
+        c.drawLine(x-s*.225f,y-s*.11f,x-s*.225f,y+s*.06f,p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(x+s*.20f,y-s*.035f,s*.048f,p);
+        c.drawCircle(x+s*.31f,y+s*.055f,s*.048f,p);
+        p.setStyle(Paint.Style.STROKE); p.setColor(color); p.setStrokeWidth(s*.055f);
+    }
+    // Streaming badge: filled rounded screen with the classic white play mark.
+    private void drawYoutube(Canvas c,float x,float y,float s) {
+        p.setStyle(Paint.Style.FILL); p.setColor(color);
+        r.set(x-s*.48f,y-s*.33f,x+s*.48f,y+s*.33f); c.drawRoundRect(r,s*.17f,s*.17f,p);
+        p.setColor(0xF2FFFFFF);
+        path.rewind(); path.moveTo(x-s*.09f,y-s*.15f); path.lineTo(x+s*.16f,y); path.lineTo(x-s*.09f,y+s*.15f); path.close();
+        c.drawPath(path,p);
+        p.setColor(color);
+    }
+    // Modern gear: eight rounded teeth over a ring, with a solid hub.
     private void drawGear(Canvas c,float x,float y,float s) {
-        path.rewind();for(int i=0;i<24;i++){double angle=Math.PI*2*i/24.0-Math.PI/2;float radius=s*((i%3)==0?.40f:.31f);float px=x+(float)Math.cos(angle)*radius,py=y+(float)Math.sin(angle)*radius;if(i==0)path.moveTo(px,py);else path.lineTo(px,py);}path.close();c.drawPath(path,p);c.drawCircle(x,y,s*.13f,p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.125f);
+        for(int i=0;i<8;i++){
+            double a=Math.PI*i/4.0;
+            float cos=(float)Math.cos(a), sin=(float)Math.sin(a);
+            c.drawLine(x+cos*s*.26f,y+sin*s*.26f,x+cos*s*.39f,y+sin*s*.39f,p);
+        }
+        p.setStrokeWidth(s*.10f); c.drawCircle(x,y,s*.27f,p);
+        p.setStyle(Paint.Style.FILL); c.drawCircle(x,y,s*.115f,p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.055f);
     }
     private void drawWeather(Canvas c,float x,float y,float s) {
         boolean clear = weatherCode == 0;
@@ -201,10 +288,20 @@ final class TvGlyphView extends View {
         if(level>0){r.set(x-s*.18f,y-s*.27f,x+s*.36f,y+s*.27f);c.drawArc(r,-58,116,false,p);}
         if(level>2){r.set(x-s*.12f,y-s*.40f,x+s*.46f,y+s*.40f);c.drawArc(r,-52,104,false,p);}
     }
+    // Landscape frame: glass body, filled mountain range and a low sun.
     private void drawScene(Canvas c,float x,float y,float s) {
-        r.set(x-s*.44f,y-s*.35f,x+s*.44f,y+s*.35f);c.drawRoundRect(r,s*.05f,s*.05f,p);
-        path.rewind();path.moveTo(x-s*.4f,y+s*.22f);path.lineTo(x-s*.14f,y-s*.02f);path.lineTo(x+s*.02f,y+s*.1f);path.lineTo(x+s*.22f,y-s*.14f);path.lineTo(x+s*.4f,y+s*.22f);path.close();c.drawPath(path,p);
-        p.setStyle(Paint.Style.FILL);c.drawCircle(x-s*.21f,y-s*.17f,s*.055f,p);
+        r.set(x-s*.46f,y-s*.36f,x+s*.46f,y+s*.36f);
+        p.setStyle(Paint.Style.FILL); p.setColor(withAlpha(color,0x22)); c.drawRoundRect(r,s*.12f,s*.12f,p);
+        p.setStyle(Paint.Style.STROKE); p.setColor(color); p.setStrokeWidth(s*.055f); c.drawRoundRect(r,s*.12f,s*.12f,p);
+        p.setStyle(Paint.Style.FILL); p.setColor(withAlpha(color,0xB3));
+        c.drawCircle(x+s*.24f,y-s*.15f,s*.075f,p);
+        p.setColor(withAlpha(color,0xB8));
+        path.rewind();
+        path.moveTo(x-s*.40f,y+s*.30f); path.lineTo(x-s*.14f,y-s*.04f);
+        path.lineTo(x+s*.02f,y+s*.15f); path.lineTo(x+s*.18f,y-s*.06f);
+        path.lineTo(x+s*.40f,y+s*.30f); path.close();
+        c.drawPath(path,p);
+        p.setStyle(Paint.Style.STROKE); p.setColor(color);
     }
     private void drawBrightness(Canvas c,float x,float y,float s) {
         c.drawCircle(x,y,s*.19f,p);
@@ -218,9 +315,13 @@ final class TvGlyphView extends View {
         c.drawLine(x,y+s*.29f,x,y+s*.38f,p);
         r.set(x-s*.23f,y-s*.15f,x+s*.23f,y+s*.15f);c.drawArc(r,-70,140,false,p);
     }
+    // Power symbol: soft halo ring, bold arc and rounded stem.
     private void drawStandby(Canvas c,float x,float y,float s) {
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(s*.075f);
-        r.set(x-s*.34f,y-s*.34f,x+s*.34f,y+s*.34f);c.drawArc(r,45,270,false,p);
-        c.drawLine(x,y-s*.46f,x,y-s*.05f,p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(withAlpha(color,0x33)); p.setStrokeWidth(s*.19f);
+        r.set(x-s*.34f,y-s*.34f,x+s*.34f,y+s*.34f); c.drawArc(r,45,270,false,p);
+        p.setColor(color); p.setStrokeWidth(s*.085f);
+        r.set(x-s*.34f,y-s*.34f,x+s*.34f,y+s*.34f); c.drawArc(r,45,270,false,p);
+        c.drawLine(x,y-s*.44f,x,y-s*.04f,p);
     }
 }

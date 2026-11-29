@@ -22,6 +22,7 @@ public final class InputRestoreReceiver extends BroadcastReceiver {
         if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
 
         final SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        restoreBacklightAfterUnexpectedPowerLoss(context, prefs);
         if (!prefs.getBoolean(PREF_RESTORE_LAST_INPUT, true)) {
             Log.i(TAG, "Boot input restore disabled by user");
             return;
@@ -83,6 +84,27 @@ public final class InputRestoreReceiver extends BroadcastReceiver {
         Log.i(TAG, "Scheduling boot input restore for source=" + sourceId);
         handler.postDelayed(restore, 2500L);
         handler.postDelayed(finish, 9000L);
+    }
+
+    /**
+     * Se a TV foi desligada enquanto o screensaver tinha reduzido o backlight,
+     * o valor original fica persistido em philco_home. Restaurá-lo no boot
+     * evita que a TV acorde com a tela apagada/escura e pareça morta — o
+     * sintoma relatado de "só volta tirando da tomada".
+     */
+    private static void restoreBacklightAfterUnexpectedPowerLoss(Context context, SharedPreferences prefs) {
+        int original = prefs.getInt("idle_saver_original_backlight", -1);
+        if (original < 0 || original > 100) return;
+        try {
+            Object tvManager = context.getSystemService("tv");
+            if (tvManager == null) throw new IllegalStateException("Realtek TV service unavailable");
+            tvManager.getClass().getMethod("setBacklight", Integer.TYPE)
+                    .invoke(tvManager, Integer.valueOf(original));
+            prefs.edit().remove("idle_saver_original_backlight").commit();
+            Log.i(TAG, "Boot backlight recovery: restored " + original);
+        } catch (Throwable t) {
+            Log.w(TAG, "Boot backlight recovery failed", t);
+        }
     }
 
     private static boolean isKnownSource(int source) {

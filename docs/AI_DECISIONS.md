@@ -712,3 +712,61 @@ Codex/usuário.
 
 ## Next exact action
 Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar decode/apply/memória e capturar 1280x720. Nada commitado (HEAD = dee120f).
+
+## 28/11/2026 05:15 â€” Politica editorial de noticias (PhilcoOS Ultra 777)
+- Decisao: feeds exclusivamente internacionais (G1 Mundo, BBC Brasil, DW Brasil),
+  intercalados nessa ordem; filtro editorial normalizando acentos descarta fofoca,
+  celebridade, reality/novela/BBB, conteudo indecente (sexo/nudes/porno/erotico/
+  pelada/seio/traicao), virais (tiktok/meme/viral), polemica/vazou e junk de feed.
+- Autor: Vibe (pedido explicito do usuario: "sem fofoca nem pecado, mais internacionais").
+- Consequencia: curiosidades leves de portais (ex.: leilao BBC) podem ser descartadas;
+  a fonte exibida no strip lista apenas feeds que responderam.
+
+## 28/11/2026 07:40 — Geometria do dock, anel de foco e feeds de mercado (Buffy)
+- **Dock:** tiles 160x170dp -> **112x134dp, gap 16dp**. Justificativa: 9 tiles de 160dp somam 1600dp num viewport de 1280 (dump provou overflow e corte do SmartTube/Musica). 9*112+8*16 = 1136dp cabe na area segura de 64dp e nos 158dp de altura do dock. O design doc (124x134 para 8 tiles) foi adaptado porque agora existem 9 tiles.
+- **Anel de foco:** `addTile` passa a usar a ordem visual e **bordas param no proprio tile** (sem wrap circular). Antes o array estava fora de ordem e o tile Jogos era alcancavel so por LEFT em AR.
+- **Dynamic Bar:** ancorada em `TOP|LEFT` com leftMargin 352dp em vez de centralizada na tela; larguras maximas reduzidas (label 340, expandida 440, labels de saida/wifi 96). Motivo: manchete longa empurrava a pilula sobre o botao "Paisagens".
+- **Velocidade do stick:** Home 900/750 ms, player 450/320 ms, em constantes nomeadas usadas nos dois caminhos (evdev e fallback do framework). O auto-repeat do D-pad real continua sendo do framework — o app nao o redefine.
+- **Noticias:** somente mercado. Money Times Mercados + InfoMoney (feed geral, filtrado) + Valor via endpoint final `http://pox.globo.com/rss/valor`. Descartados: feeds por categoria do InfoMoney (200 sem `<item>`), Investing.com (so propaganda do InvestingPro), G1 Economia (pauta misturada), Exame (BBB/Libertadores).
+- **Filtro:** `isNoise()` ganhou listas de politica partidaria, crime/golpe/gore, loteria/apostas e promocao. Nomes de autoridades ficam de fora de proposito (aparecem em manchete de dolar/juros).
+- **Foco do Moonlight:** flag `returnFocusToGames` marcada no botao "Abrir Moonlight"; `onResume` devolve o foco ao tile Jogos e, se a Home voltar sem foco, reassenta em `tile_smarttube`.
+- **Favorito:** a correcao anterior nao foi alterada. Registrada a inconsistencia pill-vs-lista quando o player esta vazio como pendencia (nao corrigida para nao arriscar o bug recem-corrigido).
+
+## DEC 2026-11-28 08:05 — Dynamic Bar: achados da Fase 0 (sem alteracao de codigo)
+- **Flags mortas identificadas:** `setDynP0Muted`, `setDynP0WifiOff`, `setDynP1Music`, `setDynP1Volume` nao possuem chamadores no repositorio (grep integral); `dynClockLabel` nunca e lido. **Decisao:** NAO corrigir agora — a auditoria e somente leitura e a correcao pertence ao redesign (Fase 2+), que deve possuir esses eventos em vez de remendar os setters atuais.
+- **Expansao unica:** `expandDynamicBar()` so e chamado na transicao PAUSED/IDLE -> PLAYING com `homeActive` (`homePlaybackObserver`, MainActivity ~318). P0/P1 nunca expandem. **Decisao:** registrar como limitacao de projeto; a politica de expansao sera definida na Fase 1.
+- **P0 exclusivo por `if/else`:** dois P0 simultaneos (ex.: GAMING + Central remota) exibem apenas o primeiro. Limpar um nao remove o outro (flags independentes), mas nao ha composicao de estados. **Decisao:** a Fase 1 deve explicitar se havera composicao ou prioridade unica.
+- **Discrepancia documental:** `AI_HANDOFF` (UI006) registra compacta max 650 (`maxWidth 574`) e expandida 570; o codigo atual usa `maxWidth 340` e largura fixa 440. **Decisao:** prevalece a medicao no device (300/440) e o codigo atual; o registro UI006 fica marcado como desatualizado, sem reescrever historico.
+- **Z-order preservado:** `backdrop -> content -> dynamicBar -> muteOverlay -> idleScreensaver`. Qualquer DynamicBarView nova deve entrar na mesma posicao para nao cobrir mute/saver.
+
+## DEC 2026-11-28 11:35 — Mini-player: o card nao pode ser alvo de foco (Buffy)
+- **Decisao:** `nowPlayingBar` (`music_card`) deixa de ser focavel; quem navega sao `music_open` (♫), `music_prev`, `music_play`, `music_next`.
+- **Motivo:** regra ja registrada nesta sessao para containers — uma view focavel cujo foco e pedido "engole" a busca direcional, porque o `FocusFinder` so procura candidatos fora do proprio retangulo. O mini-player tinha exatamente esse padrao: card focavel + botoes filhos, resultado "o destaque fica no centro e nao entra nos botoes".
+- **Consequencia aceita:** OK no card nao abre mais a Musica; abrir o app passou a ser `♫` + OK. A rota anterior era redundante com o tile Musica do dock e com DIREITA no tile Ajustes, ambas preservadas.
+- **Ids estaveis:** `music_card/music_open/music_prev/music_play/music_next` em `res/values/ids.xml` — substituem `View.generateViewId()` para que `nextFocus*` possam ser referenciados na criacao da faixa de noticias e do clima sem depender de ordem de construcao.
+- **Nao aplicado:** os `nextFocus` das noticias continuam apontando para `music_play` quando o card esta GONE; o FocusFinder cai na busca geometrica padrao, mesmo comportamento de antes (o alvo antigo, `music_card`, tambem estava GONE).
+
+## DEC 2026-11-28 11:46 — Central Remota: sessao de servidor em vez de PIN cego (Buffy)
+- **Decisao:** o navegador passa a validar a sessao com `GET /api/ping` (publico, sem efeito colateral) antes de mandar o PIN; `sessionId` e aleatorio por sessao de servidor e nao e segredo.
+- **Motivo:** com `if(pin)start()` o navegador reaproveitava PIN morto e cada recarga apos reiniciar a TV consumia uma das 5 tentativas, trancando o usuario por 60 s sem ele digitar nada. O ping tambem separa "TV desligada" de "codigo errado".
+- **Nao renovar inatividade no ping:** o timeout de 30 min continua contando so atividade autenticada/util; ping de pagina aberta nao mantem o servidor vivo de graca.
+- **Textos:** mensagens agora vivem no card de login (`loginErr`) e no dialogo da TV (`buildRemoteInfo`), que escuta `ACTION_STATE` — o PIN exibido e sempre o do servidor vivo.
+- **Rejeitado:** trocar `pin.equals` por `MessageDigest.isEqual` — com 6 digitos, 5 tentativas e lockout, ataque de tempo nao e vetor real; seria complexidade sem ganho.
+
+## DEC 2026-11-28 11:49 — Mini-player: foco e visibilidade andam juntos (Buffy)
+- **Decisao:** `updateNowPlaying` so chama `setVisibility` quando a visibilidade realmente muda e devolve o foco ao filho que estava focado antes do GONE.
+- **Motivo:** `setVisibility(GONE)` num pai limpa o foco do filho; a troca de faixa publica um estado sem `track` e o D-pad caia em "Paisagens" no meio do uso.
+- **Limite conhecido:** se o servico publicar GONE e VISIBLE em chamadas separadas, o foco ainda se perde. Solucao proposta: campo `lastMusicFocus` + devolver foco apenas quando `getWindow().getCurrentFocus()` for nulo/decor.
+
+## HOME-MOCK-01 - Decisoes de UI e navegacao (2026-11-29)
+- **Card de musica como alvo unico de foco:** OK pausa/retoma, esquerda/direita troca faixa, segurar OK abre o player. Elimina os quatro botoes internos que faziam o foco "parar no centro" e casa com o mock.
+- **Dock somente com icones + legenda no foco:** libera area vertical, mantem descoberta do atalho e reduz o numero de textos pequenos na tela.
+- **Dynamic Bar centralizada e compacta (max ~350dp):** evita cobrir o relogio e o botao Paisagens em manchetes longas.
+- **Noticias fora da Home:** `SHOW_NEWS_STRIP=false`; a Dynamic Bar continua exibindo manchetes de mercado/bolsa. Os feeds e o filtro editorial ja estavam corretos.
+- **Glass escuro para weather/music:** texto branco mantem contraste; sem blur em tempo real, sem alocacao por frame.
+- **Velocidade do stick:** intervalos maiores (Home 1100/900 ms; player 600/520 ms) e debounce de direcao 200 ms; teclas reais preservadas.
+- **Marquee do saver:** `MarqueeTextView` (trabalho concorrente no working tree) foi preservado e corrigido; o override `isFocused()` deve ser validado no device por risco de afetar a travessia de foco.
+## HOME-MOCK-02 - Repeat de seta controlado no app (2026-11-29)
+- **Problema:** o repeat de seta vem do driver/kernel (~50 ms) e nao e ajustavel pelo app; segurar a direcao movia varios tiles por segundo.
+- **Solucao:** `PadRawInput.throttleDirectionalRepeat()` consome repeats direcionais mais rapidos que 250 ms em `dispatchKeyEvent` da Home e do player. Primeiro toque, KEY_UP e todas as teclas nao direcionais passam intactas; na busca do player o repeat nativo e preservado.
+- **Por que no dispatch e nao no onKeyDown:** o foco e movido pelo framework em `super.dispatchKeyEvent`, entao o filtro precisa estar antes dele.
