@@ -58,7 +58,6 @@ public final class DynamicBarController {
             long ttl = event.getTtlMs();
             expandUntilMs = now + (ttl > 0L ? ttl : P0_EXPAND_MS);
         }
-        schedule(now);
         render();
     }
 
@@ -74,7 +73,6 @@ public final class DynamicBarController {
         lastReason = reason == null ? "clear:" + type.name() : reason;
         long now = SystemClock.elapsedRealtime();
         if (arbitrator.resolve(now).getPriority() == 2) expandUntilMs = -1L;
-        schedule(now);
         render();
     }
 
@@ -85,8 +83,6 @@ public final class DynamicBarController {
         if (destroyed) return;
         arbitrator.clearTransient();
         lastReason = "clearTransient";
-        long now = SystemClock.elapsedRealtime();
-        schedule(now);
         render();
     }
 
@@ -142,5 +138,8 @@ public final class DynamicBarController {
                         + " p1=" + arbitrator.transientCount());
             }
         }
+
+        // Reagenda sempre: quando um P1 expira, pode haver outro com TTL maior.
+        schedule(now);
     }
 }
