@@ -396,3 +396,9 @@ Codex/device com o controle em mãos.
 
 ### Next exact action
 Com o gamepad físico: abrir Paisagens e a Central e mover com stick e HAT; confirmar foco e retorno. Se o HAT falhar no controle real, instrumentar `PadRawInput` com log de código/valor antes de qualquer mudança.
+
+### Fechamento da rodada (2026-11-30 04:56)
+- Reinstalado o APK do commit atual (`f4a99f3`): `tools/dev/build.sh install` → BUILD SUCCESSFUL + `Success`, 4.037.212 bytes, SHA-256 `4526c9cbfe7c0c39e137192f42604e86228ad6cb4cfd4a96e019308269049cef` — idêntico ao anterior, porque o `DynamicBarController` não entra no APK release (nenhuma referência).
+- Pós-instalação: `MainActivity` em foco, HOME continua abrindo o PhilcoOS (launcher padrão preservado) e `FATAL EXCEPTION` = 0 no logcat.
+- Capturas finais: `output/captures/home_flat_final_20261130.png`, `output/captures/paisagem_flat_final_20261130.png`, `output/captures/central_controle_mudo_20261130.png`.
+- Árvore rastreada limpa em `main` (sem diff em `source/`, `docs/` ou `tools/`); seguem apenas artefatos não rastreados de sessões anteriores.
