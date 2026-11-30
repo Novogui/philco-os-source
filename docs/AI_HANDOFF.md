@@ -351,3 +351,4 @@ Codex (device), vision para comparação com `docs/design/frames_1280x720/`.
 
 ### Next exact action
 Abrir Paisagens com o controle físico e segurar cada direção por 5 s; conferir o stick/HAT nos dois diálogos e medir PSS antes/depois.
+- Commits desta rodada: `9a53d7b` (código) e `fddbcf8` (docs); árvore limpa para `source/` e `docs/` exceto `ui/DynamicBarController.java`, que já estava modificado antes desta sessão e ficou fora dos commits.
