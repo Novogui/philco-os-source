@@ -352,3 +352,47 @@ Codex (device), vision para comparação com `docs/design/frames_1280x720/`.
 ### Next exact action
 Abrir Paisagens com o controle físico e segurar cada direção por 5 s; conferir o stick/HAT nos dois diálogos e medir PSS antes/depois.
 - Commits desta rodada: `9a53d7b` (código) e `fddbcf8` (docs); árvore limpa para `source/` e `docs/` exceto `ui/DynamicBarController.java`, que já estava modificado antes desta sessão e ficou fora dos commits.
+
+## 2026-11-30 04:56 — rodada de fechamento: DynamicBar, eixo/HAT e varredura visual
+
+### Current state
+- Branch `main`. Commits desta rodada: `9a53d7b` (Home plana), `fddbcf8` + `ea91bb6` (docs), `f71d08b` (DynamicBar), `546542e` (harness) e o commit de docs que contém esta entrada.
+- APK instalado: 4.037.212 bytes, SHA-256 `4526c9cbfe7c0c39e137192f42604e86228ad6cb4cfd4a96e019308269049cef`, versionCode 7778 / `1.0.0-ultra777`.
+- TV online (`192.168.0.71:5555`, Android 4.4.2). `MainActivity` em foco; Home launcher e assinatura preservados.
+- Árvore: nenhum arquivo rastreado modificado em `source/` após `546542e`. Seguem não rastreados artefatos anteriores desta e de outras sessões (`docs/*.md` de planejamento e `tools/dev`, `tools/dynbar_harness`), não produzidos nesta rodada.
+
+### Completed work
+1. `ui/DynamicBarController.java` resolvido: mantido (não revertido) porque corrige o reagendamento do timer; commit próprio com justificativa. Não é visual e o `DynamicBarView` v2 não está montado.
+2. Prova de eixo real no aparelho: `ABS_X` injetado no nó do gamepad move o foco da Home; leitor evdev confirmado no logcat.
+3. HAT: `ABS_HAT0X` injetado é visível no `getevent` mas não move o foco em nenhum dos dois caminhos; coberto por harness JVM 31/31 e registrado como não validado.
+4. Varredura visual com estado mutado e diálogos abertos: nenhum texto cortado em cards/diálogos; único overlap é o OSD de volume do sistema sobre o rodapé da Central (UI do firmware).
+
+### Files modified
+- `source/philco-home/src/com/philco/ultra777/home/ui/DynamicBarController.java`
+- `tools/pad_harness/com/philco/ultra777/home/PadAxisLogicHarness.java` (novo)
+- `docs/AI_DECISIONS.md`, `docs/AI_TEST_RESULTS.md`, `docs/AI_HANDOFF.md`
+
+### Tests executed
+- `tools/dev/build.sh install` → BUILD SUCCESSFUL + `Success` (APK acima).
+- `adb shell input keyevent` + `uiautomator dump`: D-pad real, foco e retorno em Paisagens/Central.
+- `sendevent` de `ABS_X` no gamepad → foco mudou; `sendevent` de `ABS_HAT0X` → foco não mudou.
+- `tools/pad_harness`: 31/31 PASS. Harness do árbitro: 32/32 PASS.
+- `adb logcat`: sem `FATAL`/`AndroidRuntime` do pacote.
+
+### Results
+- `IMPLEMENTED` + `COMPILED` + `INSTALLED` + `DEVICE_VALIDATED` (D-pad e eixo analógico) + `VISUALLY_CONFIRMED` (Home, Paisagens, Central, estado mutado).
+- `BLOCKED` para HAT injetado/físico.
+
+### Problems found
+- Após reboot o app não abre o nó evdev do gamepad (`su` negado ao uid 10039), então os eixos dependem do fallback do framework, que neste firmware não entrega MotionEvents de joystick — analógicos/HAT ficam mudos até um `chown/chmod` root manual. Comportamento observado, não corrigível pelo app sem privilégio.
+- Injeção de HAT via evdev não é absorvida pelo leitor do app, mesmo aparecendo no `getevent`.
+
+### Risks
+- Controle físico (stick/HAT reais) segue sem teste humano; até lá o caminho do gamepad não pode ser promovido.
+- Sem medição de PSS/frame time nesta rodada.
+
+### Next owner
+Codex/device com o controle em mãos.
+
+### Next exact action
+Com o gamepad físico: abrir Paisagens e a Central e mover com stick e HAT; confirmar foco e retorno. Se o HAT falhar no controle real, instrumentar `PadRawInput` com log de código/valor antes de qualquer mudança.

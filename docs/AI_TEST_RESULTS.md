@@ -1417,3 +1417,10 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
 - **VISUALLY_CONFIRMED:** Home sem tilt; data `Seg, 30/11/2026` em linha única (antes `30/11/2026` cortava); Paisagens e Central de Controle planos e sem corte. Capturas: `output/captures/home_flat_20261130.png`, `home_flat_data_fix_20261130.png`, `paisagem_flat_20261130.png`, `central_controle_flat_20261130.png`.
 - **DEVICE_VALIDATED:** com `adb shell input keyevent` — UP×4 foca o chip Paisagens, OK abre o diálogo; DOWN×3 na Central de Controle foca "Silenciar"; BACK fecha e devolve o foco ao chip "Ajustes" (`uiautomator dump`, `focused="true"`).
 - **Não executado:** stick/HAT do gamepad (`dispatchSyntheticDpad`) sem teste físico; sem medição de PSS nesta rodada.
+
+## 2026-11-30 04:52–04:56 -03:00 — DEVICE: eixo real, limites do HAT e Central mutada
+- **DEVICE_VALIDATED (eixo):** `sendevent /dev/input/event3 3 0 255` + SYN moveu o foco de `tile_smarttube` para `tile_settings`; retorno a 128 parou a repetição. `PadRawInput` logou `Reading axes from /dev/input/event3`.
+- **BLOCKED (HAT):** `ABS_HAT0X` (16) injetado, simples e sustentado 10×, aparece no `getevent` mas o foco não muda; com o nó em 600 (leitor evdev sem acesso) o fallback do framework também não moveu. Sem prova de HAT; coberto por harness.
+- **OFFLINE_VALIDATED:** `tools/pad_harness` → `RESULT ALL PASS (31 checks, 0 failures)`. Harness do árbitro Dynamic Bar → `ALL PASS (32 checks)`.
+- **VISUALLY_CONFIRMED:** estado mutado na Central de Controle (`output/captures/central_controle_mudo_20261130.png`); rótulos `Retroiluminação do painel`, `Configurações da TV` e `Ao ligar: restaurar última entrada` inteiros; o OSD de volume do sistema sobrepõe o rodapé do diálogo (UI do firmware, não do app).
+- **Não executado:** HAT físico, PSS/frame time, medição de foco com controle real.

@@ -45,3 +45,14 @@
 - **Problema:** a data completa (28sp) não cabe nos 298dp úteis do card de 360dp e quebrava em duas linhas; a segunda era cortada pela borda inferior. Visto na TV às 04:35 (`output/captures/home_flat_20261130.png`).
 - **Decisão:** dia da semana abreviado (`EEE, dd/MM/yyyy` → "Seg, 30/11/2026"), mais `setSingleLine(true)` e ellipsize END como guarda. Card, fonte e posição inalterados.
 - **Validação:** `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED` no aparelho; captura pós-fix `output/captures/home_flat_data_fix_20261130.png`.
+
+## DBAR-01 — timer do Dynamic Bar reagendado em todo render (2026-11-30)
+- **Decisão:** manter e commitar a mudança pendente em `ui/DynamicBarController.java` (schedule() saiu dos chamadores e passou para `render()`).
+- **Motivo técnico:** antes cada chamador agendava antes do render com estado antigo e o callback do timer não reagendava; com um P1 expirado e outro P1 de TTL maior na fila, a barra perdia o wake-up e ficava presa. Agora `render()` recalcula `arbitrator.nextExpiryAtMs(now)` e o guard de `destroyed` impede agendamento após teardown.
+- **Escopo:** não é visual nem experimental. `DynamicBarView` v2 continua não montado (flag `dynbar_compare_view` off), então não há observação no aparelho; evidência = leitura do código + harness do árbitro 32/32.
+
+## PAD-01 — HAT coberto por harness; injeção de HAT não move foco (2026-11-30)
+- **Provado no aparelho:** injeção de eixo real `ABS_X` (evento 0, 255→128) no gamepad ShanWan move o foco da Home (SmartTube → tile vizinho). Caminho evdev (`PadRawInput`) ativo, sem FATAL.
+- **Não provado:** `ABS_HAT0X` injetado aparece no `getevent` (`EV_ABS ABS_HAT0X 1` + SYN, inclusive sustentado 10×), mas o foco não muda — nem com o leitor evdev ativo nem pelo fallback do framework (nó inacessível). Não foi possível separar limitação de injeção do kernel de bug de leitura sem instrumentar o app; não foi declarado como funcionando.
+- **Cobertura:** `tools/pad_harness` roda o código real (`HatDebounce`, `DirectionLatch`, `axisDirection`) — 31/31 PASS.
+- **Risco aberto:** nesta firmware o app (uid 10039) recebe negativa do gerenciador de root; o nó `event3` só foi aberto nesta sessão porque o `adb shell` root ajustou proprietário/permissão manualmente. Após reboot, analógicos/HAT voltam a depender do fallback do framework, que não entrega MotionEvents de joystick neste painel.
