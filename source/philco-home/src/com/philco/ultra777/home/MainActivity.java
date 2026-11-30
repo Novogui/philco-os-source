@@ -643,22 +643,18 @@ public class MainActivity extends Activity {
                 timeBlock.setFocusable(false);
                 timeBlock.setPadding(dp(40), dp(20), dp(22), dp(18));
                 timeBlock.setBackgroundDrawable(homeGlassBackground(false, 34));
-                // Inclinacao 3D do card de horario: perspectiva com o lado esquerdo
-                // mais perto, eixo Y no canto esquerdo. Camera perto o bastante para a
-                // difference de altura entre as bordas aparecer.
-                timeBlock.setCameraDistance(getResources().getDisplayMetrics().density * 1500f);
-                timeBlock.setPivotX(0f);
-                timeBlock.setPivotY(dp(108));
-                timeBlock.setRotationY(8f);
-                // O relogio usa o peso Light (tracio visivel a 100sp); o Thin ficava
-                // fino demais ao lado do vidro mais escuro. Sombra um pouco mais densa
-                // para destacar o numero sobre qualquer wallpaper.
+                // Card de horario plano: sem tilt, perspectiva ou camera distance.
+                // O relogio usa o peso Light (traco visivel a 100sp); o Thin ficava
+                // fino demais ao lado do vidro mais escuro. Sombra curta apenas para
+                // separar o numero do wallpaper.
                 clockView = text("00:00", 116, Color.WHITE, TYPE_CLOCK_FACE);
 
 
         clockView.setIncludeFontPadding(false);
-        clockView.setShadowLayer(dp(4), 0, dp(2), 0x88000000);
+        clockView.setShadowLayer(dp(1.5f), 0, dp(1), 0x66000000);
         dateView = text("", 28, 0xFFF7FBFF, TYPE_CLOCK_FACE);
+        dateView.setSingleLine(true);
+        dateView.setEllipsize(TextUtils.TruncateAt.END);
                         dateView.setIncludeFontPadding(false);
                 dateView.setShadowLayer(dp(1), 0, dp(1), 0x55000000);
                 timeBlock.addView(clockView, new LinearLayout.LayoutParams(-1, dp(126)));
@@ -768,7 +764,7 @@ public class MainActivity extends Activity {
         dockCaptionView.setSingleLine(true);
         dockCaptionView.setEllipsize(TextUtils.TruncateAt.END);
         dockCaptionView.setGravity(Gravity.CENTER);
-        dockCaptionView.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
+        dockCaptionView.setShadowLayer(dp(1.5f), 0, dp(1), 0x66000000);
         // Nome do card do dock com foco, centralizado logo acima da linha de cards.
         dockCaptionView.setVisibility(View.VISIBLE);
         FrameLayout.LayoutParams captionParams = new FrameLayout.LayoutParams(-2, -2,
@@ -2841,7 +2837,9 @@ public class MainActivity extends Activity {
         Calendar now = Calendar.getInstance(displayZone);
         clockView.setText(String.format(Locale.getDefault(), "%02d:%02d",
                 now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE)));
-        SimpleDateFormat homeDateFormat = new SimpleDateFormat("EEEE '•' dd/MM/yyyy",
+        // Dia da semana abreviado: "Segunda-feira • 30/11/2026" nao cabe nos 298dp
+        // uteis do card e quebrava em duas linhas, com a segunda cortada pela borda.
+        SimpleDateFormat homeDateFormat = new SimpleDateFormat("EEE, dd/MM/yyyy",
                 new Locale("pt", "BR"));
         homeDateFormat.setTimeZone(displayZone);
         // Weather icons must follow the real day/night cycle, not just the last fetch.
@@ -3456,8 +3454,7 @@ public class MainActivity extends Activity {
             photoButton.setNextFocusRightId(clearButton.getId());
             panel.setNextFocusDownId(photoButton.getId());
 
-            applyMenuTilt(panel);
-            dialog.setContentView(menuShell(panel));
+            dialog.setContentView(panel);
             dialog.show();
             Window window = dialog.getWindow();
             if (window != null) {
@@ -3465,7 +3462,7 @@ public class MainActivity extends Activity {
                 WindowManager.LayoutParams attrs = window.getAttributes();
                 attrs.dimAmount = 0.66f;
                 window.setAttributes(attrs);
-                window.setLayout(Math.min(dp(620) + dp(MENU_SHELL_PAD_DP) * 2,
+                window.setLayout(Math.min(dp(620),
                                 getResources().getDisplayMetrics().widthPixels - dp(48)),
                         WindowManager.LayoutParams.WRAP_CONTENT);
             }
@@ -3545,7 +3542,7 @@ public class MainActivity extends Activity {
                         if (isFinishing()) return;
                         if (names.isEmpty()) { toast("Nenhuma foto encontrada na galeria."); return; }
                         final String[] items = names.toArray(new String[names.size()]);
-                        new AlertDialog.Builder(MainActivity.this)
+                        AlertDialog picker = new AlertDialog.Builder(MainActivity.this)
                             .setTitle("Escolher foto de parede")
                             .setItems(items, new DialogInterface.OnClickListener() {
                                 @Override public void onClick(DialogInterface dialog, int which) {
@@ -3555,7 +3552,8 @@ public class MainActivity extends Activity {
                                 }
                             })
                             .setNegativeButton("Cancelar", null)
-                            .show();
+                            .create();
+                        showModalDialog(picker);
                     }
                 });
             }
@@ -3579,13 +3577,24 @@ public class MainActivity extends Activity {
         }, "photo-apply").start();
     }
 
-    private void showModalDialog(final AlertDialog dialog) {
+    private void showModalDialog(final Dialog dialog) {
+        showModalDialog(dialog, null);
+    }
+
+    /**
+     * Registra o diálogo como modal ativo e mostra. Quem precisar de um
+     * OnDismissListener próprio passa em {@code extra}; o registro interno não
+     * descarta mais o listener de quem chamou.
+     */
+    private void showModalDialog(final Dialog dialog,
+            final DialogInterface.OnDismissListener extra) {
         if (dialog == null || isFinishing()) return;
         dismissDialogSafely(activeModalDialog);
         activeModalDialog = dialog;
         dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override public void onDismiss(DialogInterface ignored) {
+            @Override public void onDismiss(DialogInterface dismissed) {
                 if (activeModalDialog == dialog) activeModalDialog = null;
+                if (extra != null) extra.onDismiss(dismissed);
             }
         });
         dialog.show();
@@ -4078,7 +4087,7 @@ public class MainActivity extends Activity {
             input.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
             String current = preferences().getString(PREF_GAMING_HOST_IP, "");
             if (current != null) input.setText(current);
-            new AlertDialog.Builder(this)
+            AlertDialog prompt = new AlertDialog.Builder(this)
                 .setTitle("Modo jogo — host Moonlight")
                 .setMessage("Informe o IP do PC que roda o Moonlight. PhilcoOS não lê as configs do Moonlight.")
                 .setView(input)
@@ -4097,7 +4106,8 @@ public class MainActivity extends Activity {
                 .setOnCancelListener(new DialogInterface.OnCancelListener() {
                     @Override public void onCancel(DialogInterface dialog) { cleanupGamingMode(); }
                 })
-                .show();
+                .create();
+            showModalDialog(prompt);
         } catch (Throwable t) { Log.e(TAG, "Gaming host prompt failed", t); cleanupGamingMode(); }
     }
 
@@ -4130,7 +4140,7 @@ public class MainActivity extends Activity {
     private void showGamingLaunchDialog(final Intent moonlightIntent) {
         if (isFinishing()) return;
         try {
-            new AlertDialog.Builder(this)
+            AlertDialog launch = new AlertDialog.Builder(this)
                 .setTitle("Abrir Moonlight — " + gamingHostIp)
                 .setMessage("O Moonlight será aberto com o IP do host: " + gamingHostIp + "\n\n" +
                         "Certifique-se de que:\n" +
@@ -4157,7 +4167,8 @@ public class MainActivity extends Activity {
                 .setOnCancelListener(new DialogInterface.OnCancelListener() {
                     @Override public void onCancel(DialogInterface dialog) { cleanupGamingMode(); }
                 })
-                .show();
+                .create();
+            showModalDialog(launch);
         } catch (Throwable t) {
             Log.w(TAG, "Could not show gaming launch dialog", t);
             if (!startExternal(moonlightIntent, "Moonlight não pôde ser aberto.")) cleanupGamingMode();
@@ -4257,7 +4268,7 @@ public class MainActivity extends Activity {
                 })
                 .create();
             gamingResumeDialog = dialog;
-            dialog.show();
+            showModalDialog(dialog);
             // Auto-dismiss apos 10 s (conta como "nao").
             foregroundHandler.postDelayed(new Runnable() {
                 @Override public void run() {
@@ -4460,6 +4471,10 @@ public class MainActivity extends Activity {
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCancelable(true);
+        // Modal ativo: dispatchSyntheticDpad escolhe a janela de destino. Sem este
+        // registro o stick/HAT do gamepad continua movendo a Home atrás do diálogo.
+        dismissDialogSafely(activeModalDialog);
+        activeModalDialog = dialog;
         final TextView toggle = quickPanelButton("Iniciar", 0xFF80DEEA);
         toggle.setId(R.id.shortcut_remote);
         LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-1, dp(48));
@@ -4486,6 +4501,7 @@ public class MainActivity extends Activity {
         final boolean listening = registered;
         dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override public void onDismiss(DialogInterface d) {
+                if (activeModalDialog == dialog) activeModalDialog = null;
                 if (!listening) return;
                 try { unregisterReceiver(stateReceiver); }
                 catch (Throwable t) { Log.w(TAG, "Could not unregister remote state receiver", t); }
@@ -4749,8 +4765,7 @@ public class MainActivity extends Activity {
             controls.backlightSlider.setNextFocusLeftId(controls.backlightSlider.getId());
             controls.backlightSlider.setNextFocusRightId(controls.backlightSlider.getId());
 
-            applyMenuTilt(panel);
-            dialog.setContentView(menuShell(panel));
+            dialog.setContentView(panel);
             dialog.show();
             Window window = dialog.getWindow();
             if (window != null) {
@@ -4758,7 +4773,7 @@ public class MainActivity extends Activity {
                 WindowManager.LayoutParams attrs = window.getAttributes();
                 attrs.dimAmount = 0.66f;
                 window.setAttributes(attrs);
-                window.setLayout(Math.min(dp(650) + dp(MENU_SHELL_PAD_DP) * 2,
+                window.setLayout(Math.min(dp(650),
                                 getResources().getDisplayMetrics().widthPixels - dp(48)),
                         WindowManager.LayoutParams.WRAP_CONTENT);
             }
@@ -4944,33 +4959,9 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Respiro em volta dos menus 3D para a perspectiva nao ser cortada. */
-    private static final int MENU_SHELL_PAD_DP = 20;
-
-    /**
-     * Menus da Home no mesmo vidro inclinado do card de horario: perspectiva
-     * suave com pivo na esquerda, sem blur e sem animacao (custo zero por frame).
-     */
-    private void applyMenuTilt(View panel) {
-        if (panel == null) return;
-        panel.setCameraDistance(getResources().getDisplayMetrics().density * 1800f);
-        panel.setPivotX(0f);
-        panel.setPivotY(dp(40));
-        panel.setRotationY(7f);
-    }
-
-    /** Envolve o painel numa moldura transparente para o tilt ter espaco. */
-    private FrameLayout menuShell(View panel) {
-        FrameLayout shell = new FrameLayout(this);
-        int pad = dp(MENU_SHELL_PAD_DP);
-        shell.setPadding(pad, pad, pad, pad);
-        shell.addView(panel, new FrameLayout.LayoutParams(-1, -2));
-        return shell;
-    }
-
     private GradientDrawable panelGlassBackground() {
-        // Vidro teal 3D dos menus da Home: mesma familia do card de horario
-        // (gradiente diagonal + borda clara), sem blur e sem custo por frame.
+        // Vidro teal plano dos menus da Home: mesma familia do card de horario
+        // (gradiente diagonal + borda clara), sem blur, tilt ou custo por frame.
         GradientDrawable background = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{0xF01C333A, 0xF2162832, 0xF01B3038});
@@ -5416,7 +5407,10 @@ public class MainActivity extends Activity {
             toast("O firmware não concedeu permissão para controlar a energia da TV.");
             return;
         }
-        new AlertDialog.Builder(this)
+        // Um diálogo por vez: o painel de controle sai de cena para o D-pad
+        // sintético (stick do gamepad) navegar nas opções de energia.
+        dismissDialogSafely(quickControlsDialog);
+        AlertDialog actions = new AlertDialog.Builder(this)
                 .setTitle("Energia da TV")
                 .setItems(new CharSequence[]{"Desligar tela / standby", "Reiniciar TV"},
                         new DialogInterface.OnClickListener() {
@@ -5425,11 +5419,12 @@ public class MainActivity extends Activity {
                             }
                         })
                 .setNegativeButton("Fechar", null)
-                .show();
+                .create();
+        showModalDialog(actions);
     }
 
     private void confirmPowerAction(final boolean reboot) {
-        new AlertDialog.Builder(this)
+        AlertDialog confirm = new AlertDialog.Builder(this)
                 .setTitle(reboot ? "Reiniciar a TV?" : "Desligar a tela da TV?")
                 .setMessage(reboot
                         ? "A televisão será reiniciada."
@@ -5440,7 +5435,8 @@ public class MainActivity extends Activity {
                         executePowerAction(reboot);
                     }
                 })
-                .show();
+                .create();
+        showModalDialog(confirm);
     }
 
     private void executePowerAction(boolean reboot) {
@@ -5761,24 +5757,16 @@ public class MainActivity extends Activity {
         // Navegação direta: no KitKat a busca de foco direcional acontece no
         // ViewRootImpl somente para eventos reais do pipeline; chaves sintéticas
         // via dispatchKeyEvent não navegam. Reproduzimos aqui o mesmo mecanismo.
-        android.view.Window targetWindow = getWindow();
-        if (systemStatusDialog != null && systemStatusDialog.isShowing() && systemStatusDialog.getWindow() != null)
-            targetWindow = systemStatusDialog.getWindow();
-        else if (quickControlsDialog != null && quickControlsDialog.isShowing() && quickControlsDialog.getWindow() != null)
-            targetWindow = quickControlsDialog.getWindow();
-        else if (joystickControlDialog != null && joystickControlDialog.isShowing() && joystickControlDialog.getWindow() != null)
-            targetWindow = joystickControlDialog.getWindow();
-        else if (activeModalDialog != null && activeModalDialog.isShowing() && activeModalDialog.getWindow() != null)
-            targetWindow = activeModalDialog.getWindow();
+        android.view.Window targetWindow = pickDpadWindow();
         View focused = targetWindow.getCurrentFocus();
         boolean mainWindow = targetWindow == getWindow();
         if (focused == null) {
             // Focus lost (touch mode, window switch): re-seed on the default tile
             // and still apply this movement, instead of parking it on the decor
             // (a full-screen dead end just like the root container was). Dentro
-            // de um diálogo, re-semeia no primeiro item do drawer para o
-            // movimento permanecer no diálogo.
-            View seed = mainWindow ? findViewById(R.id.tile_smarttube) : null;
+            // de um diálogo, re-semeia no primeiro alvo focável do próprio
+            // diálogo, senão o controle fica mudo na janela aberta.
+            View seed = mainWindow ? findViewById(R.id.tile_smarttube) : dialogContent(targetWindow);
             if (seed == null && appDrawerGrid != null) seed = appDrawerGrid.getChildAt(0);
             if (seed == null) {
                 if (mainWindow) targetWindow.getDecorView().requestFocus();
@@ -5790,17 +5778,59 @@ public class MainActivity extends Activity {
         View next = focused.focusSearch(direction);
         if (next != null && next != focused) {
             next.requestFocus(direction);
-        } else if (mainWindow && swallowsWindowFocus(focused)) {
+        } else if (swallowsWindowFocus(focused)) {
             // Proven dead end: a focusable view spanning the whole window has no
             // directional candidate, so every key is dropped and the TV goes
-            // inert. Re-seed on the default tile and apply the movement once.
-            View seed = findViewById(R.id.tile_smarttube);
+            // inert. Re-seed on the default tile (Home) or on the dialog's first
+            // focusable child and apply the movement once.
+            View seed = mainWindow ? findViewById(R.id.tile_smarttube) : dialogContent(targetWindow);
             if (seed != null && seed != focused) {
                 seed.requestFocus();
                 View retry = seed.focusSearch(direction);
                 if (retry != null && retry != seed) retry.requestFocus(direction);
             }
         }
+    }
+
+    /**
+     * Janela que deve receber o D-pad sintético. Antes existia uma cadeia fixa
+     * de prioridade: com dois diálogos abertos (ou nenhum foco semeado) o
+     * movimento ia para a janela errada e o controle parecia morto. Agora a
+     * janela que tem foco vence; sem foco em nenhuma, vale a última registrada.
+     */
+    private android.view.Window pickDpadWindow() {
+        final Dialog[] dialogs = {activeModalDialog, systemStatusDialog,
+                quickControlsDialog, joystickControlDialog};
+        android.view.Window firstShowing = null;
+        for (int i = 0; i < dialogs.length; i++) {
+            Dialog dialog = dialogs[i];
+            if (dialog == null || !dialog.isShowing()) continue;
+            android.view.Window window = dialog.getWindow();
+            if (window == null) continue;
+            if (window.getCurrentFocus() != null) return window;
+            if (firstShowing == null) firstShowing = window;
+        }
+        return firstShowing != null ? firstShowing : getWindow();
+    }
+
+    /** Primeiro alvo focável visível dentro da janela de um diálogo. */
+    private View dialogContent(android.view.Window window) {
+        if (window == null) return null;
+        View content = window.getDecorView().findViewById(android.R.id.content);
+        return firstFocusable(content);
+    }
+
+    private View firstFocusable(View root) {
+        if (root == null || root.getVisibility() != View.VISIBLE) return null;
+        if (root.isFocusable() && root.isEnabled()) return root;
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = firstFocusable(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     // A view spanning the entire window (root container, saver overlay) can hold
@@ -5933,7 +5963,7 @@ public class MainActivity extends Activity {
                         }
                     });
             builder.setNegativeButton("Fechar", null);
-            builder.show();
+            showModalDialog(builder.create());
         } catch (Throwable t) {
             Log.w(TAG, "Gaming overlay failed", t);
         }

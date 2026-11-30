@@ -377,7 +377,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      artwork.addView(heroArtwork, new FrameLayout.LayoutParams(-1, -1));
      TextView musicNote = label("♫", 62, 0xffffe5a0, true);
      musicNote.setGravity(Gravity.CENTER);
-     musicNote.setShadowLayer(dp(5), 0, dp(2), 0xaa000000);
+     musicNote.setShadowLayer(dp(2), 0, dp(1), 0x66000000);
      artwork.addView(musicNote, new FrameLayout.LayoutParams(-1, -1));
      heroArtworkFallback = musicNote;
      LinearLayout.LayoutParams artParams = new LinearLayout.LayoutParams(dp(142), dp(142));
