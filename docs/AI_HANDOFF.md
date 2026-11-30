@@ -1,41 +1,98 @@
-# MUSIC-SEEK-NAV-01 — acesso ao Volume e ••• (2026-11-30 05:52 -03:00)
+# REMOTE-TIMEOUT-01 — Central Remota desliga após 7 h (2026-11-30 15:18 -03:00)
 
 ## Current state
-- Correção implementada no app Música e compilada em `main` @ `459a9fc` (working tree sujo preservado).
-- APK `philco-home-release.apk`: SHA-256 `85D7EEB5D2A5A39479ED70B982FBCFD537867E4D62A887D23B2763579BD6095B`.
-- Nenhum commit e nenhuma instalação. `adb devices` sem aparelho.
+- Pedido do dono: Central Remota só desligar após **7 horas** de inatividade (antes 30 min).
+- **INSTALLED** na TV (`192.168.0.71:5555`), `lastUpdateTime=2026-11-30 15:18:45`. Servidor ativo (HTTP 200).
+- APK SHA-256 `05090E315A1A68E67E83B0ACD908F0889948BFF74424C949AD4538CA844D0D73`. Nenhum commit.
+
+## Files modified
+- `remote/RemoteCommandServer.java`: `INACTIVITY_TIMEOUT_MS` = `7 * 60 * 60 * 1000` (era `30 * 60 * 1000`). Comentário atualizado.
+- `MainActivity.java`: texto do painel "desliga sozinho após 30 min" → "após 7 h" (+ comentário do receiver).
+
+## Results
+- `IMPLEMENTED`, `COMPILED` (`BUILD SUCCESSFUL in 13s`), `INSTALLED` (`Success`). Servidor ativo após restart com o novo timeout.
+- Não medido o desligamento real de 7 h (impraticável aguardar); mudança é de constante única e o caminho de timeout já existia.
+
+## Next owner
+Dono. Nenhuma ação pendente.
+
+# REMOTE-MOVE-01 — Central Remota renomeava ao mover para a mesma pasta (2026-11-30 13:55 -03:00)
+
+## Current state
+- Correção **instalada e validada na TV** (`192.168.0.71:5555`) via API HTTP da Central Remota.
+- APK `philco-home-release.apk`: SHA-256 `F342809068DF9F666909136F35B1307F512C185D6F90C8754D2A4EEF236B7BB9`.
+- `lastUpdateTime=2026-11-30 13:55:26`. Nenhum commit; árvore suja preservada.
+- Central Remota deixada ativa (PIN da sessão gerado no servidor; exibido na TV).
+
+## Bug relatado
+Dono moveu um arquivo `.txt` para "Downloads" pela Central Remota e o nome virou `nome (2) (2).txt`.
+
+## Root cause
+`RemoteCommandServer.moveFiles()` calculava `target = new File(destination, source.getName())`. Arquivos `.txt` já nascem em `Download/PhilcoOS` (ver `parentFor`), e o destino "Downloads" (`destinationFor("download")`) é **a mesma pasta**. Assim `target.exists()` era verdadeiro (o alvo era o próprio arquivo) e `uniqueFile()` gerava `" (2)"`; `renameTo()` então renomeava o arquivo na mesma pasta. Cada clique em Mover somava mais um sufixo. O "0 KB" exibido na UI era só arredondamento (o arquivo tem 73 bytes; nenhum dado foi perdido).
+
+## Fix
+Guarda em `moveFiles()`: se `source.getParentFile().getCanonicalPath()` == `destination.getCanonicalPath()`, o arquivo é pulado (contado em `alreadyThere`) em vez de renomeado. Resposta agora inclui `alreadyThere` e a mensagem informa quantos já estavam no destino.
+
+## Files modified
+- `source/philco-home/src/com/philco/ultra777/home/remote/RemoteCommandServer.java` (só `moveFiles`).
+
+## Tests executed (TV, API HTTP)
+- `POST /api/move` com `dest=download` e o path real `/storage/emulated/0/Download/PhilcoOS/openrouter api key (2) (2).txt` (a mesma pasta) →
+  `{"moved":0,"alreadyThere":1,"ok":true,"message":"0 arquivo(s) movido(s) (1 ja estava(m) no destino)"}`.
+- Nome inalterado: `ls /sdcard/Download/PhilcoOS/` → `openrouter api key (2) (2).txt`, 73 bytes (não virou `(2) (2) (2)`).
+- `/api/files` confirma `size:73`, `name` inalterado.
+
+## Results
+- `IMPLEMENTED`, `COMPILED` (`BUILD SUCCESSFUL in 15s`), `INSTALLED` (`Success`), `DEVICE_VALIDATED` via API.
+
+## Risks / notes
+- Path real da UI é `/storage/emulated/0/...`; `/sdcard/...` é o mesmo local via symlink, mas o `isDeletable` usa canonical path — testes devem usar o path real de `/api/files`.
+- Não foi lido o conteúdo do arquivo de API key do dono (privacidade preservada).
+
+## Next owner
+Dono. Nenhuma ação pendente; se quiser, o nome atual `(2) (2)` pode ser normalizado manualmente (não alterado automaticamente para não tocar em arquivo do dono).
+
+# MUSIC-SEEK-NAV-01 — acesso ao Volume e ••• (2026-11-30 12:06 -03:00)
+
+## Current state
+- Correção **instalada e validada na TV** (`192.168.0.71:5555`) com `uiautomator`.
+- APK `philco-home-release.apk`: SHA-256 `25656AEFF7C2419ADC29CDBBDD6F67A8829525E2A06AF2E3FD9A509EE3EA8CDE`.
+- `lastUpdateTime=2026-11-30 12:06:42`. Nenhum commit; árvore suja preservada.
+- TV deixada na Música, faixa pausada, volume restaurado para 5%.
 
 ## Completed work
-- Timestamp agora exige OK para entrar no ajuste; fora desse modo, LEFT/RIGHT navegam para toggle/Volume.
-- Volume → RIGHT → `•••` permanece ligado pelos `nextFocus*` existentes.
-- OK/Voltar sai do ajuste; perda de foco também cancela o modo.
-- Dica na segunda linha: `OK ajusta · ← → navegam`; durante o ajuste: `← → ajustam · OK conclui`.
+- Timestamp exige OK para entrar no ajuste; fora dele, LEFT/RIGHT navegam (toggle ← timestamp → Volume → `•••`).
+- Navegação fora do ajuste usa `focusSearch()` + `requestFocus()` (o `SeekBar` nativo também consome setas).
+- **Gate do gamepad** em `dispatchSyntheticDpad()` exige `seekAdjusting` — este trecho havia sido **perdido por edição concorrente** (fonte sobrescrita às 11:21) e foi reaplicado.
+- `updateSeekAffordance()` agora é chamado na criação (após `wireNavigation()`), então o `contentDescription` já nasce no texto novo.
+- `contentDescription` padrão corrigido na linha de criação do seekBar.
+
+## Root cause da falha anterior ("vai o tempo de qualquer maneira")
+1. Edição concorrente sobrescreveu a fonte às 11:21, revertendo o gate `seekAdjusting` do gamepad.
+2. O `contentDescription` novo só era aplicado no `onFocusChange`; sem faixa/foco o dump mostrava o texto antigo, dando falsa impressão de APK velho.
+3. O `uiautomator dump` falha com `could not get idle state` enquanto a faixa toca (tick de 1 s) — pausar a faixa resolve o dump.
+
+## Tests executed (TV, faixa carregada, volume mutado durante o teste)
+- Reproduzir → RIGHT → **Próxima faixa** → RIGHT → **Tempo da faixa** → RIGHT → **Volume** ✓
+- Volume → RIGHT → **••• (Opções de música)**; LEFT volta Volume → timestamp ✓
+- OK no timestamp → foco vira **"Ajustando tempo… OK conclui"** ✓
+- 3× RIGHT no ajuste → elapsed **8:05 → 8:35** (+30 s = 3×10 s) ✓
+- OK sai do ajuste → foco volta a "Tempo da faixa…"; RIGHT **navega para Volume e o tempo NÃO muda** (8:35 fixo) ✓
+- OK no Volume → abre o slider (2 SeekBars: timestamp + volume) ✓
+- OK em ••• → abre diálogo **Fila de reprodução / Excluir faixa selecionada / Excluir faixa atual / Fechar** ✓
+
+## Results
+- `IMPLEMENTED`, `COMPILED` (`BUILD SUCCESSFUL in 12s`), `INSTALLED` (`Success`), `DEVICE_VALIDATED` com `uiautomator`.
 
 ## Files modified
 - `source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java`.
-- Backup: `MusicActivity.java.bak-seeknav-20261130`.
 - Registros: `docs/AI_DECISIONS.md`, `docs/AI_TEST_RESULTS.md`, `docs/AI_HANDOFF.md`.
 
-## Tests executed
-- `assembleRelease --offline`: `BUILD SUCCESSFUL in 3s`.
-- `git diff --check`: limpo.
-- `adb devices`: lista vazia; nenhum teste físico.
-
-## Results
-- `IMPLEMENTED`, `COMPILED`, `OFFLINE_VALIDATED`.
-- Não é `DEVICE_VALIDATED`: a navegação real ainda precisa ser confirmada na TV.
-
-## Problems found
-- O listener antigo consumia toda seta como seek; o `SeekBar` nativo também exigia navegação explícita via `focusSearch()`.
-
 ## Risks
-- Teste de foco no KitKat só pode ser confirmado no aparelho; não instalar sem a TV livre.
+- Edição concorrente pode reverter o gate do gamepad de novo — revisar o diff antes de qualquer rebuild.
 
 ## Next owner
-Dono/Codex com a TV conectada.
-
-## Next exact action
-Instalar com `adb install -r` somente com a TV livre; percorrer timestamp → Volume → `•••`, abrir os dois controles, entrar/sair do ajuste com OK e Voltar e registrar o resultado com logs/screenshot.
+Dono. Nenhuma ação pendente; se o comportamento regredir, verificar primeiro se a fonte ainda contém `seekAdjusting` no `dispatchSyntheticDpad()`.
 
 # D-PAD-FIX-01 — conserto do controle em diálogos (2026-11-30 03:56 -03:00)
 
@@ -482,3 +539,84 @@ Com o gamepad físico: abrir Paisagens e a Central e mover com stick e HAT; conf
 ### Next owner / Next exact action
 - Codex: conectar o controle físico e confirmar HAT/analógico com presses reais; medir
   PSS/frame time da Home com o leitor evdev ativo.
+
+## MUSIC-MENU-01 — Menu "•••" do app Música: foco sequencial e layout compacto
+
+- **Agent / role:** Codex (implementação + dispositivo). **Date:** 2026-11-30 15:45.
+- **Branch / base:** `pad/rev13-close-gaps` @ `62055e1`. A árvore já estava suja com
+  `MainActivity.java`, `RemoteCommandServer.java` e docs de outra frente; nada disso foi
+  alterado por esta tarefa.
+
+### Current state
+`DEVICE_VALIDATED`. O menu "•••" navega linha por linha, sem saltos e sem vazar da janela;
+o layout caiu de ~683 px para ~380 px de altura na tela de 720p.
+
+### Completed work
+- Reproduzido no aparelho: com nada tocando, o menu mostrava 8 linhas, 3 delas cinzas
+  (não focáveis). O `FocusFinder` saltava essas linhas — DOWN ia de "Reprodução aleatória"
+  direto para "Excluir faixa selecionada", e o diálogo ocupava quase a tela inteira.
+- `showMoreMenu` só monta linhas de ações disponíveis (sem faixa carregada, "Detalhes",
+  "Favoritos" e "Excluir faixa atual" simplesmente não entram), então todo item visível é
+  visitado pelo D-pad.
+- Novo `wireMenuFocusChain`: cadeia explícita `nextFocusUp/Down` entre as linhas, primeira
+  volta para a última, última entrega o foco a "Fechar", e LEFT/RIGHT ficam na própria
+  linha. Vale para teclas reais e para o stick (`dispatchSyntheticDpad` usa `focusSearch`
+  na janela do diálogo).
+- Linhas mais baixas (52 dp, margem 5 dp), cabeçalho 38 dp, "Fechar" 40 dp: o menu agora
+  cabe com folga vertical em 1280×720/160 dpi.
+- `restoreLastSelection` também preenche a barra do player: antes o cartão "Sua faixa"
+  mostrava a última música e a barra inferior continuava em "Escolha uma música".
+
+### Files modified
+- `source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java`
+- `docs/AI_HANDOFF.md`, `docs/AI_TEST_RESULTS.md`, `docs/AI_DECISIONS.md` (registro)
+- Capturas: `output/captures/music-menu-sequential-20261130.png`,
+  `music-menu-playing-20261130.png`, `music-player-restore-sync-20261130.png`
+
+### Tests executed / Results
+- `assembleRelease --offline`: BUILD SUCCESSFUL; APK 4.038.103 bytes,
+  SHA-256 `1771ad3c02c0ccaa5996071a4e5a57eceacfd0575110a619248aff1af3d349b3`; instalado
+  com `adb install -r` → `Success`.
+- No aparelho, `uiautomator dump` a cada DOWN: sem faixa tocando → 281/338/395/452/512 px
+  (4 linhas + Fechar, retorna à primeira); com faixa tocando → 167…561 px em passos de
+  57 + Fechar em 569, retornando à primeira linha. Nenhum salto, nenhuma saída da janela.
+
+### Problems found
+- O "pulo" não era perda de evento: eram linhas desabilitadas entre as habilitadas, mais um
+  diálogo alto demais para 720p.
+- `list.getSelectedItemPosition()` pode voltar `INVALID_POSITION` depois de iniciar a
+  reprodução; nesse caso "Excluir faixa selecionada" não aparece (comportamento seguro).
+
+### Risks
+- Esconder ações indisponíveis muda o texto do menu em relação a builds anteriores; quem
+  procurava "Excluir faixa atual" sem nada carregado não encontra mais a linha.
+- Cadeia de foco é circular (Fechar → primeira linha), então o menu nunca devolve o foco ao
+  player sem BACK/OK — intencional.
+
+### Next owner / Next exact action
+- Codex: rodar o mesmo teste com o controle físico (stick) no menu, para confirmar a cadeia
+  pelo caminho `PadRawInput` → `dispatchSyntheticDpad`.
+
+### Stick path — fechamento (2026-11-30, 2ª rodada)
+
+- **Status:** `DEVICE_VALIDATED` pelo stick, nos dois estados, mais fechar/reentrar.
+- **Dois ajustes que o stick exigiu** (as teclas já passavam):
+  1. o anel de foco estava assimétrico — UP na primeira linha ia para a última; agora UP na
+     primeira vai para "Fechar" e DOWN em "Fechar" volta à primeira (`wireMenuFocusChain`);
+  2. `dispatchSyntheticDpad` só tratava como lista rolável a lista da biblioteca; em listas de
+     diálogo o stick escapava para "Fechar". Agora qualquer `ListView` focado rola a seleção,
+     o mesmo ramo usado pelas teclas.
+- **Build/instalação:** `assembleRelease --offline` BUILD SUCCESSFUL; APK 4.038.182 bytes,
+  SHA-256 `f78b3ecc32172fad00bc6c52c5329d18c093d13608a73513b49a6b7d7a340750`; `adb install -r`
+  → `Success` (16:16:30).
+- **Percurso pelo stick** (`sendevent /dev/input/event3`, segurando ~350 ms): sem faixa
+  224→281→338→395→452→Fechar(512)→224 e UP 224→512→452→…→224; com faixa
+  139→196→253→310→367→424→481→538→Fechar(598)→139; A em "Fechar" fecha, o foco volta ao
+  "•••" e A reabre na primeira linha, seguindo 196→253→310. Fila de reprodução rola com o
+  stick e A inicia a faixa; diálogo LAN fica parado no único item focável, como nas teclas.
+- **Evidência:** `docs/AI_TEST_RESULTS.md` (entrada da 2ª rodada) e
+  `output/captures/music-menu-stick-playing-20261130.png`,
+  `music-menu-stick-fechar-20261130.png`.
+- **Próximo passo:** commit escopado de `MusicActivity.java` + estes três docs (as mudanças
+  pendentes de `MainActivity.java`, `RemoteCommandServer.java` e
+  `docs/PHILCOOS_ULTRA_777_GLASS_AURORA.md` continuam fora).

@@ -594,7 +594,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      seekBar.setPadding(dp(11), 0, dp(11), 0);
      seekBar.setThumbOffset(0);
       seekBar.setContentDescription(
-              "Tempo da faixa. Esquerda e direita adiantam ou voltam; OK pausa ou continua");
+              "Tempo da faixa. OK permite ajustar; esquerda e direita navegam");
      seekRow.addView(elapsed, new LinearLayout.LayoutParams(dp(48), dp(36)));
      seekRow.addView(seekBar, new LinearLayout.LayoutParams(0, dp(42), 1));
      seekRow.addView(totalTime, new LinearLayout.LayoutParams(dp(52), dp(36)));
@@ -813,6 +813,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      if (searchButton != null) list.setNextFocusUpId(searchButton.getId());
      refreshPlayerTools();
      wireNavigation();
+     updateSeekAffordance();
      FrameLayout.LayoutParams playerParams = new FrameLayout.LayoutParams(-1, dp(87), Gravity.BOTTOM);
      playerParams.setMargins(dp(48), 0, dp(48), dp(18));
      root.addView(player, playerParams);
@@ -1051,164 +1052,205 @@ private final List<Track> tracks = new ArrayList<Track>();
      showManagedDialog(details);
      if (details.getWindow() != null) details.getWindow().setBackgroundDrawable(dialogGradient());
  }
- private void showMoreMenu() {
-     PlaybackState state = controller == null ? null : controller.getState();
-     String repeat = repeatMode == 0 ? "Desligado" : repeatMode == 1 ? "Repetir fila" : "Repetir faixa";
-      // O menu de opções é a única overlay: fechar o popover de volume evita
-      // duas janelas disputando foco e o popover sobrevivendo atrás do menu.
-      hideVolumePopover(false);
-      boolean hasTrack = state != null && state.track != null;
-      LinearLayout content = new LinearLayout(this);
-      content.setOrientation(LinearLayout.VERTICAL);
-      content.setPadding(dp(20), dp(18), dp(20), dp(14));
-      content.setBackground(dialogGradient());
-      LinearLayout header = new LinearLayout(this);
-      header.setOrientation(LinearLayout.HORIZONTAL);
-      header.setGravity(Gravity.CENTER_VERTICAL);
-      TextView headerGlyph = label("♫", 17, 0xffd4b365, true);
-      headerGlyph.setGravity(Gravity.CENTER);
-      GradientDrawable headerChip = new GradientDrawable();
-      headerChip.setShape(GradientDrawable.OVAL);
-      headerChip.setColor(0x2bd4b365);
-      headerChip.setStroke(dp(1), 0x55d4b365);
-      headerGlyph.setBackground(headerChip);
-      header.addView(headerGlyph, new LinearLayout.LayoutParams(dp(34), dp(34)));
-      LinearLayout headerText = new LinearLayout(this);
-      headerText.setOrientation(LinearLayout.VERTICAL);
-      headerText.setGravity(Gravity.CENTER_VERTICAL);
-      header.addView(headerText, new LinearLayout.LayoutParams(0, -1, 1f));
-      headerText.setPadding(dp(12), 0, 0, 0);
-      headerText.addView(label("Opções de música", 20, WHITE, true),
-              new LinearLayout.LayoutParams(-2, dp(30)));
-      headerText.addView(label("Sua reprodução, do seu jeito", 13, MUTED, false),
-              new LinearLayout.LayoutParams(-2, dp(24)));
-      content.addView(header, new LinearLayout.LayoutParams(-1, dp(42)));
-      View headerDivider = new View(this);
-      headerDivider.setBackgroundColor(0x33d4b365);
-      LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
-      dividerParams.topMargin = dp(12);
-      content.addView(headerDivider, dividerParams);
-      AlertDialog dialog = new AlertDialog.Builder(this)
-              .setView(content)
-              .create();
-      addMoreMenuRow(content, dialog, "≡", "Fila de reprodução", "Ver e escolher a próxima faixa",
-              "ABRIR", true, () -> showQueue());
-      addMoreMenuRow(content, dialog, "⇩", "Receber do celular", "Enviar músicas e fotos pela rede local",
-              "LAN", true, () -> showLocalMediaTransfer());
-      addMoreMenuRow(content, dialog, "⇄", "Reprodução aleatória", "Misturar a ordem da fila",
-              shuffleEnabled ? "ATIVADO" : "DESATIVADO", true, () -> toggleShuffle());
-      addMoreMenuRow(content, dialog, "↻", "Repetição", "Escolher o ciclo da reprodução",
-              repeat, true, () -> cycleRepeat());
-      addMoreMenuRow(content, dialog, "i", "Detalhes da faixa", "Artista e duração",
-              hasTrack ? "VER" : "—", hasTrack, () -> showTrackDetails());
-      addMoreMenuRow(content, dialog, "♡", isFavorite(state == null ? null : state.track)
-                      ? "Remover dos favoritos" : "Adicionar aos favoritos",
-              "Guardar esta faixa na biblioteca", "FAVORITO", hasTrack, () -> toggleFavorite());
-      final int selectedVisible = list == null ? AdapterView.INVALID_POSITION
-              : list.getSelectedItemPosition();
-      final Track selectedTrack = selectedVisible >= 0 && selectedVisible < visibleTracks.size()
-              ? tracks.get(visibleTracks.get(selectedVisible)) : null;
-      Runnable deleteSelected = null;
-      if (selectedTrack != null) deleteSelected = () -> confirmDeleteTrack(selectedTrack);
-      Runnable deleteCurrent = null;
-      if (hasTrack) {
-          final Track currentTrack = state.track;
-          deleteCurrent = () -> confirmDeleteTrack(currentTrack);
-      }
-      addMoreMenuRow(content, dialog, "×", "Excluir faixa selecionada",
-              "Apaga o arquivo do armazenamento da TV", selectedTrack == null ? "—" : "OK",
-              selectedTrack != null, deleteSelected);
-      addMoreMenuRow(content, dialog, "×", "Excluir faixa atual",
-              "Apaga a faixa em reprodução ou pausa", hasTrack ? "OK" : "—",
-              hasTrack, deleteCurrent);
-      TextView close = label("Fechar", 14, GOLD_FOCUS, true);
-      close.setGravity(Gravity.CENTER);
-      close.setFocusable(true);
-      close.setClickable(true);
-      close.setBackground(roundRect(0x3323262b, 0x66d8b766, dp(14), dp(1)));
-      LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(-1, dp(42));
-      closeParams.topMargin = dp(9);
-      content.addView(close, closeParams);
-      close.setOnFocusChangeListener((v, focused) -> {
-          close.setBackground(roundRect(focused ? 0xffe7cb83 : 0x3323262b,
-                  focused ? 0xffffe6a3 : 0x66d8b766, dp(14), dp(1)));
-          close.setTextColor(focused ? 0xff211b12 : GOLD_FOCUS);
-      });
-      close.setOnClickListener(v -> dialog.dismiss());
-      showManagedDialog(dialog);
-      if (dialog.getWindow() != null) {
-          dialog.getWindow().setBackgroundDrawable(dialogGradient());
-          dialog.getWindow().setLayout(dp(490), WindowManager.LayoutParams.WRAP_CONTENT);
-      }
-      // Post focus so the dialog window is fully laid out before requestFocus (API 19 safe).
-      // Skip header (index 0) and divider (index 1); find first visible focusable row.
-      content.post(() -> {
-          for (int i = 2; i < content.getChildCount(); i++) {
-              View focusCandidate = content.getChildAt(i);
-              if (focusCandidate != null && focusCandidate.isFocusable()
-                      && focusCandidate.isEnabled()
-                      && focusCandidate.getVisibility() == View.VISIBLE) {
-                  focusCandidate.requestFocus();
-                  break;
-              }
-          }
-      });
-  }
-  private void addMoreMenuRow(LinearLayout parent, AlertDialog dialog, String glyph,
-          String title, String subtitle, String value, boolean enabled, Runnable action) {
-      LinearLayout row = new LinearLayout(this);
-      row.setGravity(Gravity.CENTER_VERTICAL);
-      row.setPadding(dp(12), 0, dp(14), 0);
-      row.setFocusable(enabled);
-      row.setClickable(enabled);
-      row.setBackground(roundRect(0x2b23272e, 0x22ffffff, dp(16), dp(1)));
-      TextView icon = label(glyph, 18, enabled ? GOLD_FOCUS : MUTED, true);
-      icon.setGravity(Gravity.CENTER);
-      icon.setBackground(roundRect(0x2bd4b365, 0x00000000, dp(12), 0));
-      row.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
-      LinearLayout text = new LinearLayout(this);
-      text.setOrientation(LinearLayout.VERTICAL);
-      text.setGravity(Gravity.CENTER_VERTICAL);
-      LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -1, 1f);
-      textParams.leftMargin = dp(9);
-      row.addView(text, textParams);
-      TextView heading = label(title, 15, enabled ? WHITE : MUTED, true);
-      heading.setSingleLine(true);
-      heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
-      text.addView(heading, new LinearLayout.LayoutParams(-1, dp(23)));
-      TextView description = label(subtitle, 11, MUTED, false);
-      description.setSingleLine(true);
-      description.setEllipsize(android.text.TextUtils.TruncateAt.END);
-      text.addView(description, new LinearLayout.LayoutParams(-1, dp(18)));
-      TextView valueView = label(value, 10, enabled ? GOLD_FOCUS : MUTED, true);
-      valueView.setGravity(Gravity.CENTER);
-      valueView.setSingleLine(true);
-      valueView.setBackground(roundRect(0x2bd4b365, 0x00000000, dp(10), 0));
-      row.addView(valueView, new LinearLayout.LayoutParams(dp(92), dp(32)));
-      LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(60));
-      rowParams.topMargin = dp(6);
-      parent.addView(row, rowParams);
-      if (enabled) {
-          row.setOnFocusChangeListener((v, focused) -> {
-              row.setBackground(roundRect(focused ? 0xffe7cb83 : 0x3323262b,
-                      focused ? 0xffffe6a3 : 0x44ffffff, dp(16), dp(1)));
-              icon.setBackground(roundRect(focused ? 0x00000000 : 0x2bd4b365,
-                      0x00000000, dp(12), 0));
-              int primaryText = focused ? 0xff211b12 : WHITE;
-              int secondaryText = focused ? 0xff55441f : MUTED;
-              icon.setTextColor(focused ? 0xff55441f : GOLD_FOCUS);
-              heading.setTextColor(primaryText);
-              description.setTextColor(secondaryText);
-              valueView.setTextColor(focused ? 0xff55441f : GOLD_FOCUS);
-          });
-          row.setOnClickListener(v -> {
-              dialog.dismiss();
-              action.run();
-          });
-      } else {
-          row.setAlpha(0.58f);
-      }
- }
+    private void showMoreMenu() {
+        PlaybackState state = controller == null ? null : controller.getState();
+        String repeat = repeatMode == 0 ? "Desligado" : repeatMode == 1 ? "Repetir fila" : "Repetir faixa";
+        // O menu de opções é a única overlay: fechar o popover de volume evita
+        // duas janelas disputando foco e o popover sobrevivendo atrás do menu.
+        hideVolumePopover(false);
+        final boolean hasTrack = state != null && state.track != null;
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(14), dp(16), dp(12));
+        content.setBackground(dialogGradient());
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView headerGlyph = label("♫", 15, 0xffd4b365, true);
+        headerGlyph.setGravity(Gravity.CENTER);
+        GradientDrawable headerChip = new GradientDrawable();
+        headerChip.setShape(GradientDrawable.OVAL);
+        headerChip.setColor(0x2bd4b365);
+        headerChip.setStroke(dp(1), 0x55d4b365);
+        headerGlyph.setBackground(headerChip);
+        header.addView(headerGlyph, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        LinearLayout headerText = new LinearLayout(this);
+        headerText.setOrientation(LinearLayout.VERTICAL);
+        headerText.setGravity(Gravity.CENTER_VERTICAL);
+        headerText.setPadding(dp(10), 0, 0, 0);
+        header.addView(headerText, new LinearLayout.LayoutParams(0, -1, 1f));
+        headerText.addView(label("Opções de música", 18, WHITE, true),
+                new LinearLayout.LayoutParams(-2, dp(24)));
+        headerText.addView(label("Sua reprodução, do seu jeito", 11, MUTED, false),
+                new LinearLayout.LayoutParams(-2, dp(18)));
+        content.addView(header, new LinearLayout.LayoutParams(-1, dp(38)));
+        View headerDivider = new View(this);
+        headerDivider.setBackgroundColor(0x33d4b365);
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
+        dividerParams.topMargin = dp(10);
+        content.addView(headerDivider, dividerParams);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(content)
+                .create();
+        final int selectedVisible = list == null ? AdapterView.INVALID_POSITION
+                : list.getSelectedItemPosition();
+        final Track selectedTrack = selectedVisible >= 0 && selectedVisible < visibleTracks.size()
+                ? tracks.get(visibleTracks.get(selectedVisible)) : null;
+        // Só entra no menu o que está disponível. Antes, as ações sem faixa
+        // carregada apareciam cinzas e o D-pad as pulava: o foco saltava da
+        // terceira para a sétima linha e o menu parecia "quebrado".
+        addMoreMenuRow(content, dialog, "≡", "Fila de reprodução", "Ver e escolher a próxima faixa",
+                "ABRIR", () -> showQueue());
+        addMoreMenuRow(content, dialog, "⇩", "Receber do celular", "Enviar músicas e fotos pela rede local",
+                "LAN", () -> showLocalMediaTransfer());
+        addMoreMenuRow(content, dialog, "⇄", "Reprodução aleatória", "Misturar a ordem da fila",
+                shuffleEnabled ? "ATIVADO" : "DESATIVADO", () -> toggleShuffle());
+        addMoreMenuRow(content, dialog, "↻", "Repetição", "Escolher o ciclo da reprodução",
+                repeat, () -> cycleRepeat());
+        if (selectedTrack != null) {
+            final Track trackToDelete = selectedTrack;
+            addMoreMenuRow(content, dialog, "×", "Excluir faixa selecionada",
+                    "Apaga o arquivo do armazenamento da TV", "APAGAR",
+                    () -> confirmDeleteTrack(trackToDelete));
+        }
+        if (hasTrack) {
+            final Track currentTrack = state.track;
+            addMoreMenuRow(content, dialog, "i", "Detalhes da faixa", "Artista e duração",
+                    "VER", () -> showTrackDetails());
+            addMoreMenuRow(content, dialog, "♡", isFavorite(currentTrack)
+                            ? "Remover dos favoritos" : "Adicionar aos favoritos",
+                    "Guardar esta faixa na biblioteca", "FAVORITO", () -> toggleFavorite());
+            addMoreMenuRow(content, dialog, "×", "Excluir faixa atual",
+                    "Apaga a faixa em reprodução ou pausa", "APAGAR",
+                    () -> confirmDeleteTrack(currentTrack));
+        }
+        TextView close = label("Fechar", 13, GOLD_FOCUS, true);
+        close.setId(View.generateViewId());
+        close.setGravity(Gravity.CENTER);
+        close.setFocusable(true);
+        close.setClickable(true);
+        close.setContentDescription("Fechar opções de música");
+        close.setBackground(roundRect(0x3323262b, 0x66d8b766, dp(14), dp(1)));
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(-1, dp(40));
+        closeParams.topMargin = dp(8);
+        content.addView(close, closeParams);
+        close.setOnFocusChangeListener((v, focused) -> {
+            close.setBackground(roundRect(focused ? 0xffe7cb83 : 0x3323262b,
+                    focused ? 0xffffe6a3 : 0x66d8b766, dp(14), dp(1)));
+            close.setTextColor(focused ? 0xff211b12 : GOLD_FOCUS);
+        });
+        close.setOnClickListener(v -> dialog.dismiss());
+        wireMenuFocusChain(content, close);
+        showManagedDialog(dialog);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(dialogGradient());
+            dialog.getWindow().setLayout(dp(490), WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+        // Post focus so the dialog window is fully laid out before requestFocus (API 19 safe).
+        content.post(() -> {
+            for (int i = 0; i < content.getChildCount(); i++) {
+                View focusCandidate = content.getChildAt(i);
+                if (focusCandidate != null && focusCandidate.isFocusable()
+                        && focusCandidate.isEnabled()
+                        && focusCandidate.getVisibility() == View.VISIBLE) {
+                    focusCandidate.requestFocus();
+                    break;
+                }
+            }
+        });
+    }
+
+    /**
+     * Cadeia de foco determinística do menu de opções: cada linha conhece a de
+     * cima e a de baixo, a primeira volta para a última e a última entrega o foco
+     * ao Fechar. Assim o stick/D-pad anda uma linha por vez, sem depender do
+     * FocusFinder geométrico — que pulava itens e vazava da janela do diálogo.
+     */
+    private void wireMenuFocusChain(LinearLayout content, View close) {
+        List<View> rows = new ArrayList<View>();
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            if (child != null && child != close && child.isFocusable()
+                    && child.getVisibility() == View.VISIBLE) {
+                if (child.getId() == View.NO_ID) child.setId(View.generateViewId());
+                rows.add(child);
+            }
+        }
+        if (rows.isEmpty()) {
+            close.setNextFocusUpId(close.getId());
+            close.setNextFocusDownId(close.getId());
+        } else {
+            for (int i = 0; i < rows.size(); i++) {
+                View row = rows.get(i);
+                View previous = i == 0 ? rows.get(rows.size() - 1) : rows.get(i - 1);
+                View next = i == rows.size() - 1 ? close : rows.get(i + 1);
+                row.setNextFocusUpId(previous.getId());
+                row.setNextFocusDownId(next.getId());
+                // LEFT/RIGHT ficam na própria linha: sem fuga lateral da janela.
+                row.setNextFocusLeftId(row.getId());
+                row.setNextFocusRightId(row.getId());
+            }
+            // Anel completo nos dois sentidos: DOWN vai r0..rN-1, Fechar, r0;
+            // UP faz o caminho inverso r0, Fechar, rN-1..r0. Sem isto, UP na
+            // primeira linha pulava o Fechar e caía na última linha.
+            rows.get(0).setNextFocusUpId(close.getId());
+            close.setNextFocusUpId(rows.get(rows.size() - 1).getId());
+            close.setNextFocusDownId(rows.get(0).getId());
+        }
+        close.setNextFocusLeftId(close.getId());
+        close.setNextFocusRightId(close.getId());
+    }
+
+    private void addMoreMenuRow(LinearLayout parent, AlertDialog dialog, String glyph,
+            String title, String subtitle, String value, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), 0, dp(12), 0);
+        row.setFocusable(true);
+        row.setClickable(true);
+        row.setContentDescription(title + ". " + subtitle);
+        row.setBackground(roundRect(0x2b23272e, 0x22ffffff, dp(14), dp(1)));
+        TextView icon = label(glyph, 16, GOLD_FOCUS, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(roundRect(0x2bd4b365, 0x00000000, dp(10), 0));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -1, 1f);
+        textParams.leftMargin = dp(10);
+        row.addView(text, textParams);
+        TextView heading = label(title, 14, WHITE, true);
+        heading.setSingleLine(true);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(heading, new LinearLayout.LayoutParams(-1, dp(21)));
+        TextView description = label(subtitle, 10, MUTED, false);
+        description.setSingleLine(true);
+        description.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(description, new LinearLayout.LayoutParams(-1, dp(16)));
+        TextView valueView = label(value, 10, GOLD_FOCUS, true);
+        valueView.setGravity(Gravity.CENTER);
+        valueView.setSingleLine(true);
+        valueView.setBackground(roundRect(0x2bd4b365, 0x00000000, dp(10), 0));
+        row.addView(valueView, new LinearLayout.LayoutParams(dp(84), dp(26)));
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(52));
+        rowParams.topMargin = dp(5);
+        parent.addView(row, rowParams);
+        row.setOnFocusChangeListener((v, focused) -> {
+            row.setBackground(roundRect(focused ? 0xffe7cb83 : 0x3323262b,
+                    focused ? 0xffffe6a3 : 0x44ffffff, dp(14), dp(1)));
+            icon.setBackground(roundRect(focused ? 0x00000000 : 0x2bd4b365,
+                    0x00000000, dp(10), 0));
+            icon.setTextColor(focused ? 0xff55441f : GOLD_FOCUS);
+            heading.setTextColor(focused ? 0xff211b12 : WHITE);
+            description.setTextColor(focused ? 0xff55441f : MUTED);
+            valueView.setTextColor(focused ? 0xff55441f : GOLD_FOCUS);
+        });
+        row.setOnClickListener(v -> {
+            dialog.dismiss();
+            action.run();
+        });
+    }
  private void showLocalMediaTransfer() {
      if (transferServer != null) transferServer.close();
      transferServer = new LocalMediaTransferServer(this, new LocalMediaTransferServer.Listener() {
@@ -2406,6 +2448,10 @@ private final List<Track> tracks = new ArrayList<Track>();
          currentTitle.setText(tracks.get(restoredIndex).title.length() == 0
                  ? "Faixa sem título" : tracks.get(restoredIndex).title);
          currentArtist.setText(artists.get(restoredIndex));
+         // A barra do player precisa mostrar a mesma faixa do cartão "Sua faixa":
+         // antes ela ficava em "Escolha uma música" com a capa já preenchida.
+         setTextIfChanged(playerTitle, currentTitle.getText().toString());
+         setTextIfChanged(playerArtist, artists.get(restoredIndex));
          int visibleIndex = visibleTracks.indexOf(Integer.valueOf(restoredIndex));
          if (moveSelection && visibleIndex >= 0) list.setSelection(visibleIndex);
      }
@@ -2948,21 +2994,29 @@ private final List<Track> tracks = new ArrayList<Track>();
          if (targetWindow == getWindow()) targetWindow.getDecorView().requestFocus();
          return;
      }
-     // Na biblioteca, cima/baixo rola a seleção da lista como o DPAD real; focusSearch
-     // pulava o foco direto para o seekBar e a lista "não rolava" com o gamepad (REV8).
-     if (focused == list && list.getCount() > 0
+          // Cima/baixo rolam a seleção da lista como o DPAD real, na biblioteca (REV8:
+     // focusSearch pulava para o seekBar) e também nas listas dentro de diálogos:
+     // na fila da biblioteca o focusSearch levava o foco direto para "FECHAR" e o
+     // stick não conseguia escolher a faixa (MUSIC-MENU-01).
+     if (focused instanceof ListView
              && (direction == View.FOCUS_DOWN || direction == View.FOCUS_UP)) {
-         int position = list.getSelectedItemPosition();
-         position = position == AdapterView.INVALID_POSITION
-                 ? 0 : position + (direction == View.FOCUS_DOWN ? 1 : -1);
-         if (position >= 0 && position < list.getCount()) {
-             list.setSelection(position);
-             return;
+         ListView focusedList = (ListView) focused;
+         if (focusedList.getCount() > 0) {
+             int position = focusedList.getSelectedItemPosition();
+             position = position == AdapterView.INVALID_POSITION
+                     ? 0 : position + (direction == View.FOCUS_DOWN ? 1 : -1);
+             if (position >= 0 && position < focusedList.getCount()) {
+                 focusedList.setSelection(position);
+                 return;
+             }
+             // Nas pontas (primeiro/último item) o foco volta à hierarquia, igual ao IR.
          }
-         // Nas pontas (primeiro/último item) o foco volta à hierarquia, igual ao controle IR.
      }
-     // Seek bar: esquerda/direita fazem seek em vez de mover o foco (gamepad sintético).
-     if (focused == seekBar && (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT)) {
+     // Seek bar: o stick segue o mesmo contrato das teclas reais. So faz seek
+     // depois de OK; fora do ajuste, LEFT/RIGHT caem no focusSearch abaixo e
+     // chegam ao Volume/opcoes em vez de mudar o tempo da faixa.
+     if (focused == seekBar && seekAdjusting
+             && (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT)) {
          seekRelative((direction == View.FOCUS_RIGHT ? 1 : -1) * seekStepForRepeat(0));
          return;
      }

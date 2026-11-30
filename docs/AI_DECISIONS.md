@@ -4,7 +4,8 @@
 - **Decisão:** dois modos explícitos. Foco comum: LEFT/RIGHT navegam (toggle ← timestamp → Volume → `•••`). Depois de OK: LEFT/RIGHT ajustam o tempo; OK ou Voltar sai do ajuste. Perder o foco também sai do ajuste.
 - **Compatibilidade:** a navegação fora do ajuste chama `focusSearch()` e `requestFocus()` diretamente, evitando o consumo padrão do `SeekBar` no API 19. Nenhuma dependência, layout ou tecla física de volume foi alterada.
 - **Backup:** `MusicActivity.java.bak-seeknav-20261130`.
-- **Estado:** `IMPLEMENTED` + `COMPILED`; sem `DEVICE_VALIDATED` porque `adb devices` estava vazio.
+- **Causa raiz da regressão ("vai o tempo de qualquer maneira"):** edição concorrente sobrescreveu a fonte às 11:21 e reverteu o gate `seekAdjusting` do gamepad em `dispatchSyntheticDpad()`; o `contentDescription` novo só era aplicado no `onFocusChange`. Reaplicado o gate; `updateSeekAffordance()` passou a ser chamado na criação (após `wireNavigation()`); `contentDescription` padrão corrigido na linha de criação do seekBar.
+- **Estado:** `IMPLEMENTED` + `COMPILED` + `INSTALLED` + `DEVICE_VALIDATED` na TV (uiautomator, 12:06). APK SHA-256 `25656AEFF7C2419ADC29CDBBDD6F67A8829525E2A06AF2E3FD9A509EE3EA8CDE`.
 
 ## D-PAD-FIX-01 — controle remoto / gamepad dentro de diálogos (2026-11-30)
 - **Problema:** `dispatchSyntheticDpad()` escolhia a janela por uma cadeia fixa de `else if`. Com mais de um diálogo aberto, ou com o foco perdido dentro de um diálogo sem grid, o stick/HAT movia a Home atrás da janela ou não fazia nada. Diálogos criados com `.show()` direto não eram registrados como modal ativo.
@@ -103,3 +104,32 @@ restaurando o `.bak`. (2) `777` amplia leitura/escrita dos nós de input para qu
 processo — é o que o usuário pediu; (3) toque físico no HAT ainda não testado com o
 controle na mão (só injeção evdev e harness); (4) o toast de aviso não foi observado em
 captura (o chip persistente foi).
+
+## MUSIC-MENU-01 — Foco do menu "•••" do app Música (2026-11-30)
+
+- **Contexto:** o menu de opções do player "pulava" linhas com o D-pad e ocupava quase toda a
+  tela de 720p. Medido no aparelho com `uiautomator dump` a cada DOWN.
+- **Decisão 1 — esconder ações indisponíveis em vez de acinzentá-las.** Linha desabilitada não
+  é focável, então o `FocusFinder` salta por cima dela: era exatamente a sensação de "pular a
+  lista". Alternativa descartada: manter as linhas e aceitar o salto (o problema continua) ou
+  deixá-las focáveis (OK não faria nada).
+- **Decisão 2 — cadeia de foco explícita (`wireMenuFocusChain`)** em vez de geometria. Vale
+  para as teclas reais e para o stick, porque `dispatchSyntheticDpad` usa `focusSearch` na
+  janela do diálogo. Também elimina a possibilidade de o foco vazar para a activity atrás.
+- **Decisão 3 — compactar para 52 dp de linha** em vez de envolver o conteúdo num `ScrollView`.
+  Um diálogo que rola esconde opções e complica o ponteiro/IR; cabendo com folga em 720p, todas
+  as opções ficam visíveis ao mesmo tempo.
+- **Decisão 4 — `restoreLastSelection` sincroniza a barra do player** com o cartão "Sua faixa".
+  A divergência ("Escolha uma música" com capa carregada) era o que dava aparência de tela
+  inacabada ao reabrir o app.
+- **Decisão 5 — anel de foco fechado nos dois sentidos.** UP na primeira linha leva a
+  "Fechar" e DOWN em "Fechar" volta à primeira. O anel anterior (UP da primeira → última)
+  só aparecia como bug pelo stick, que injeta um passo por report; com as teclas o Foco
+  parecia correto. Alternativa descartada: deixar o `FocusFinder` escolher por geometria —
+  "Fechar" está centralizado abaixo das linhas e o salto dependia da coluna do foco.
+- **Decisão 6 — tratar `ListView` genérico em `dispatchSyntheticDpad`.** O caso especial da
+  lista da biblioteca virou regra geral: se o foco está numa lista (inclusive dentro de
+  diálogo), o stick move a seleção em vez de `focusSearch`. Motivo: em "Fila de reprodução"
+  e nos diálogos LAN o stick pulava para "Fechar" enquanto as setas rolavam a lista — duas
+  sensações diferentes para a mesma tela. Risco assumido: em lista de um único item o passo
+  não sai da lista (mesmo comportamento já observado nas teclas).

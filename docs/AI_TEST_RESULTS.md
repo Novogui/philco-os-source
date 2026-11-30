@@ -2,7 +2,32 @@
 
 Updated: 2026-11-21. This records observed evidence, not intended behavior. Historical results remain in `PHILCOOS_ULTRA_777_GLASS_AURORA.md`.
 
-## 2026-11-30 05:52 -03:00 — MUSIC-SEEK-NAV-01 (timestamp × Volume/•••)
+## 2026-11-30 13:55 -03:00 — REMOTE-MOVE-01 (Central Remota renomeava ao mover para a mesma pasta)
+
+- **ANALYZED:** `moveFiles()` fazia `target = new File(destination, source.getName())`. `.txt` já nasce em `Download/PhilcoOS` (`parentFor`) e o destino "Downloads" (`destinationFor("download")`) é a mesma pasta → `target.exists()` verdadeiro (o alvo era o próprio arquivo) → `uniqueFile()` gerava `" (2)"` e `renameTo()` renomeava na mesma pasta. Cada Mover somava um sufixo. O "0 KB" da UI era arredondamento (arquivo tem 73 bytes; nenhum dado perdido).
+- **IMPLEMENTED:** guarda em `moveFiles()` — se `source.getParentFile().getCanonicalPath()` == `destination.getCanonicalPath()`, pula (conta em `alreadyThere`) em vez de renomear. Resposta inclui `alreadyThere`.
+- **COMPILED:** `assembleRelease --offline` → `BUILD SUCCESSFUL in 15s`. SHA-256 `F342809068DF9F666909136F35B1307F512C185D6F90C8754D2A4EEF236B7BB9`.
+- **INSTALLED:** `adb install -r` → `Success`; `lastUpdateTime=2026-11-30 13:55:26`.
+- **DEVICE_VALIDATED (API HTTP):** `POST /api/move` `dest=download` + path real `/storage/emulated/0/Download/PhilcoOS/openrouter api key (2) (2).txt` (mesma pasta) → `{"moved":0,"alreadyThere":1,"ok":true}`. Nome inalterado (`ls /sdcard/Download/PhilcoOS/` → `openrouter api key (2) (2).txt`, 73 bytes; `/api/files` confirma `size:73`). Não virou `(2) (2) (2)`.
+- **Nota de teste:** usar o path real de `/api/files` (`/storage/emulated/0/...`); `/sdcard/...` é symlink do mesmo local, mas `isDeletable` compara canonical path.
+
+## 2026-11-30 12:06 -03:00 — MUSIC-SEEK-NAV-01 VALIDADO NA TV (timestamp × Volume/•••)
+
+- **Root cause da falha anterior ("vai o tempo de qualquer maneira"):** edição concorrente sobrescreveu a fonte às 11:21 e reverteu o gate `seekAdjusting` do gamepad em `dispatchSyntheticDpad()`; o `contentDescription` novo só era aplicado no `onFocusChange` (sem faixa/foco o dump mostrava o texto antigo, simulando APK velho). Gate reaplicado; `updateSeekAffordance()` passou a ser chamado na criação; `contentDescription` padrão corrigido na linha de criação do seekBar.
+- **COMPILED:** `assembleRelease --offline` → `BUILD SUCCESSFUL in 12s`. SHA-256 `25656AEFF7C2419ADC29CDBBDD6F67A8829525E2A06AF2E3FD9A509EE3EA8CDE`.
+- **INSTALLED:** `adb install -r` → `Success`; `lastUpdateTime=2026-11-30 12:06:42`.
+- **DEVICE_VALIDATED (uiautomator, faixa carregada, volume mutado durante o teste):**
+  - Reproduzir → RIGHT → **Próxima faixa** → RIGHT → **Tempo da faixa** (`content-desc="Tempo da faixa. OK permite ajustar; esquerda e direita navegam"`) → RIGHT → **Volume** ✓
+  - Volume → RIGHT → **••• (Opções de música)**; LEFT volta Volume → timestamp ✓
+  - OK no timestamp → foco vira **"Ajustando tempo. Esquerda e direita adiantam ou voltam; OK conclui"** ✓
+  - 3× RIGHT no ajuste → elapsed **8:05 → 8:35** (+30 s = 3×10 s) ✓
+  - OK sai do ajuste → RIGHT **navega para Volume e o tempo NÃO muda** (8:35 fixo) ✓
+  - OK no Volume → abre o slider (2 SeekBars: timestamp + volume) ✓
+  - OK em ••• → abre diálogo **Fila de reprodução / Excluir faixa selecionada / Excluir faixa atual / Fechar** ✓
+- **Observação de teste:** `uiautomator dump` falha com `could not get idle state` enquanto a faixa toca (tick de 1 s); pausar a faixa resolve o dump.
+- **Estado final:** TV na Música, faixa pausada, seekBar em modo navegação, volume restaurado para 5%.
+
+## 2026-11-30 05:52 -03:00 — MUSIC-SEEK-NAV-01 (timestamp × Volume/•••) [substituído pela validação de 12:06]
 
 - **ANALYZED:** `seekBar.setOnKeyListener` consumia LEFT/RIGHT diretamente como seek e usava OK para pausar. Assim o foco não seguia para `volumeButton`/`moreButton`. O `SeekBar` nativo também pode consumir setas se o listener apenas retornar `false`.
 - **IMPLEMENTED:** estado `seekAdjusting`; OK entra/sai do ajuste; fora dele LEFT/RIGHT chamam `focusSearch()` + `requestFocus()`; dentro dele chamam `seekRelative()`; Voltar sai primeiro do ajuste; perda de foco limpa o estado; dica visual/contentDescription informam o modo.
@@ -1456,3 +1481,82 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
   (toque = um passo, HAT sustentado emite uma vez, latch/deadzone inalterados).
 - **INSTALLED:** APK 4.037.437 bytes, SHA-256
   `475dd17de49269960e47f59687adaac00ada8a82d1aa7a6a068dfc14b9884f65`.
+
+## MUSIC-MENU-01 — Menu "•••" do app Música (2026-11-30)
+
+- **ANALYZED:** `MusicActivity.showMoreMenu` montava 8 linhas fixas e desabilitava com
+  `row.setAlpha(0.58)` as que dependem de faixa carregada. O diálogo somava ~666 dp de
+  conteúdo (160 dpi = 666 px) numa tela de 720 px, sem rolagem.
+- **Reprodução no aparelho (antes):** `input keyevent 20` + `uiautomator dump` a cada passo
+  no menu com nada tocando → foco em `[431,106]` → `[431,172]` → `[431,238]` → `[431,304]`
+  → **`[431,502]`** (salta duas linhas cinzas) → `[431,637]` (Fechar) e fica preso ali.
+- **IMPLEMENTED:** (1) o menu só adiciona linhas de ações disponíveis; (2) `wireMenuFocusChain`
+  liga `nextFocusUp/Down` de cada linha, fecha o ciclo na primeira e entrega o foco a
+  "Fechar", com LEFT/RIGHT presos na própria linha; (3) linhas de 60→52 dp, cabeçalho 42→38,
+  Fechar 42→40; (4) `restoreLastSelection` também atualiza `playerTitle`/`playerArtist`.
+- **COMPILED:** `tools/dev/build.sh` (`assembleRelease --offline`) → BUILD SUCCESSFUL.
+  APK 4.038.103 bytes, SHA-256
+  `1771ad3c02c0ccaa5996071a4e5a57eceacfd0575110a619248aff1af3d349b3`.
+- **INSTALLED:** `adb install -r` → `Success` (192.168.0.71:5555).
+- **DEVICE_VALIDATED (depois), sem faixa tocando:** DOWN → `[427,281]` → `[427,338]` →
+  `[427,395]` → `[427,452]` → `[427,512]` (Fechar) → volta a `[427,224]`. Com faixa tocando:
+  `[427,167]` … `[427,561]` em passos constantes de 57 px, Fechar em `[427,569]`, retorno à
+  primeira linha. Nenhum salto, nenhum foco fora da janela do diálogo.
+- **VISUALLY_CONFIRMED:** `output/captures/music-menu-sequential-20261130.png`
+  (SHA-256 `b31aeef56ecef6da6c7dd9efc620c15db5e8de0bdf8aaca3e095dd7ff884444d`),
+  `output/captures/music-menu-playing-20261130.png`
+  (SHA-256 `bd5e6d40864e5bc7c670a16ce5b71e4b08e560fb372a277b47f31feaa59e16da`),
+  `output/captures/music-player-restore-sync-20261130.png`
+  (SHA-256 `b73b987e7afea0875868f1fd80fc6da5ad22e3fa1a46e7d686fdeca41730e7cc`).
+  O menu passou a ocupar a faixa vertical 180–560 px (antes 17–700 px) e o cartão "Sua faixa"
+  e a barra do player passaram a mostrar a mesma música após `force-stop` + reabertura.
+- **Pendente:** repetir o percurso usando o stick físico (`PadRawInput` →
+  `dispatchSyntheticDpad`); não executado nesta rodada.
+
+## MUSIC-MENU-01 — Percurso pelo stick físico (2026-11-30, 2ª rodada)
+
+Fecha o pendente da entrada acima. Injeção em `/dev/input/event3` (ShanWan PS3/PC Wired
+GamePad), o mesmo nó que `PadRawInput` lê — nenhum `input keyevent` no percurso do menu.
+
+- **ANALYZED:** o stick não é equivalente às teclas em dois pontos. (1) `wireMenuFocusChain`
+  ligava UP da primeira linha à última, então o anel era assimétrico: UP em `[427,224]` caía
+  em `[427,452]` em vez de "Fechar", e só depois disso ia para a última linha. (2)
+  `dispatchSyntheticDpad` reconhecia `focused instanceof ListView` apenas para a lista da
+  biblioteca; nas listas de diálogo (Fila de reprodução, "Receber do celular") o stick caía no
+  `focusSearch` da janela e "escapava" para "Fechar", enquanto as setas rolavam a seleção.
+- **IMPLEMENTED:** (1) cadeia de foco fechada nos dois sentidos — UP da primeira linha vai
+  para "Fechar", DOWN de "Fechar" volta à primeira; (2) `dispatchSyntheticDpad` passou a
+  tratar qualquer `ListView` focado (inclusive dentro de diálogo) rolando a seleção, com as
+  teclas e o stick usando o mesmo ramo.
+- **COMPILED:** `tools/dev/build.sh` (`assembleRelease --offline`) → BUILD SUCCESSFUL.
+  APK 4.038.182 bytes, SHA-256
+  `f78b3ecc32172fad00bc6c52c5329d18c093d13608a73513b49a6b7d7a340750`.
+- **INSTALLED:** `adb install -r` → `Success` (192.168.0.71:5555), `lastUpdateTime`
+  2026-11-30 16:16:30. Os números abaixo foram medidos nesse APK.
+- **DEVICE_VALIDATED — sem faixa tocando (stick, `uiautomator dump`):** menu abre em
+  `[427,224]`; DOWN → 281 → 338 → 395 → 452 → "Fechar" `[427,512]` → volta a `[427,224]`;
+  UP em `[427,224]` → "Fechar" `[427,512]` → 452 → 395 → 338 → 281 → 224. Passos constantes
+  de 57 px, nenhum foco fora da janela.
+- **DEVICE_VALIDATED — com faixa tocando (stick, sonda de pixel):** 8 linhas em 139 → 196 →
+  253 → 310 → 367 → 424 → 481 → 538, "Fechar" em `[598,637]`, e o 9º DOWN volta a 139; UP
+  em 139 vai para "Fechar" 598 e o UP seguinte para 538. Aqui `uiautomator dump` falha com
+  `ERROR: could not get idle state` enquanto a faixa toca e devolve XML velho — por isso a
+  leitura foi feita por pixel (`tmp/focus_probe.py`, faixa dourada de foco na coluna 430–855).
+- **DEVICE_VALIDATED — fechar e reentrar pelo stick:** A no botão "•••" abre o menu em 139;
+  UP → "Fechar" 598; A fecha e o foco volta ao "•••" (92% de dourado na área 1163–1203 ×
+  636–680); A reabre em 139 e os DOWN seguintes vão a 196 → 253 → 310. Nenhuma linha pulada
+  na reentrada.
+- **DEVICE_VALIDATED — lista em diálogo:** na "Fila de reprodução" o stick rola a seleção
+  como as teclas (3 DOWN → item 4) e A inicia a reprodução. No diálogo LAN ("Receber do
+  celular") stick e teclas ficam parados em `[408,318][874,358]`, o único item focável —
+  comportamento consistente, sem escape.
+- **Regressão de teclas no mesmo build:** `input keyevent 20/19` continua sequencial
+  (310 → 367 → 424 → 367), igual ao stick.
+- **VISUALLY_CONFIRMED:** `output/captures/music-menu-stick-playing-20261130.png` (8 linhas +
+  "Fechar" com faixa tocando; SHA-256
+  `498c1e8ff4a41e5ba492ba2b7ae9eb101b7ee1780f8d16be9746156ec11fee11`) e
+  `output/captures/music-menu-stick-fechar-20261130.png` (primeira linha focada após o wrap;
+  SHA-256 `c37211e9a7b5b34a35fc12e8fa4108c637c714bab3f682aec208ee10b3098bd5`).
+- **Observação de ambiente:** entre 16:19 e 16:22 a TV saiu do app sozinha para a Home e o
+  volume foi a 0% com mute — uso concorrente do controle físico. A bateria acima foi refeita
+  às 16:24 no mesmo APK, conferindo `mCurrentFocus` antes e depois.
