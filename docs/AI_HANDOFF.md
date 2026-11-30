@@ -1,3 +1,42 @@
+# MUSIC-SEEK-NAV-01 — acesso ao Volume e ••• (2026-11-30 05:52 -03:00)
+
+## Current state
+- Correção implementada no app Música e compilada em `main` @ `459a9fc` (working tree sujo preservado).
+- APK `philco-home-release.apk`: SHA-256 `85D7EEB5D2A5A39479ED70B982FBCFD537867E4D62A887D23B2763579BD6095B`.
+- Nenhum commit e nenhuma instalação. `adb devices` sem aparelho.
+
+## Completed work
+- Timestamp agora exige OK para entrar no ajuste; fora desse modo, LEFT/RIGHT navegam para toggle/Volume.
+- Volume → RIGHT → `•••` permanece ligado pelos `nextFocus*` existentes.
+- OK/Voltar sai do ajuste; perda de foco também cancela o modo.
+- Dica na segunda linha: `OK ajusta · ← → navegam`; durante o ajuste: `← → ajustam · OK conclui`.
+
+## Files modified
+- `source/philco-home/src/com/philco/ultra777/home/media/MusicActivity.java`.
+- Backup: `MusicActivity.java.bak-seeknav-20261130`.
+- Registros: `docs/AI_DECISIONS.md`, `docs/AI_TEST_RESULTS.md`, `docs/AI_HANDOFF.md`.
+
+## Tests executed
+- `assembleRelease --offline`: `BUILD SUCCESSFUL in 3s`.
+- `git diff --check`: limpo.
+- `adb devices`: lista vazia; nenhum teste físico.
+
+## Results
+- `IMPLEMENTED`, `COMPILED`, `OFFLINE_VALIDATED`.
+- Não é `DEVICE_VALIDATED`: a navegação real ainda precisa ser confirmada na TV.
+
+## Problems found
+- O listener antigo consumia toda seta como seek; o `SeekBar` nativo também exigia navegação explícita via `focusSearch()`.
+
+## Risks
+- Teste de foco no KitKat só pode ser confirmado no aparelho; não instalar sem a TV livre.
+
+## Next owner
+Dono/Codex com a TV conectada.
+
+## Next exact action
+Instalar com `adb install -r` somente com a TV livre; percorrer timestamp → Volume → `•••`, abrir os dois controles, entrar/sair do ajuste com OK e Voltar e registrar o resultado com logs/screenshot.
+
 # D-PAD-FIX-01 — conserto do controle em diálogos (2026-11-30 03:56 -03:00)
 
 ## Current state

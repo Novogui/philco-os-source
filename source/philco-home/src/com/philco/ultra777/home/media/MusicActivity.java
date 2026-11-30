@@ -167,6 +167,8 @@ private final List<Track> tracks = new ArrayList<Track>();
  private String searchQuery = "";
  private int lastAudibleVolume = -1;
  private boolean bound, userSeeking, searchOpen, clockReceiverRegistered, libraryLoadFailed;
+ /** true somente depois de OK no timestamp: setas ajustam o tempo em vez de navegar. */
+ private boolean seekAdjusting;
  private boolean shuffleEnabled, completionHandled;
  private int repeatMode, restoredIndex = -1;
  private View moreButtonView;
@@ -738,8 +740,8 @@ private final List<Track> tracks = new ArrayList<Track>();
      toggle.setNextFocusLeftId(previous.getId());
      toggle.setNextFocusRightId(next.getId());
      next.setNextFocusLeftId(toggle.getId());
-     // Rota do timestamp: play -> próxima -> seek. O RIGHT dentro do seek é
-     // consumido como seek, então nunca derrapa para volume e •••.
+     // Rota do timestamp: play -> próxima -> seek. Fora do modo de ajuste,
+     // RIGHT segue para Volume e •••; LEFT volta aos controles de reprodução.
      next.setNextFocusRightId(seekBar.getId());
      seekBar.setNextFocusLeftId(toggle.getId());
      seekBar.setNextFocusRightId(volumeButton.getId());
@@ -747,15 +749,26 @@ private final List<Track> tracks = new ArrayList<Track>();
      volumeButton.setNextFocusRightId(moreButton.getId());
      moreButton.setNextFocusLeftId(volumeButton.getId());
      moreButton.setNextFocusRightId(moreButton.getId());
-     // Setas agem direto no tempo (padrao de player de TV): sem etapa extra de OK.
-     // OK continua util e previsivel: pausa/retoma a faixa.
+     // Duas etapas evitam o sequestro das setas: no foco comum elas navegam para
+     // Volume/•••; somente apos OK elas ajustam o tempo. OK/Voltar sai do ajuste.
      seekBar.setOnKeyListener((v, keyCode, event) -> {
          boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
          if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-             if (down && event.getRepeatCount() == 0) togglePlayback();
+             if (down && event.getRepeatCount() == 0) setSeekAdjusting(!seekAdjusting);
              return true;
          }
          if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+             if (!seekAdjusting) {
+                 // SeekBar tambem consome setas por conta propria; navegar aqui
+                 // impede que o timestamp "sequestre" RIGHT antes do Volume.
+                 if (down && event.getRepeatCount() == 0) {
+                     int focusDirection = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                             ? View.FOCUS_RIGHT : View.FOCUS_LEFT;
+                     View nextFocus = v.focusSearch(focusDirection);
+                     if (nextFocus != null && nextFocus != v) nextFocus.requestFocus();
+                 }
+                 return true;
+             }
              if (down && seekBar.isEnabled()) {
                  int direction = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
                  seekRelative(direction * seekStepForRepeat(event.getRepeatCount()));
@@ -764,7 +777,10 @@ private final List<Track> tracks = new ArrayList<Track>();
          }
          return false;
      });
-     seekBar.setOnFocusChangeListener((v, focused) -> updateSeekAffordance());
+     seekBar.setOnFocusChangeListener((v, focused) -> {
+         if (!focused) seekAdjusting = false;
+         updateSeekAffordance();
+     });
      seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
          @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
              // Durante o arrasto apenas pré-visualiza o tempo no rótulo; o seekTo
@@ -809,14 +825,21 @@ private final List<Track> tracks = new ArrayList<Track>();
   private void updateSeekAffordance() {
       if (seekBar == null) return;
       boolean focused = seekBar.hasFocus();
+      boolean adjusting = focused && seekAdjusting;
       seekBar.setThumb(seekThumb(focused));
       if (focused) {
-          seekBar.setBackground(roundRect(0x26FFE6A3, 0xB8FFE6A3, dp(10), dp(2)));
+          seekBar.setBackground(roundRect(adjusting ? 0x40FFE6A3 : 0x26FFE6A3,
+                  adjusting ? 0xE0FFD985 : 0xB8FFE6A3, dp(10), dp(2)));
       } else {
           seekBar.setBackground(null);
       }
-      // Dica na segunda linha do player: o controle focado nunca fica "vazio".
-      String hint = focused ? "\u2190 \u2192 adiantam  \u00B7  OK pausa" : null;
+      seekBar.setContentDescription(adjusting
+              ? "Ajustando tempo. Esquerda e direita adiantam ou voltam; OK conclui"
+              : "Tempo da faixa. OK permite ajustar; esquerda e direita navegam");
+      // Dica na segunda linha do player: fora do ajuste as setas sao navegacao.
+      String hint = !focused ? null : adjusting
+              ? "\u2190 \u2192 ajustam  \u00B7  OK conclui"
+              : "OK ajusta  \u00B7  \u2190 \u2192 navegam";
       if (!equalsText(hint, seekHint)) {
           seekHint = hint;
           if (playerArtist != null) {
@@ -826,6 +849,12 @@ private final List<Track> tracks = new ArrayList<Track>();
               playerArtist.setTextColor(hint == null ? 0xffc8c2b8 : GOLD_FOCUS);
           }
       }
+  }
+
+  private void setSeekAdjusting(boolean adjusting) {
+      if (seekBar == null) return;
+      seekAdjusting = adjusting && seekBar.hasFocus() && seekBar.isEnabled();
+      updateSeekAffordance();
   }
 
   /** Nome do artista da faixa atual ("Biblioteca local" quando vazio). */
@@ -2725,7 +2754,10 @@ private final List<Track> tracks = new ArrayList<Track>();
  }
  @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
      if (keyCode == KeyEvent.KEYCODE_BACK) {
-         if (searchOpen) {
+         if (seekAdjusting) {
+             // Primeiro Voltar sai do ajuste; o proximo segue a navegacao normal.
+             setSeekAdjusting(false);
+         } else if (searchOpen) {
              closeSearch();
          } else if (volumePopover != null && volumePopover.getVisibility() == View.VISIBLE) {
              hideVolumePopover(true);

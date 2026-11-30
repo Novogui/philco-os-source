@@ -2,6 +2,15 @@
 
 Updated: 2026-11-21. This records observed evidence, not intended behavior. Historical results remain in `PHILCOOS_ULTRA_777_GLASS_AURORA.md`.
 
+## 2026-11-30 05:52 -03:00 — MUSIC-SEEK-NAV-01 (timestamp × Volume/•••)
+
+- **ANALYZED:** `seekBar.setOnKeyListener` consumia LEFT/RIGHT diretamente como seek e usava OK para pausar. Assim o foco não seguia para `volumeButton`/`moreButton`. O `SeekBar` nativo também pode consumir setas se o listener apenas retornar `false`.
+- **IMPLEMENTED:** estado `seekAdjusting`; OK entra/sai do ajuste; fora dele LEFT/RIGHT chamam `focusSearch()` + `requestFocus()`; dentro dele chamam `seekRelative()`; Voltar sai primeiro do ajuste; perda de foco limpa o estado; dica visual/contentDescription informam o modo.
+- **COMPILED:** `gradle.bat assembleRelease --console=plain --offline` → `BUILD SUCCESSFUL in 3s`, sem erro de compilação.
+- **OFFLINE_VALIDATED:** `git diff --check` sem erros; APK gerado depois da fonte (`MusicActivity.java` 05:52:05; APK 05:52:50); SHA-256 `85D7EEB5D2A5A39479ED70B982FBCFD537867E4D62A887D23B2763579BD6095B`.
+- **Não executado:** `INSTALLED`, `DEVICE_VALIDATED`, `VISUALLY_CONFIRMED`. `adb devices` retornou lista vazia.
+- **Teste pendente na TV:** timestamp focado → RIGHT deve focar Volume; RIGHT novamente deve focar `•••`; OK em Volume abre o slider e setas mudam o volume; OK em `•••` abre Opções; no timestamp, setas só mudam o tempo depois de OK; OK/Voltar devolve a navegação.
+
 ## 2026-11-30 03:56 -03:00 — D-PAD-FIX-01 (controle remoto/gamepad em diálogos)
 
 - **ANALYZED:** `dispatchSyntheticDpad()` usava cadeia fixa `systemStatusDialog → quickControlsDialog → joystickControlDialog → activeModalDialog`; diálogos abertos por `.show()` direto não eram registrados; com `focused == null` dentro de um diálogo sem grid, não havia semente de foco.

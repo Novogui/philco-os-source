@@ -1,3 +1,11 @@
+## MUSIC-SEEK-NAV-01 — timestamp não pode sequestrar as setas (2026-11-30)
+- **Problema relatado:** no app Música, não se conseguia chegar ao Volume nem ao botão `•••`; o timestamp reagia às setas imediatamente, sem OK.
+- **Causa:** o `OnKeyListener` do `seekBar` consumia todo DPAD_LEFT/RIGHT como seek. Além disso, simplesmente retornar `false` não bastaria: o próprio `SeekBar` também pode consumir essas teclas antes da navegação.
+- **Decisão:** dois modos explícitos. Foco comum: LEFT/RIGHT navegam (toggle ← timestamp → Volume → `•••`). Depois de OK: LEFT/RIGHT ajustam o tempo; OK ou Voltar sai do ajuste. Perder o foco também sai do ajuste.
+- **Compatibilidade:** a navegação fora do ajuste chama `focusSearch()` e `requestFocus()` diretamente, evitando o consumo padrão do `SeekBar` no API 19. Nenhuma dependência, layout ou tecla física de volume foi alterada.
+- **Backup:** `MusicActivity.java.bak-seeknav-20261130`.
+- **Estado:** `IMPLEMENTED` + `COMPILED`; sem `DEVICE_VALIDATED` porque `adb devices` estava vazio.
+
 ## D-PAD-FIX-01 — controle remoto / gamepad dentro de diálogos (2026-11-30)
 - **Problema:** `dispatchSyntheticDpad()` escolhia a janela por uma cadeia fixa de `else if`. Com mais de um diálogo aberto, ou com o foco perdido dentro de um diálogo sem grid, o stick/HAT movia a Home atrás da janela ou não fazia nada. Diálogos criados com `.show()` direto não eram registrados como modal ativo.
 - **Decisão de implementação:** não criar `SurfaceHost` ainda. Correção pontual e reversível no monólito: (1) `showModalDialog(final Dialog)` aceita `AlertDialog` e `Dialog`; (2) todos os diálogos de decisão/entrada passam a registrar-se como `activeModalDialog`; (3) `pickDpadWindow()` escolhe a janela que **tem foco**, não a primeira da cadeia; (4) `dialogContent()` + `firstFocusable()` re-semeiam o foco dentro do diálogo quando a janela está sem foco; (5) energia fecha o Quick Controls antes de abrir suas próprias janelas.
