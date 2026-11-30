@@ -54,12 +54,11 @@ import java.util.regex.Pattern;
  *    limiar de entrada sobre o ruído passa de 5 para 25. O centro continua
  *    tratado como zero pelo kernel (flat 15 confirmado por getevent -p) e pela
  *    deadzone (±15 ≪ 70) — sem tolerância adicional necessária.
- *  - HAT0 (D-pad): valor != 0 exige 2 leituras consecutivas iguais antes de
- *    valer (debounce simples). Como o núcleo de input do Linux filtra valores
- *    EV_ABS repetidos (um hat segurado pode emitir UM único evento em pads que
- *    só reportam na mudança), uma pendência não contrariada por leitura
- *    posterior é confirmada após HAT_CONFIRM_MS — sem isso o D-pad morreria
- *    nesses pads. Zero (soltar) é aplicado de imediato, nunca retido.
+ *  - HAT0 (D-pad): aplicado direto, sem debounce (REV12). Um toque pode chegar
+ *    como press+release no mesmo report (1 seguido de 0 antes do SYN) e o
+ *    debounce antigo descartava o passo inteiro; a supressão de rajada fica no
+ *    DirectionLatch. O núcleo filtra EV_ABS repetidos, então um hat segurado
+ *    pode emitir UM único evento — que agora basta. Zero (soltar) é imediato.
  *  - Debounce de direção: mudança de direção que ocorre em menos de
  *    DIRECTION_DEBOUNCE_MS da última mudança despachada é retida (latch) e
  *    despachada quando a janela fecha, vencendo a última direção oferecida —
@@ -76,12 +75,29 @@ import java.util.regex.Pattern;
  *    Agora, antes de abrir cada nó descoberto, garantimos o acesso com
  *    acesso restrito 0660 com proprietário UID do app, somente nos nós que
  *    passaram no filtro de gamepad; a operação é repetida após reconexão.
+ *
+ * REV12 — HAT0 sem debounce (30/11/2026):
+ *  - O kernel pode entregar press+release do HAT no MESMO report (1 seguido de 0
+ *    antes do SYN), inclusive em toques reais curtos. O debounce de 30 ms descartava
+ *    esse toque inteiro e o D-pad do gamepad parecia morto. Agora o valor HAT0 é
+ *    aplicado direto; a supressão de rajada continua no DirectionLatch (200 ms),
+ *    que já elimina alternância rápida sem perder um passo deliberado.
+ *  - `Abs_hat` é digital (-1/0/1): não existe ruído analógico a filtrar aqui.
  */
 public final class PadRawInput {
 
     public interface Listener {
         /** Direção contínua atual: dx/dy em {-1, 0, 1}. Chamado apenas em mudança. */
         void onPadAxis(int dx, int dy);
+    }
+
+    /**
+     * REV12 — aviso de disponibilidade: um gamepad conectado cujo nó evdev não pode
+     * ser aberto (permissão) deixa os eixos mudos. A Home usa isto para avisar o
+     * usuário uma vez em vez de ficar silenciosamente sem input.
+     */
+    public interface AvailabilityListener {
+        void onPadAxesAvailable(boolean available);
     }
 
     private static final String TAG = "PadRawInput";
@@ -134,9 +150,6 @@ public final class PadRawInput {
     // Idade mínima de uma pressão retida para ser despachada no retorno a
     // zero/à direção anterior (abaixo disso é tratada como ruído).
     private static final long FLUSH_MIN_MS = 60L;
-    // REV10 — HAT0: pendência != 0 confirmada por tempo quando não há 2
-    // leituras consecutivas (pads que só emitem eventos na mudança de valor).
-    private static final long HAT_CONFIRM_MS = 30L;
     // Semente por perfil de nome, refinada pelos extremos observados.
     private static final int SEED_CENTER_UNSIGNED = 128;
     private static final int SEED_AMP_UNSIGNED = 128;
@@ -166,9 +179,26 @@ public final class PadRawInput {
     private volatile boolean running = false;
     private volatile int generation = 0;
 
+    private volatile AvailabilityListener availabilityListener;
+    private volatile Boolean lastAvailableReported;
+
     public PadRawInput(android.os.Handler handler, Listener listener) {
         this.handler = handler;
         this.listener = listener;
+    }
+
+    public void setAvailabilityListener(AvailabilityListener listener) {
+        availabilityListener = listener;
+    }
+
+    /** Deduplica o aviso; chamado dos threads leitores. */
+    private void reportAvailability(boolean available) {
+        AvailabilityListener listener = availabilityListener;
+        if (listener == null) return;
+        Boolean last = lastAvailableReported;
+        if (last != null && last.booleanValue() == available) return;
+        lastAvailableReported = Boolean.valueOf(available);
+        listener.onPadAxesAvailable(available);
     }
 
     public synchronized void start() {
@@ -262,10 +292,12 @@ public final class PadRawInput {
             // Com o chmod REV11 isso só deve acontecer com o pad desconectado;
             // logar evita o silêncio que escondeu o bug da permissão por dias.
             android.util.Log.w(TAG, "Could not open " + node.path + ": " + error.getMessage());
+            reportAvailability(false);
             removeReader(node.path);
             return;
         }
         android.util.Log.i(TAG, "Reading axes from " + node.path + " (\"" + node.name + "\")");
+        reportAvailability(true);
         // Se stop() correu entre o open() e o registro, fechar o stream e sair
         // sem registrar (evita read() bloqueante segurando a thread).
         if (!running || generation != myGen) {
@@ -427,50 +459,6 @@ public final class PadRawInput {
     }
 
     /**
-     * REV10 — Confirmação de leitura de HAT0 (D-pad): valor != 0 exige 2
-     * leituras consecutivas iguais antes de valer. Zero é aplicado de imediato
-     * (soltar nunca é retido nem precisa de confirmação). Como o núcleo de
-     * input do Linux filtra valores EV_ABS repetidos, um hat segurado emite um
-     * único evento em pads que só reportam na mudança — a pendência não
-     * contrariada por leitura posterior é então confirmada após
-     * HAT_CONFIRM_MS. Lógica pura (tempo chega por parâmetro) para o harness.
-     */
-    private static final class HatDebounce {
-        private int pending;    // valor != 0 aguardando confirmação (0 = nenhum)
-        private long pendingAt;
-        private int confirmed;  // valor confirmado corrente (0 = centro)
-
-        int offer(int value, long now) {
-            if (value == 0) {
-                pending = 0;
-                confirmed = 0;
-                return 0;
-            }
-            if (value == pending) {
-                confirmed = value;
-                pending = 0;
-                return confirmed;
-            }
-            pending = value;
-            pendingAt = now;
-            return confirmed;
-        }
-
-        /** Confirma a pendência se a janela expirou sem contradição. */
-        int expire(long now) {
-            if (pending != 0 && now - pendingAt >= HAT_CONFIRM_MS) {
-                confirmed = pending;
-                pending = 0;
-            }
-            return confirmed;
-        }
-
-        boolean isPending() { return pending != 0; }
-
-        long deadline() { return pendingAt + HAT_CONFIRM_MS; }
-    }
-
-    /**
      * REV10 — Debounce de mudança de direção: mudança que ocorre em menos de
      * DIRECTION_DEBOUNCE_MS da última mudança despachada é retida (latch) e
      * despachada quando a janela fecha, vencendo a última direção oferecida —
@@ -583,8 +571,6 @@ public final class PadRawInput {
         private final StickAxis axisX;
         private final StickAxis axisY;
         private final int myGen;
-        final HatDebounce hatXf = new HatDebounce();
-        final HatDebounce hatYf = new HatDebounce();
         final DirectionLatch latch = new DirectionLatch();
         volatile boolean active = true;
         private boolean tickPosted;
@@ -600,8 +586,8 @@ public final class PadRawInput {
 
         /** Processa um evento EV_ABS (code/value) e despacha mudanças de direção. */
         synchronized void onEvent(int code, int value, long now) {
-            if (code == ABS_HAT0X) hatX = hatXf.offer(value, now);
-            else if (code == ABS_HAT0Y) hatY = hatYf.offer(value, now);
+            if (code == ABS_HAT0X) hatX = value;
+            else if (code == ABS_HAT0Y) hatY = value;
             else if (code == ABS_X) stickOffsetX = axisX.update(value);
             else if (code == ABS_Y) stickOffsetY = axisY.update(value);
             else return;
@@ -615,8 +601,6 @@ public final class PadRawInput {
                     tickPosted = false;
                     if (!active || !running || generation != myGen) return;
                     long now = android.os.SystemClock.elapsedRealtime();
-                    hatX = hatXf.expire(now);
-                    hatY = hatYf.expire(now);
                     pump(now);
                 }
             }
@@ -648,11 +632,8 @@ public final class PadRawInput {
 
         private void maybeTick(long now) {
             if (tickPosted) return;
-            long deadline = Long.MAX_VALUE;
-            if (latch.hasPending()) deadline = Math.min(deadline, latch.deadline());
-            if (hatXf.isPending()) deadline = Math.min(deadline, hatXf.deadline());
-            if (hatYf.isPending()) deadline = Math.min(deadline, hatYf.deadline());
-            if (deadline == Long.MAX_VALUE) return;
+            if (!latch.hasPending()) return;
+            long deadline = latch.deadline();
             tickPosted = true;
             handler.postDelayed(tick, Math.max(0L, deadline - now));
         }
@@ -785,8 +766,8 @@ public final class PadRawInput {
      * Direção com histerese por eixo (regra REV8, limiares proporcionais à
      * amplitude real, afinados em 70/40 pela REV10): cruza a deadzone para
      * entrar, só volta a zero quando o valor afrouxa abaixo da zona de release.
-     * O hat (D-pad ABS_HAT0X/Y) chega já confirmado pelo HatDebounce (valor
-     * != 0 em 2 leituras ou janela de confirmação) e tem prioridade.
+     * O hat (D-pad ABS_HAT0X/Y) chega cru do kernel (REV12, sem debounce) e
+     * tem prioridade sobre o stick.
      */
     private static int axisDirection(int hat, int stickOffset, int amplitude, int current) {
         int enter = (amplitude * DEADZONE_NUM) / DEADZONE_DEN;

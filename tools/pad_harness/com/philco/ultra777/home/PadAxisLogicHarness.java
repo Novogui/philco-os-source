@@ -3,11 +3,11 @@ import java.lang.reflect.Method;
 
 /**
  * Offline harness for the pure axis logic inside {@link com.philco.ultra777.home.PadRawInput}:
- * HAT0 debounce, direction latch and the deadzone/hysteresis mapping.
+ * HAT0 tap/hold mapping (REV12), direction latch and the deadzone/hysteresis mapping.
  *
- * <p>The device run proved ABS_X injection moving focus, but injected ABS_HAT0X events are
- * visible in `getevent` and never reach the app reader, so the HAT path cannot be exercised
- * on this panel. These checks cover that logic on the JVM instead.</p>
+ * <p>REV12 removed the HAT debounce: the pad/kernel may deliver a tap as press+release in the
+ * same report (1 then 0), and the old debounce dropped the whole step. The tap checks below
+ * pin that a press+release produces exactly one step, and that a held HAT emits once.</p>
  *
  * <pre>
  * javac -encoding UTF-8 -cp &lt;android.jar&gt; -d out PadRawInput.java PadAxisLogicHarness.java
@@ -20,7 +20,7 @@ public final class PadAxisLogicHarness {
     private static int failures;
 
     public static void main(String[] args) throws Exception {
-        hatDebounce();
+        hatTap();
         directionLatch();
         axisDirection();
         System.out.println("RESULT " + (failures == 0 ? "ALL PASS" : "FAIL") + " (" + checks
@@ -28,41 +28,43 @@ public final class PadAxisLogicHarness {
         if (failures != 0) System.exit(1);
     }
 
-    private static void hatDebounce() throws Exception {
-        Class<?> cls = Class.forName("com.philco.ultra777.home.PadRawInput$HatDebounce");
+    /**
+     * REV12: o HAT chega cru ao latch, então um toque (1 seguido de 0, como o kernel
+     * entrega press+release no mesmo report) tem de virar um passo e parar — não sumir.
+     */
+    private static void hatTap() throws Exception {
+        Class<?> cls = Class.forName("com.philco.ultra777.home.PadRawInput$DirectionLatch");
         Constructor<?> ctor = cls.getDeclaredConstructor();
         ctor.setAccessible(true);
-        Method offer = cls.getDeclaredMethod("offer", int.class, long.class);
-        Method expire = cls.getDeclaredMethod("expire", long.class);
-        Method isPending = cls.getDeclaredMethod("isPending");
-        Method deadline = cls.getDeclaredMethod("deadline");
+        Method offer = cls.getDeclaredMethod("offer", int.class, int.class, long.class,
+                int[].class, int.class);
         offer.setAccessible(true);
-        expire.setAccessible(true);
-        isPending.setAccessible(true);
-        deadline.setAccessible(true);
 
-        Object hat = ctor.newInstance();
-        check("hat center is neutral", (Integer) offer.invoke(hat, 0, 100L) == 0);
-        check("single press is not confirmed yet", (Integer) offer.invoke(hat, 1, 1000L) == 0);
-        check("single press is pending", (Boolean) isPending.invoke(hat));
-        long dl = (Long) deadline.invoke(hat);
-        check("pending deadline is press+30ms", dl == 1030L);
-        check("pending expires after 30ms", (Integer) expire.invoke(hat, 1029L) == 0);
-        check("expired press confirms", (Integer) expire.invoke(hat, 1030L) == 1);
-        check("confirmed press clears pending", !((Boolean) isPending.invoke(hat)));
-        check("release confirms zero immediately", (Integer) offer.invoke(hat, 0, 1040L) == 0);
-        check("release clears pending", !((Boolean) isPending.invoke(hat)));
+        Object right = ctor.newInstance();
+        int[] out = new int[6];
+        check("hat tap press dispatches one step",
+                (Integer) offer.invoke(right, 1, 0, 1000L, out, 0) == 1 && out[0] == 1);
+        check("hat tap release stops the step",
+                (Integer) offer.invoke(right, 0, 0, 1010L, out, 0) == 1
+                        && out[0] == 0 && out[1] == 0);
+        check("tap does not repeat after release",
+                (Integer) offer.invoke(right, 0, 0, 1100L, out, 0) == 0);
 
-        Object hat2 = ctor.newInstance();
-        offer.invoke(hat2, -1, 2000L);
-        check("two equal reads confirm without waiting",
-                (Integer) offer.invoke(hat2, -1, 2010L) == -1);
+        Object left = ctor.newInstance();
+        int[] leftOut = new int[6];
+        check("hat tap left dispatches negative step",
+                (Integer) offer.invoke(left, -1, 0, 2000L, leftOut, 0) == 1 && leftOut[0] == -1);
+        check("hat tap left release stops",
+                (Integer) offer.invoke(left, 0, 0, 2010L, leftOut, 0) == 1 && leftOut[0] == 0);
 
-        Object hat3 = ctor.newInstance();
-        offer.invoke(hat3, 1, 3000L);
-        check("contradicted press is dropped", (Integer) expire.invoke(hat3, 3010L) == 0);
-        check("contradicted press is not confirmed",
-                (Integer) offer.invoke(hat3, 0, 3011L) == 0);
+        Object hold = ctor.newInstance();
+        int[] holdOut = new int[6];
+        check("held hat dispatches once",
+                (Integer) offer.invoke(hold, 0, 1, 3000L, holdOut, 0) == 1 && holdOut[1] == 1);
+        check("held hat reading again is deduped",
+                (Integer) offer.invoke(hold, 0, 1, 3100L, holdOut, 0) == 0);
+        check("held hat release stops",
+                (Integer) offer.invoke(hold, 0, 0, 3200L, holdOut, 0) == 1 && holdOut[1] == 0);
     }
 
     private static void directionLatch() throws Exception {

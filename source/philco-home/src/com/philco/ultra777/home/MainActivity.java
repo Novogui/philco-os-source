@@ -266,7 +266,8 @@ public class MainActivity extends Activity {
     private TvGlyphView volumeGlyph;
     private ImageView weatherGlyph, wifiGlyph, saverWeatherGlyph;
     private TvGlyphView saverWifiGlyph;
-    private TextView wifiStatusView, volumeStatusView;
+    private TextView wifiStatusView, volumeStatusView, padStatusView;
+    private View padDivider;
     private TextView saverClockView, saverDateView, saverTemperatureView, saverWeatherView,
             saverWifiStatusView, saverCountdownView;
     private LinearLayout saverNowPlayingBar;
@@ -2000,6 +2001,22 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams volumeTextParams = wrap();
         volumeTextParams.leftMargin = dp(7);
         row.addView(volumeStatusView, volumeTextParams);
+
+        // REV12: estado visivel quando o gamepad esta conectado mas o no evdev
+        // nao abre (sem permissao). Fica oculto no caso normal.
+        padDivider = new View(this);
+        padDivider.setBackgroundColor(0x33FFFFFF);
+        padDivider.setVisibility(View.GONE);
+        LinearLayout.LayoutParams padDividerParams = new LinearLayout.LayoutParams(dp(1), dp(14));
+        padDividerParams.leftMargin = dp(11);
+        padDividerParams.rightMargin = dp(11);
+        row.addView(padDivider, padDividerParams);
+        padStatusView = text("Sem controle", 11, 0xFFFFC46B,
+                Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        padStatusView.setVisibility(View.GONE);
+        LinearLayout.LayoutParams padTextParams = wrap();
+        padTextParams.leftMargin = dp(7);
+        row.addView(padStatusView, padTextParams);
         return row;
     }
 
@@ -3821,6 +3838,30 @@ public class MainActivity extends Activity {
         if (padRawInput == null) {
             padRawInput = new PadRawInput(foregroundHandler, new PadRawInput.Listener() {
                 @Override public void onPadAxis(int dx, int dy) { handlePadAxis(dx, dy); }
+            });
+            padRawInput.setAvailabilityListener(new PadRawInput.AvailabilityListener() {
+                @Override public void onPadAxesAvailable(final boolean available) {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (padStatusView != null) {
+                                padStatusView.setVisibility(available ? View.GONE : View.VISIBLE);
+                            }
+                            if (padDivider != null) {
+                                padDivider.setVisibility(available ? View.GONE : View.VISIBLE);
+                            }
+                            if (available) {
+                                padAxesWarningShown = false;
+                                Log.i(TAG, "Gamepad axes available");
+                            } else {
+                                Log.w(TAG, "Gamepad axes unavailable: evdev node not readable");
+                                if (!padAxesWarningShown) {
+                                    padAxesWarningShown = true;
+                                    toast("Controle: eixos indisponíveis. Os botões seguem funcionando.");
+                                }
+                            }
+                        }
+                    });
+                }
             });
         }
         padRawInput.start();
@@ -5689,6 +5730,8 @@ public class MainActivity extends Activity {
 
     // ---- Gamepad (REV8): A/B + Xbox One remap + eixos via evdev (PadRawInput) ----
     private PadRawInput padRawInput;
+    /** REV12: aviso único de eixos indisponíveis, rearmado quando o nó volta a abrir. */
+    private boolean padAxesWarningShown;
 
     private static KeyEvent mapGamepadKey(KeyEvent event) {
         int code = event.getKeyCode();
