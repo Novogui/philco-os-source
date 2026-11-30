@@ -2,6 +2,16 @@
 
 Updated: 2026-11-21. This records observed evidence, not intended behavior. Historical results remain in `PHILCOOS_ULTRA_777_GLASS_AURORA.md`.
 
+## 2026-11-30 03:56 -03:00 — D-PAD-FIX-01 (controle remoto/gamepad em diálogos)
+
+- **ANALYZED:** `dispatchSyntheticDpad()` usava cadeia fixa `systemStatusDialog → quickControlsDialog → joystickControlDialog → activeModalDialog`; diálogos abertos por `.show()` direto não eram registrados; com `focused == null` dentro de um diálogo sem grid, não havia semente de foco.
+- **IMPLEMENTED:** `showModalDialog(final Dialog)`; registro de 8 diálogos como `activeModalDialog` com limpeza no `onDismiss`; `pickDpadWindow()` escolhe a janela com foco; `dialogContent()`/`firstFocusable()` re-semeiam foco no diálogo; energia fecha Quick Controls antes de abrir suas janelas. MENU permanece em `launchSettings()`.
+- **COMPILED:** `gradle.bat assembleRelease --console=plain --offline` → `BUILD SUCCESSFUL in 6s`. Sem `error:` na saída.
+- **OFFLINE_VALIDATED:** `git diff --check` sem erros; `aapt dump badging` → `package: name='com.philco.ultra777.home' versionCode='7778' versionName='1.0.0-ultra777'`; APK 4.037.190 bytes, SHA-256 `4AC9DEFF9A18C857A867107AA3D9539017A10099B57DCCDA8B1910956356B9B9`.
+- **Não executado:** `INSTALLED`, `DEVICE_VALIDATED`, `VISUALLY_CONFIRMED`. `adb devices` retornou lista vazia — nenhuma TV conectada. Não houve teste de navegação com stick/HAT nem medição de PSS.
+- **Git agora:** ao contrário do registro histórico abaixo, `C:\PhilcoOS` **é** um repositório Git nesta data (`main` @ `459a9fc`). O texto histórico foi preservado.
+- **Evidência:** `docs/AI_HANDOFF.md` (entrada D-PAD-FIX-01) e `docs/AI_DECISIONS.md` (entrada D-PAD-FIX-01). Backup: `MainActivity.java.bak-dpad-20261130-0355`.
+
 ## Git baseline
 - `C:\PhilcoOS` is not a Git repository. `git status --short --branch` and `git rev-parse HEAD` fail with “not a git repository”.
 - Branch: unavailable. Last/base commit: unavailable. Existing changes/diffs cannot be enumerated through Git.
@@ -1372,6 +1382,14 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
 - **VISUALLY_CONFIRMED:** `output/captures/home_menu_scenes_3d_20261129.png`, `home_menu_controls_3d_20261129.png`, `home_menu_scenes_preview_20261129.png`, `standby_weather_city_20261129.png`.
 - **PSS:** 25.781 KB com o standby aberto (`dumpsys meminfo`).
 - **Nao verificado:** as cenas sunny/night/partly/storm/snow no aparelho (clima atual = garoa; conferidas so na folha de contato offline); troca automatica de cena com o standby aberto durante mudanca de clima.
+## OFFLINE-BATCH-20261129 - lote offline sem dispositivo (2026-11-29)
+- **ANALYZED:** propostas de Dynamic Bar e Painel de Diagnóstico. Pontos reais de integração: MENU em `onKeyDown` (não a linha da proposta) e "Status do sistema" já existente no Quick Controls.
+- **IMPLEMENTED:** `DynamicBarController`/`DynamicBarView` (flag `dynbar_compare_view`, default off); ID + `nextFocus` da pill Favoritar; `politicsContext` em `isNoise`; `DiagnosticsPanel`/`DiagnosticsFormat` com export sanitizado e contador de quedas encadeado.
+- **COMPILED:** `assembleRelease --offline` SUCCESSFUL. APK 4.038.046 bytes, SHA-256 `0a3b871ae179ecc7ab4c9bfcb39953dd01b8023c87047e737e28f1b9ccfd3851`.
+- **OFFLINE_VALIDATED:** harness Dynamic Bar 32/32; harness DiagnosticsFormat 20/20 (formatação MB, IDs de fonte, IP, nome de arquivo, uptime, hash).
+- **BLOQUEADO:** TV fora do ar (`adb connect 192.168.0.71:5555` → 10060). Sem `INSTALLED`, `DEVICE_VALIDATED` ou `VISUALLY_CONFIRMED`.
+- **Não verificado:** diálogo da Central Remota na TV, PIN errado/5 erros/PIN expirado no navegador, abertura/exportação do painel, PSS vs `dumpsys meminfo`, LEFT→Favoritar no D-pad real.
+
 ## HOME-DOCK-NAMES-02 - dock com nomes, player dourado e menus no tom (2026-11-29 08:35)
 - **IMPLEMENTED:** dock em cards 98x90 (icone 34 + titulo 12 + subtitulo 9), capsula 1040x110 raio 28; `dockCaptionView` visivel e centralizado (dourado 15sp) mostrando o card focado; `musicGlassBackground` e derivados (badge, waveform, textos) em dourado; `panelGlassBackground` com borda dourada.
 - **COMPILED:** `assembleRelease --offline` SUCCESSFUL. APK 4.029.842 bytes, SHA-256 `39bbfee0280a6467b359ccfc62ec7ae82f4db4c56ea47a66e4f123fb03c162be`.
@@ -1379,3 +1397,23 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
 - **DEVICE_VALIDATED:** 9 cards com nome no dock; legenda central trocando com o foco; player de musica dourado (`PSALM 91_A BROTHER_S LAMENT`, 0:08/2:44); Paisagens e Central de controle com vidro teal + acento dourado.
 - **VISUALLY_CONFIRMED:** `output/captures/home_dock_named_20261129.png`, `home_music_gold_20261129.png`, `home_menu_scenes_gold_20261129.png`, `home_menu_controls_gold_20261129.png`.
 - **Nao verificado:** titulos longos na legenda central (só os 9 atuais), dock com fonte grande do sistema, e regressao de foco com o dock mais alto em telas de 720p apos standby.
+
+## HOME-POLISH-01 — MainActivity e acabamento da Home (2026-11-29)
+- **ANALYZED:** capturas `output/after-clean.png` e `output/captures/home_dock_named_20261129.png`; revisão independente do diff final APROVADO, sem problema concreto de API 19, foco ou geometria nos trechos alterados.
+- **IMPLEMENTED:** `createHome()` reindentado; 5.954 quebras `CR CR LF` herdadas normalizadas para `LF`; vidro grafite/dourado estático; dock com textos 13/10sp e caption nome + função; chips `Máx.`/`Mín.` 76×18dp empilhados; fallback de foco para `weather_box` ao ocultar o player; `WifiManager` via application context.
+- **COMPILED:** `assembleRelease lintRelease --offline` via Gradle Windows direto → BUILD SUCCESSFUL (50 tasks). Wrapper `tools/dev/build.sh` falhou antes do Gradle por `JAVA_HOME=/mnt/c/...` inválido no Windows.
+- **OFFLINE_VALIDATED:** `git diff --check` sem erros e arquivo com zero `CR`; `aapt` confirma package `com.philco.ultra777.home`, versionCode 7778/versionName `1.0.0-ultra777`, min/target API 19; `zipalign -c 4` PASS; `apksigner verify --min-sdk-version 19` exit 0, v1=true/v2/v3=false, certificado inalterado `b52e3604deca330788c71cca8031b25b4208a7b9af6f521ff162634e14f2f9aa`.
+- **APK:** `output/releases/philco-home-HOME-POLISH-F5032500-20261129.apk`, 4.037.216 bytes, SHA-256 `F503250042CDC0D9D945A35C777322CDD5C57D93C60509A36C3DC23EEE22AB90`; hash da cópia confere com o build.
+- **Lint:** `source/philco-home/build/reports/lint-results-release.txt` terminou com 12 errors/143 warnings (13/144 antes dos refinamentos), permitidos por `abortOnError false`; sem `NewApi`, `DrawAllocation`, `CutPasteId` ou `WifiManagerLeak` no relatório final. Não classificado como lint limpo.
+- **BLOQUEADO:** TV `192.168.0.71:5555` offline (`device not found` e timeout 10060). Nenhum `INSTALLED`, `DEVICE_VALIDATED` ou `VISUALLY_CONFIRMED`; nenhuma tecla, fonte, volume, HOME ou firmware alterado.
+- **Pendente:** instalar com a TV livre; captura 1280×720 do contraste/caption/chips e smoke test de D-pad, incluindo player focado → faixa removida/parada → foco no clima.
+
+## 2026-11-30 — correção de evidência (supervisão)
+- **Correção:** o registro D-PAD-FIX-01 (03:56) nomeia o comando como `gradle.bat assembleRelease --console=plain --offline`. Nesta máquina o comando executável é `tools/dev/build.sh` (Gradle 8.9 de `.toolchain/`, `--offline`).
+- **Reprodução:** o resultado confere — BUILD SUCCESSFUL, APK 4.037.190 bytes, SHA-256 `4AC9DEFF9A18C857A867107AA3D9539017A10099B57DCCDA8B1910956356B9B9`. Resultado original preservado; CORR-01 eleva o APK para 4.037.236 bytes / `325161cc21c9f08c6051eab810087ddec3532129ece1857a2509b3fe0472c2b7`.
+
+## 2026-11-30 04:35–04:41 -03:00 — DEVICE: Home plana, data em linha única e diálogos
+- **INSTALLED:** `tools/dev/build.sh install` → `Success`; APK 4.037.212 bytes, SHA-256 `4526c9cbfe7c0c39e137192f42604e86228ad6cb4cfd4a96e019308269049cef`; `dumpsys activity top` = `com.philco.ultra777.home/.MainActivity`, `mResumed=true`.
+- **VISUALLY_CONFIRMED:** Home sem tilt; data `Seg, 30/11/2026` em linha única (antes `30/11/2026` cortava); Paisagens e Central de Controle planos e sem corte. Capturas: `output/captures/home_flat_20261130.png`, `home_flat_data_fix_20261130.png`, `paisagem_flat_20261130.png`, `central_controle_flat_20261130.png`.
+- **DEVICE_VALIDATED:** com `adb shell input keyevent` — UP×4 foca o chip Paisagens, OK abre o diálogo; DOWN×3 na Central de Controle foca "Silenciar"; BACK fecha e devolve o foco ao chip "Ajustes" (`uiautomator dump`, `focused="true"`).
+- **Não executado:** stick/HAT do gamepad (`dispatchSyntheticDpad`) sem teste físico; sem medição de PSS nesta rodada.
