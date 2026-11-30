@@ -1541,7 +1541,8 @@ GamePad), o mesmo nó que `PadRawInput` lê — nenhum `input keyevent` no percu
   253 → 310 → 367 → 424 → 481 → 538, "Fechar" em `[598,637]`, e o 9º DOWN volta a 139; UP
   em 139 vai para "Fechar" 598 e o UP seguinte para 538. Aqui `uiautomator dump` falha com
   `ERROR: could not get idle state` enquanto a faixa toca e devolve XML velho — por isso a
-  leitura foi feita por pixel (`tmp/focus_probe.py`, faixa dourada de foco na coluna 430–855).
+  leitura foi feita por pixel (`output/scratch/music-menu-20261130/focus_probe.py`, faixa
+  dourada de foco na coluna 430–855).
 - **DEVICE_VALIDATED — fechar e reentrar pelo stick:** A no botão "•••" abre o menu em 139;
   UP → "Fechar" 598; A fecha e o foco volta ao "•••" (92% de dourado na área 1163–1203 ×
   636–680); A reabre em 139 e os DOWN seguintes vão a 196 → 253 → 310. Nenhuma linha pulada
