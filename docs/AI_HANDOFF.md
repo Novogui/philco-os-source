@@ -402,3 +402,44 @@ Com o gamepad físico: abrir Paisagens e a Central e mover com stick e HAT; conf
 - Pós-instalação: `MainActivity` em foco, HOME continua abrindo o PhilcoOS (launcher padrão preservado) e `FATAL EXCEPTION` = 0 no logcat.
 - Capturas finais: `output/captures/home_flat_final_20261130.png`, `output/captures/paisagem_flat_final_20261130.png`, `output/captures/central_controle_mudo_20261130.png`.
 - Árvore rastreada limpa em `main` (sem diff em `source/`, `docs/` ou `tools/`); seguem apenas artefatos não rastreados de sessões anteriores.
+
+## PAD-02 — controle de gamepad completo e persistente (2026-11-30 05:22)
+
+### Current state
+- Branch `main`; último commit desta rodada: ver `git log` (código, tool e docs em commits
+  separados). APK 4.037.437 bytes, SHA-256
+  `475dd17de49269960e47f59687adaac00ada8a82d1aa7a6a068dfc14b9884f65`, instalado e em foco.
+- TV Android 4.4.2: após reboot, `event3`/`event4` ficam `777` por script de boot;
+  `PadRawInput` abre o nó sem nenhum comando manual; HOME continua PhilcoOS.
+
+### Completed work
+- REV12 no `PadRawInput`: HAT aplicado direto (o debounce descartava toques reais
+  press+release no mesmo report); `HatDebounce` removido; latch mantido.
+- Aviso de disponibilidade + chip “Sem controle” na linha de status da Home.
+- `tools/dev/persist-input-perms.sh`: grava o `chmod 777 /dev/input/event*` no
+  `/system/etc/init.tvserver.sh` (executado pelo service `tvserver-setup` no boot).
+
+### Files modified
+- `source/philco-home/src/.../PadRawInput.java`, `.../MainActivity.java`
+- `tools/pad_harness/.../PadAxisLogicHarness.java` (27 checks)
+- `tools/dev/persist-input-perms.sh` (novo)
+- `docs/AI_DECISIONS.md`, `docs/AI_TEST_RESULTS.md`, `docs/AI_HANDOFF.md`
+
+### Tests executed / Results
+- Harness JVM: ALL PASS 27/0. Device: reboot sem root manual, nó 777, stick e HAT movendo
+  foco, HOME ok, 0 FATAL, chip de degradação aparecendo/sumindo conforme permissão.
+
+### Problems found
+- `ueventd`/`init` no rootfs (ramdisk) não persistem — regra 0666 perdida no reboot.
+- Debounce de 30 ms engolia toque de HAT (causa raiz do “HAT não move foco”).
+
+### Risks
+- HAT com press físico real ainda não testado; janela de 15 s do chmod no boot cobre
+  enumeração tardia do USB, mas um pad conectado muito depois do boot não é liberado.
+- `/system` modificado (backup `/data/local/init.tvserver.sh.20261130.bak`); `777` amplia
+  acesso aos nós de input. Reversão: restaurar o backup e reiniciar.
+- Toast de aviso não visto em captura (o chip persistente foi confirmado).
+
+### Next owner / Next exact action
+- Codex: conectar o controle físico e confirmar HAT/analógico com presses reais; medir
+  PSS/frame time da Home com o leitor evdev ativo.

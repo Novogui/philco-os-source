@@ -56,3 +56,42 @@
 - **Não provado:** `ABS_HAT0X` injetado aparece no `getevent` (`EV_ABS ABS_HAT0X 1` + SYN, inclusive sustentado 10×), mas o foco não muda — nem com o leitor evdev ativo nem pelo fallback do framework (nó inacessível). Não foi possível separar limitação de injeção do kernel de bug de leitura sem instrumentar o app; não foi declarado como funcionando.
 - **Cobertura:** `tools/pad_harness` roda o código real (`HatDebounce`, `DirectionLatch`, `axisDirection`) — 31/31 PASS.
 - **Risco aberto:** nesta firmware o app (uid 10039) recebe negativa do gerenciador de root; o nó `event3` só foi aberto nesta sessão porque o `adb shell` root ajustou proprietário/permissão manualmente. Após reboot, analógicos/HAT voltam a depender do fallback do framework, que não entrega MotionEvents de joystick neste painel.
+
+## DBAR-02 / PAD-02 — HAT lido de verdade e acesso persistente ao nó evdev (2026-11-30 05:22)
+
+**Contexto.** O HAT injetado aparecia no `getevent` e não movia o foco; após reboot o
+launcher recebia `su: uid 10039 not allowed to su` e ficava sem eixos.
+
+**Causa raiz do HAT (bug real de leitura, não só da injeção).** O kernel entrega o toque
+de HAT como press+release no mesmo report (`ABS_HAT0X 1` seguido de `0` antes do SYN).
+O `HatDebounce` de 30 ms exigia uma segunda leitura para confirmar o press; ao ver o `0`
+descartava a pendência inteira, então *todo toque curto* (inclusive de dedo) sumia — só
+um HAT segurado por mais de 30 ms funcionava. Evidência de dispositivo: após remover o
+debounce, o mesmo pacote injetado passou a mover o foco.
+
+**Decisão.** `REV12`: valor de HAT aplicado direto, sem debounce. `HAT0` é digital
+(−1/0/1), não há ruído analógico a filtrar; a supressão de rajada continua no
+`DirectionLatch` (200 ms), que já impede alternância rápida. O `HatDebounce` foi removido
+(código morto) e o harness passou a fixar o contrato do toque: press+release = um passo.
+
+**Persistência do acesso ao nó.** Descoberta: `/init.rc`, `/ueventd.rc` e
+`/ueventd.rtd298x.rc` vivem no **rootfs (ramdisk)** — a regra `/dev/input/event* 0666`
+gravada lá sumiu no reboot (verificado: `grep -c` = 0 depois de reiniciar). `/system` é
+partição real e persiste. O firmware já executa `/system/etc/init.tvserver.sh` como root
+no boot (`service tvserver-setup`, oneshot); o bloco REV12 nesse script roda
+`chmod 777 /dev/input/event*` por 15 s (o pad USB pode enumerar depois do boot).
+Backup do original: `/data/local/init.tvserver.sh.20261130.bak`. Script reprodutível no
+repo: `tools/dev/persist-input-perms.sh` (idempotente, com marcador).
+Modo `777` (e não `666`) por decisão do usuário nesta rodada; o nó é recriado a cada
+boot, então a permissão ampla vale só para os nós de input e é restaurada pelo script.
+
+**Degradação visível.** `PadRawInput.AvailabilityListener` avisa a Home quando o nó não
+abre. A Home mostra o chip âmbar **“Sem controle”** na linha de status (oculto no caso
+normal) e registra `Gamepad axes unavailable`; ao voltar a abrir, o chip some e loga
+`Gamepad axes available`. Sem isso o app ficava silenciosamente sem eixos.
+
+**Riscos assumidos.** (1) Alteração em `/system` documentada e com backup; reversível
+restaurando o `.bak`. (2) `777` amplia leitura/escrita dos nós de input para qualquer
+processo — é o que o usuário pediu; (3) toque físico no HAT ainda não testado com o
+controle na mão (só injeção evdev e harness); (4) o toast de aviso não foi observado em
+captura (o chip persistente foi).

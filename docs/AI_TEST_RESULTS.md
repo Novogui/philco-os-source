@@ -1424,3 +1424,26 @@ Exercitar o seletor de fotos na TV (Paisagens → Fotos da galeria), validar dec
 - **OFFLINE_VALIDATED:** `tools/pad_harness` → `RESULT ALL PASS (31 checks, 0 failures)`. Harness do árbitro Dynamic Bar → `ALL PASS (32 checks)`.
 - **VISUALLY_CONFIRMED:** estado mutado na Central de Controle (`output/captures/central_controle_mudo_20261130.png`); rótulos `Retroiluminação do painel`, `Configurações da TV` e `Ao ligar: restaurar última entrada` inteiros; o OSD de volume do sistema sobrepõe o rodapé do diálogo (UI do firmware, não do app).
 - **Não executado:** HAT físico, PSS/frame time, medição de foco com controle real.
+
+## PAD-02 — HAT, boot 777 e degradação (DEVICE_VALIDATED, 2026-11-30 05:22)
+
+- **REBOOT sem nenhum comando root manual** (`adb reboot`; boot_completed ~52 s):
+  - `ls -l /dev/input/event3` → `crwxrwxrwx system system 13,67` e `event4` idem.
+  - `logcat`: `I/PadRawInput: Reading axes from /dev/input/event3 ("ShanWan PS3/PC Wired GamePad")`
+    e `I/PhilcoUltra777: Gamepad axes available`.
+- **Eixo (analógico preservado):** `sendevent event3 3 0 255` + SYN → foco
+  `tile_smarttube` → `tile_settings`; `ABS_X 128` para o passo.
+- **HAT provado no aparelho:** toque `ABS_HAT0X -1` → `tile_settings` → `tile_smarttube`;
+  toque `ABS_HAT0X 1` + `0` (press+release no mesmo report) → `tile_smarttube` → `tile_settings`.
+  Antes do REV12 o mesmo pacote não movia o foco.
+- **HOME:** `am start -a MAIN -c HOME` → “Activity not started, its current task has been
+  brought to the front”, `mCurrentFocus` = `com.philco.ultra777.home/.MainActivity`.
+- **FATAL EXCEPTION:** 0.
+- **Degradação:** `chmod 600` no nó + restart → `uiautomator dump` contém “Sem controle”
+  (captura `output/captures/home_sem_eixos_20261130.png`), log
+  `Gamepad axes unavailable: evdev node not readable`; ao restaurar `777`, em ≤15 s o log
+  mostra `Reading axes` + `Gamepad axes available` e o chip desaparece do dump.
+- **OFFLINE_VALIDATED:** `tools/pad_harness` → `RESULT ALL PASS (27 checks, 0 failures)`
+  (toque = um passo, HAT sustentado emite uma vez, latch/deadzone inalterados).
+- **INSTALLED:** APK 4.037.437 bytes, SHA-256
+  `475dd17de49269960e47f59687adaac00ada8a82d1aa7a6a068dfc14b9884f65`.
