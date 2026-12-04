@@ -3102,7 +3102,9 @@ public class MainActivity extends Activity {
             MainActivity activity = ref.get();
             if (activity == null) return;
             activity.weatherTask = null;
-            activity.schedulePeriodicWeatherRefresh();
+            // [review] nao reagendar ciclo de clima depois de onPause/onDestroy
+            // (timer orfao segurando referencia). onPostExecute ja tem a mesmaidea.
+            if (!activity.isFinishing()) activity.schedulePeriodicWeatherRefresh();
         }
     }
 
