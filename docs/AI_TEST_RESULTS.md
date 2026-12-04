@@ -1,3 +1,11 @@
+## 2026-12-04 — CLOSE-GAPS-13: gate verde + 126 testes JVM (5+ suites) (OpenCode/docs)
+- **Contexto:** branch `pad/rev13-close-gaps`, HEAD `d234f68`, 32 commits publicados. Registro de docs (nenhum codigo alterado, nada instalado na TV nesta sessao).
+- **Status:** `PASS (JVM) / DEVICE-PENDENTE (integracao na TV)`.
+- **COMPILED:** `assembleDebug` + `assembleRelease --offline` -> **BUILD SUCCESSFUL**; `lintDebug` -> **BUILD SUCCESSFUL**.
+- **OFFLINE_VALIDATED (testes JVM):** `testDebugUnitTest` -> **126 testes, 0 falhas** em 5+ suites (PlaybackQueue, DiagnosticsFormat, DynamicBarArbitrator/Event/State, ColorMath, WeatherFormatter, NewsNavigator, PlaybackState, PlayerStateRepository, VolumeMath, entre outras).
+- **DEVICE-PENDENTE:** RACE do player (`e18c772`, monitor unico), `NewsController` (`093dcb7`) e `VolumeMath` (`d234f68`) estao APLICADOS e compilados, mas **sem validacao na TV**. Proxima acao: checklist de 7 itens de `docs/PLAYER_RACE_FIX.md` na PH42F10DSGWAVA (0 ANR/FATAL) + ciclo de noticias + ajuste de volume.
+- **Evidencia:** `.git/logs/HEAD` (32 commits, `2c613fb`..`d234f68`); saida do gate (build/test/lint) registrada pelo dono da sessao de codigo.
+
 ## 2026-12-04 03:10 — DYNBAR-GLASS-A v1: material de vidro do Esboço 3 na Dynamic Bar (estágio A, 1ª implementação) (OpenCode)
 - **Contexto:** branch `pad/rev13-close-gaps`, commit `5b923a5` ("feat(bar): material de vidro do esboco 3 na Dynamic Bar (estagio A)"). TV `192.168.0.71:5555`, API 19, pacote `com.philco.ultra777.home`, versionCode 7778 / versionName 1.0.0-ultra777. Objetivo: portar o material (vidro/especular/rim/sombra/anel de foco) do protótipo `prototypes/dynbar-esboco3/styles.css` para a view de produção, sem `backdrop-filter` (impossível na API 19).
 - **Status:** `PASS (com ressalva visual não feita)`.

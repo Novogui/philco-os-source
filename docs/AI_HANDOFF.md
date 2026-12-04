@@ -1,3 +1,63 @@
+# CLOSE-GAPS-13 — 32 commits, 126 testes JVM, gate verde; race/News/Volume APLICADOS e device-pendentes (OpenCode/docs, 04/12)
+
+> ## ⚠️ BLOQUEANTE (reviewer, 04/12) — corrigir na sessao de validação na TV antes de fechar a race
+> O revisor independente (revisou `e18c772`) **aprovou com ressalvas**. Duas a corrigir (NAO apliquei as correcoes no codigo ainda — re-edit do nucleo de concorrencia as cegas, sem device, e arriscado; fazer com medicao):
+> 1. **MÉDIA — regressao de foco de audio:** `failLocked()` (`MusicPlaybackService.java:408`) NAO chama `abandonAudioFocus`; o `fail()` antigo abandonava. Em erro/track-nulo o foco fica retido ate `stop`/`onDestroy`. Correcao: nos caminhos de falha, `publishAfter()` + `audio.abandonAudioFocus(this)` FORA do lock (helper `releaseFocusAndPublish`).
+> 2. **ALTA — IPC/I/O sob o lock:** `requestAudioFocus` (:114 onPrepared, :160 resume), `setDataSource` (:141) e `attachVisualizer` (:108) rodam DENTRO do `synchronized(lock)`. AudioService/mediaserver lento -> lock-hold -> risco de ANR. Correcao: mover para fora do lock (decide-sob-lock, age-fora), como `onCompletion` ja faz. Comentario do commit "nunca I/O sob monitor" esta INCORRETO nesses pontos.
+> **Verificar na TV:** checklist de 7 itens de `docs/PLAYER_RACE_FIX.md` sob giro rapido + troca durante `prepareAsync` + disputa de foco, exigindo 0 ANR/FATAL. Sem deadlock classico (reviewer confirmou estrutura decide-sob-lock/age-fora; publishAfter/abandon sempre fora do monitor).
+
+## Current state
+- **Branch:** `pad/rev13-close-gaps` — **HEAD `d234f68`** (verificado em `.git/refs/heads/pad/rev13-close-gaps` = `d234f683bde717594b9c9337abb1d14041d6d2dc`).
+- **32 commits publicados** nesta sessao (do `2c613fb` ao `d234f68`; ver `.git/logs/HEAD`).
+- **Gate de qualidade VERDE:** `assembleDebug` + `testDebugUnitTest` + `lintDebug` -> BUILD SUCCESSFUL; `assembleRelease --offline` -> BUILD SUCCESSFUL.
+- **126 testes JVM, 0 falhas.**
+- **MainActivity:** 6555 -> ~6130 linhas (decomposicao em cores puros).
+- **NESTA SESSAO DE DOCS: nenhum codigo alterado, nada commitado, nada instalado/validado na TV.**
+
+## Completed work
+1. **Build/CI reprodutivel + 1o teste + CI `testDebugUnitTest`** (`2c613fb`).
+2. **Seguranca:** `isDeletable` com escopo em `/api/delete` e `/api/move` (`20da251`); `StaticFieldLeak` eliminado (`9006562`).
+3. **Suites de teste JVM:** PlaybackQueue, DiagnosticsFormat, DynamicBar* (Arbitrator/Event/State), entre outras.
+4. **`power()`** com auditoria de metodo/resultado + `lint-baseline` enxuto (`fd277a5`).
+5. **Patch da race do player** documentado em `docs/PLAYER_RACE_FIX.md` (`628ca75`); WIP consolidado da equipe (`808f51e`).
+6. **Decomposicao Lote 1/2 (cores puros extraidos e testados):** HomeConst (`f636591`), WeatherFormatter Lote 2 (`a198ebd`), PlayerFormatter, PlaybackState/PlayerStateRepository + campo `deletable` no JSON (`933a1c0`).
+7. **Fixes:** `pinMatches` length-xor + delete nao-silencioso (`7e2f242`); persistencia do `WeatherRefreshTask` (`8e36038`); LAN-only reforcado nos 2 servers (`af9e54c`/`ae507b8`).
+8. **News:** NewsNavigator (`42daa13`/`7930015`) e NewsController stateful extraido da MainActivity (`093dcb7`).
+9. **VolumeMath** (matematica percent/indice/step pura, extraida e compartilhada) (`d234f68`).
+10. **RACE do player APLICADA via monitor unico** (`e18c772`).
+
+## Files modified
+- `docs/AI_HANDOFF.md`, `docs/AI_DECISIONS.md`, `docs/AI_TEST_RESULTS.md` (somente registros desta sessao de docs).
+- **Nenhum arquivo de codigo editado por esta sessao; nada commitado.**
+- Detalhe por commit: `git show <hash>` (32 commits, do `2c613fb` ao `d234f68`).
+
+## Tests executed
+- `assembleDebug` / `assembleRelease --offline` -> **BUILD SUCCESSFUL**.
+- `testDebugUnitTest` -> **126 testes, 0 falhas** (5+ suites JVM).
+- `lintDebug` -> **BUILD SUCCESSFUL**.
+- **Sem** build/install/teste em device nesta sessao de docs.
+
+## Results
+- `COMPILED` + `OFFLINE_VALIDATED` (126 testes JVM, gate verde).
+- **RACE do player (`e18c772`), NewsController (`093dcb7`) e VolumeMath (`d234f68`): APLICADOS e COMPILADOS, mas `DEVICE-PENDENTES`** — sem validacao na TV.
+- **Sem `INSTALLED` / `DEVICE_VALIDATED` / `VISUALLY_CONFIRMED`** nesta sessao.
+
+## Problems
+- A RACE do player (monitor unico) mexe em concorrencia do `MusicPlaybackService` — **nao validada em device**; risco de NPE / use-after-release no `MediaPlayer` nativo se algo divergir.
+- NewsController e VolumeMath sao extracoes stateful: compilam e passam nos testes JVM, mas o comportamento integrado na Home depende de teste na TV.
+
+## Risks
+- Promover `e18c772`/`093dcb7`/`d234f68` sem os 7 itens de `docs/PLAYER_RACE_FIX.md` verdes pode introduzir crash de audio em producao.
+- Arvore multiagente: separar diffs por area antes de qualquer commit amplo; `docs/RESPOSTAS_AGENTES.md` e trabalho ativo de outro agente (nao tocar).
+
+## Next owner
+- Dono (validacao na TV) -> `tester` para registrar a evidencia.
+
+## Next exact action
+- Validar na TV **PH42F10DSGWAVA** (`192.168.0.71:5555`): `tools/dev/build.sh install` e cumprir o checklist de 7 itens de `docs/PLAYER_RACE_FIX.md` (pause/resume/next/prev; stress de troca rapida; troca durante `prepareAsync`; audio focus; reboot com restore; 30 min sem leak) com **0 ANR/FATAL**; depois exercitar o **ciclo de noticias** (NewsController) e o **ajuste de volume** (VolumeMath). So entao marcar `DEVICE_VALIDATED`.
+
+---
+
 # FISCAL-CLOSE-01 — build reproduzível, CI corrigido, 51 testes JVM, segurança e Lote 1 da decomposição (OpenCode/docs, 04/12)
 
 ## Current state
