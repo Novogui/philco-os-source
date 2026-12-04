@@ -3061,12 +3061,11 @@ public class MainActivity extends Activity {
 
         @Override protected void onPostExecute(WeatherResult result) {
             MainActivity activity = ref.get();
-            if (activity == null) return;
-            activity.weatherTask = null;
+            if (activity != null) activity.weatherTask = null;
             try {
-                if (activity.isFinishing()) return;
+                boolean noUi = activity == null || activity.isFinishing();
                 if (!city.equalsIgnoreCase(prefs.getString(PREF_CITY, DEFAULT_CITY))) {
-                    activity.refreshWeather(true, reportFailure);
+                    if (!noUi) activity.refreshWeather(true, reportFailure);
                     return;
                 }
                 if (result != null && result.ok) {
@@ -3085,8 +3084,8 @@ public class MainActivity extends Activity {
                         weatherEditor.remove(PREF_TEMP_MAX).remove(PREF_TEMP_MIN);
                     }
                     weatherEditor.apply();
-                    activity.updateWeatherDisplay(null);
-                } else {
+                    if (!noUi) activity.updateWeatherDisplay(null);
+                } else if (!noUi) {
                     Log.w(TAG, "Weather refresh returned no usable data (" + (result == null ? "null" : result.error) + ")");
                     String cached = prefs.getString(PREF_WEATHER, "");
                     activity.updateWeatherDisplay(TextUtils.isEmpty(cached)
@@ -3094,7 +3093,7 @@ public class MainActivity extends Activity {
                             : "Último dado salvo · offline");
                     if (reportFailure) activity.toast("Previsão indisponível. O último dado salvo foi mantido.");
                 }
-                activity.schedulePeriodicWeatherRefresh();
+                if (!noUi) activity.schedulePeriodicWeatherRefresh();
             } catch (Throwable t) { Log.e(TAG, "Weather display update failed", t); }
         }
 
