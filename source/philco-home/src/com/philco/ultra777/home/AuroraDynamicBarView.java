@@ -790,13 +790,20 @@ class AuroraDynamicBarView extends LinearLayout {
         if (from == to) return;
         if (morphAnim != null) morphAnim.cancel();
         // [reduced-motion] equivalente do prefers-reduced-motion do CSS.
-        float scale = android.provider.Settings.System.getFloat(
+        // [bug corrigido] eu lia Settings.System, onde a chave NAO existe (devolve null,
+        // e o default 1f fazia o detector nunca disparar). O framework le
+        // Settings.Global — e com Global em 0 ele forca TODO ValueAnimator e
+        // ViewPropertyAnimator a completar instantaneamente, mesmo com setDuration(520).
+        // Foi assim que a medicao provou que o morph "nao acontecia": a TV esta com
+        // animator_duration_scale=0.
+        float scale = android.provider.Settings.Global.getFloat(
                 getContext().getContentResolver(),
-                android.provider.Settings.System.ANIMATOR_DURATION_SCALE, 1f);
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         if (scale <= 0f) {
             setPillWidth(to);
             return;
         }
+                + " de " + getContext().getContentResolver() + " de=" + from + " para=" + to);
         morphAnim = android.animation.ValueAnimator.ofInt(from, to);
         morphAnim.setDuration((long) (520 * scale));
         morphAnim.setInterpolator(entranceInterpolator);
