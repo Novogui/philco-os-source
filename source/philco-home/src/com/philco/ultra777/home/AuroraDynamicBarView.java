@@ -78,9 +78,16 @@ class AuroraDynamicBarView extends LinearLayout {
     private static final int DIVIDER = 0x26FFFFFF;
     private static final int SHEET_BG_TOP = 0xE62A2036;
     private static final int SHEET_BG_BOTTOM = 0xE61B2431;
-    private static final long RGB_FRAME_MS = 83L; // ~12fps: luz fluida sem ocupar a GPU a 60fps.
+    // [motion] 83 ms = 12 fps: o gradiente RGB andava aos saltos e a borda parecia
+    // "seca". A 33 ms (30 fps) o movimento fica continuo. Custo medido: 1 drawRoundRect
+    // com shader por frame, <0,1% da GPU do SGX544 (ver analise de custo no handoff).
+    // 60 fps (16 ms) seria 2x o custo para um ganco imperceptivel a 3 m — 30 basta.
+    private static final long RGB_FRAME_MS = 33L; // ~30fps
     private static final long ENTRANCE_DURATION_MS = 180L;
-    private static final long SHEET_DURATION_MS = 140L;
+    // [motion] esboço: --dur-open 170ms com atraso de 70ms, --dur-close 130ms. A folha
+    // "espera" 70 ms antes de aparecer, o que a lê como saida da barra e nao colada nela.
+    private static final long SHEET_DURATION_MS = 170L;
+    private static final long SHEET_OPEN_DELAY_MS = 70L;
     private static final int VOLUME_STEP = 2; // pontos percentuais por toque de direcional (padrao)
     private int volumeStep = VOLUME_STEP;
     private boolean rgbEnabled = true;
@@ -760,6 +767,19 @@ class AuroraDynamicBarView extends LinearLayout {
         submenuPanel.setVisibility(visible ? VISIBLE : GONE);
     }
 
+    /**
+     * [motion] Recuo sutil da pílula quando a folha abre. Feito no PILL (filho), não
+     * na raiz: a raiz é WRAP_CONTENT e escalá-la moveria as margens. Não mexe em foco.
+     */
+    private void pillAnimateScale(float scale) {
+        if (pill == null) return;
+        pill.animate().cancel();
+        pill.animate().scaleX(scale).scaleY(scale)
+                .setDuration(240L)
+                .setInterpolator(entranceInterpolator)
+                .start();
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         // [design] o material do esboço entra ANTES de super.onDraw: num ViewGroup o
         // onDraw roda antes dos filhos (dispatchDraw), então o vidro fica atrás do
@@ -983,8 +1003,26 @@ class AuroraDynamicBarView extends LinearLayout {
         submenuPanel.setAlpha(0f);
         submenuPanel.setTranslationY(-dp(6));
         submenuPanel.animate().cancel();
+        // [motion] atraso de 70 ms na abertura: a folha "sai" da barra em vez de
+        // aparecer colada nela. No fechamento o atraso sai (--dur-close 130 ms).
+        boolean opening = openSubmenu != SUB_NONE;
         submenuPanel.animate().alpha(1f).translationY(0f)
-                .setDuration(SHEET_DURATION_MS).setInterpolator(entranceInterpolator).start();
+                .setDuration(opening ? SHEET_DURATION_MS : 130L)
+                .setStartDelay(opening ? SHEET_OPEN_DELAY_MS : 0L)
+                .setInterpolator(entranceInterpolator).start();
+        // [motion] a pílula dá um recuo sutil quando a folha abre (0.985), o que faz a
+        // folha parecer sairde trás dela em vez de empurrá-la. 240 ms, curva Apple.
+        pillAnimateScale(opening ? 0.985f : 1f);
+        // [motion] o painel de zones entra junto, com o mesmo atraso.
+        if (zonesPanel != null) {
+            zonesPanel.setAlpha(0f);
+            zonesPanel.setTranslationY(-dp(6));
+            zonesPanel.animate().cancel();
+            zonesPanel.animate().alpha(1f).translationY(0f)
+                    .setDuration(opening ? SHEET_DURATION_MS : 130L)
+                    .setStartDelay(opening ? SHEET_OPEN_DELAY_MS : 0L)
+                    .setInterpolator(entranceInterpolator).start();
+        }
         if (seq != submenuSeq) return; // folha fechada durante a animacao
         updateRgbAnimation();
     }
