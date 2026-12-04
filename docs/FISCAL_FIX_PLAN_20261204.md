@@ -57,7 +57,7 @@ Regra de ouro: **compilar não valida produto.** Um build bem-sucedido não subs
 
 | Item | Rótulo | Evidência | Data | Responsável |
 |------|--------|-----------|------|-------------|
-| Build Debug | COMPILED | `BUILD SUCCESSFUL in 31s`; APK 4.693.940 bytes (04/12 13:55) | 04/12 | tester |
+| Build Debug | COMPILED | `BUILD SUCCESSFUL in 37s` (após fixes); APK 4.693.940 bytes | 04/12 | tester |
 | Build Release offline | COMPILED | `BUILD SUCCESSFUL in 28s` (`--offline`) | 04/12 | tester |
 | 1º teste unitário | OFFLINE_VALIDATED | `tests=9 skipped=0 failures=0 errors=0` (NewsContentFilterTest) | 04/12 | tester |
 | Harness dynbar | OFFLINE_VALIDATED | 32/32 PASS (exit 0) | 04/12 | tester |
@@ -66,3 +66,19 @@ Regra de ouro: **compilar não valida produto.** Um build bem-sucedido não subs
 | Visual (cards) | ANALYZED | Sobreposição de texto p3/p4/k5/k6; card desalinhado k6; toast truncado | 04/12 | vision |
 
 > Pendente: rodar o CI após commitar as correções para confirmar verde (REVIEWED). Nenhuma validação em device foi feita nesta sessão.
+
+## Commits desta sessao (branch pad/rev13-close-gaps)
+
+| Commit | Conteúdo |
+|--------|----------|
+| `2c613fb` | P0: settings.gradle + build.gradle (excludes + junit) + 1o teste + CI testDebugUnitTest + docs |
+| `20da251` | Security+lint: escopo /api/delete //api/move restrito a PhilcoOS; power() audit log; catch logging; WifiManager leak |
+| `9006562` | StaticFieldLeak: weather AsyncTask -> estatico + WeakReference (lint confirma remocao do baseline) + WIP morph/kimi pre-existente (NAO validado em device) |
+
+**Lint pos-fix:** `StaticFieldLeak` e `WifiManagerPotentialLeak` sairam do baseline ("not found in the project — perhaps they have been fixed"). Release e Debug compilam; teste 9/9.
+
+## Ainda em aberto (proxima sessao)
+- **Race CRITICA** `MusicPlaybackService` (player/prepared/status/queue multi-thread). Plano do reviewer: confinar MediaPlayer a um `HandlerThread "PhilcoPlayer"` (postar play/pause/resume/seekTo/release + listeners; ler estado pelo mesmo handler). **Precisa teste em device** — nao fazer no escuro.
+- `power()`: auditoria ainda rasa (registrar metodo executado + resultado + IP de origem).
+- Decomposicao da MainActivity (plano em PLANO_DECOMPOSICAO_MAINACTIVITY.md) — lotes de menor risco.
+- Confirmar CI verde (abrir PR ou push em main; workflow nao roda em push de branch comum).
