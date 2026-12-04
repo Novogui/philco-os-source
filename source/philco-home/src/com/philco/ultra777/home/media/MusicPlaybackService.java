@@ -71,6 +71,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
 
     /** Repo + prefs FORA do lock (I/O nao pode rodar sob monitor). */
     private void publishAfter() { repo.publish(snapshotState()); persistPlaybackSnapshot(); }
+    private void releaseFocusAndPublish() { publishAfter(); if (audio != null) audio.abandonAudioFocus(this); }
 
     /** [audio-reboot] Retoma a ultima trilha persistida, caso o boot tenha ocorrido com playback ativo.
      *  Roda em thread de fundo: a query do MediaStore nao pode bloquear a main thread (risco de ANR
@@ -96,55 +97,67 @@ public final class MusicPlaybackService extends Service implements AudioManager.
     }
 
     public void play(Track item) {
-        synchronized (lock) {
-            if (item == null) { failLocked(); }
-            else {
-                previousRestartPending = false;
-                releaseLocked();
-                track = item;
-                status = PlaybackState.Status.PREPARING;
-                player = new MediaPlayer();
-                final MediaPlayer target = player;
-                attachVisualizer(target);
-                try {
-                    target.setAudioStreamType(AudioManager.STREAM_MUSIC);
-                    target.setOnPreparedListener(mp -> { synchronized (lock) {
-                            if (mp != player) return;
-                            prepared = true;
-                            if (audio.requestAudioFocus(MusicPlaybackService.this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-                                    == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) startLocked();
-                            else failLocked();
-                    } publishAfter(); });
-                    target.setOnCompletionListener(mp -> {
-                        // Decide SOB o lock; age FORA dele (playQueueIndex->play faz I/O de prefs).
-                        int repeatIdx = -1, nextIdx = -1;
-                        synchronized (lock) {
-                            if (mp != player) return;
-                            if (playbackQueue.repeatMode() == PlaybackQueue.REPEAT_TRACK && playbackQueue.current() >= 0) {
-                                repeatIdx = playbackQueue.current();
-                            } else {
-                                int nx = playbackQueue.nextIndex();
-                                if (nx >= 0) nextIdx = nx;
-                                else status = PlaybackState.Status.COMPLETED;
-                            }
-                        }
-                        if (repeatIdx >= 0) { playQueueIndex(repeatIdx, false); return; }
-                        if (nextIdx >= 0) { playQueueIndex(nextIdx, true); return; }
-                        publishAfter();
-                        audio.abandonAudioFocus(this);
-                    });
-                    target.setOnErrorListener((mp, what, extra) -> {
-                        synchronized (lock) { if (mp != player) return true; failLocked(); }
-                        publishAfter();
-                        return true;
-                    });
-                    target.setDataSource(this, item.uri);
-                    target.prepareAsync();
-                } catch (Exception e) { failLocked(); }
-            }
+        if (item == null) {
+            synchronized (lock) { failLocked(); }
+            releaseFocusAndPublish(); // [review] focus retido em erro: abandonar (regressao vs fail() antigo)
+            return;
         }
-        // Sempre publica FORA do lock (PREPARING/ERROR); nunca I/O sob monitor.
-        publishAfter();
+        final MediaPlayer target;
+        synchronized (lock) {
+            previousRestartPending = false;
+            releaseLocked();
+            track = item;
+            status = PlaybackState.Status.PREPARING;
+            player = new MediaPlayer();
+            target = player;
+            // [review] IPC/I/O (binder/arquivo) ficam FORA do lock: attachVisualizer,
+            // setDataSource e requestAudioFocus rodam depois deste bloco.
+            target.setAudioStreamType(AudioManager.STREAM_MUSIC);
+            target.setOnPreparedListener(mp -> {
+                synchronized (lock) { if (mp != player) return; prepared = true; }
+                int focus = audio == null ? 0 : audio.requestAudioFocus(MusicPlaybackService.this,
+                        AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+                boolean failed = false;
+                synchronized (lock) {
+                    if (mp != player) return;
+                    if (focus == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) startLocked();
+                    else { failLocked(); failed = true; }
+                }
+                if (failed) releaseFocusAndPublish(); else publishAfter();
+            });
+            target.setOnCompletionListener(mp -> {
+                // Decide SOB o lock; age FORA dele (playQueueIndex->play faz I/O de prefs).
+                int repeatIdx = -1, nextIdx = -1;
+                synchronized (lock) {
+                    if (mp != player) return;
+                    if (playbackQueue.repeatMode() == PlaybackQueue.REPEAT_TRACK && playbackQueue.current() >= 0) {
+                        repeatIdx = playbackQueue.current();
+                    } else {
+                        int nx = playbackQueue.nextIndex();
+                        if (nx >= 0) nextIdx = nx;
+                        else status = PlaybackState.Status.COMPLETED;
+                    }
+                }
+                if (repeatIdx >= 0) { playQueueIndex(repeatIdx, false); return; }
+                if (nextIdx >= 0) { playQueueIndex(nextIdx, true); return; }
+                publishAfter();
+                audio.abandonAudioFocus(this);
+            });
+            target.setOnErrorListener((mp, what, extra) -> {
+                synchronized (lock) { if (mp != player) return true; failLocked(); }
+                releaseFocusAndPublish(); // [review] erro do player: devolver o foco
+                return true;
+            });
+        }
+        attachVisualizer(target);                 // binder - fora do lock
+        try {
+            target.setDataSource(this, item.uri); // I/O de arquivo/URI - fora do lock
+            target.prepareAsync();
+            publishAfter();
+        } catch (Exception e) {
+            synchronized (lock) { failLocked(); }
+            releaseFocusAndPublish();
+        }
     }
     public void pause() {
         boolean changed = false;
@@ -154,14 +167,17 @@ public final class MusicPlaybackService extends Service implements AudioManager.
         if (changed) publishAfter();
     }
     public void resume() {
+        boolean canStart;
+        synchronized (lock) { canStart = prepared && player != null; }
+        if (!canStart) return;
+        // [review] requestAudioFocus e IPC: fora do lock.
+        int focus = audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+        if (focus != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return;
         boolean startIt = false;
         synchronized (lock) {
-            if (prepared && player != null
-                    && audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                resumeOnGain = false;
-                player.setVolume(1f, 1f); // clear any transient duck before an explicit resume
-                if (!player.isPlaying()) { startLocked(); startIt = true; }
-            }
+            resumeOnGain = false;
+            if (player != null) player.setVolume(1f, 1f); // clear any transient duck before an explicit resume
+            if (prepared && player != null && !player.isPlaying()) { startLocked(); startIt = true; }
         }
         if (startIt) publishAfter();
     }

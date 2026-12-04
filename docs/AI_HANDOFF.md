@@ -1,10 +1,10 @@
 # CLOSE-GAPS-13 — 32 commits, 126 testes JVM, gate verde; race/News/Volume APLICADOS e device-pendentes (OpenCode/docs, 04/12)
 
-> ## ⚠️ BLOQUEANTE (reviewer, 04/12) — corrigir na sessao de validação na TV antes de fechar a race
-> O revisor independente (revisou `e18c772`) **aprovou com ressalvas**. Duas a corrigir (NAO apliquei as correcoes no codigo ainda — re-edit do nucleo de concorrencia as cegas, sem device, e arriscado; fazer com medicao):
-> 1. **MÉDIA — regressao de foco de audio:** `failLocked()` (`MusicPlaybackService.java:408`) NAO chama `abandonAudioFocus`; o `fail()` antigo abandonava. Em erro/track-nulo o foco fica retido ate `stop`/`onDestroy`. Correcao: nos caminhos de falha, `publishAfter()` + `audio.abandonAudioFocus(this)` FORA do lock (helper `releaseFocusAndPublish`).
-> 2. **ALTA — IPC/I/O sob o lock:** `requestAudioFocus` (:114 onPrepared, :160 resume), `setDataSource` (:141) e `attachVisualizer` (:108) rodam DENTRO do `synchronized(lock)`. AudioService/mediaserver lento -> lock-hold -> risco de ANR. Correcao: mover para fora do lock (decide-sob-lock, age-fora), como `onCompletion` ja faz. Comentario do commit "nunca I/O sob monitor" esta INCORRETO nesses pontos.
-> **Verificar na TV:** checklist de 7 itens de `docs/PLAYER_RACE_FIX.md` sob giro rapido + troca durante `prepareAsync` + disputa de foco, exigindo 0 ANR/FATAL. Sem deadlock classico (reviewer confirmou estrutura decide-sob-lock/age-fora; publishAfter/abandon sempre fora do monitor).
+> ## ✅ RESSALVAS DA RACE CORRIGIDAS (04/12, pos-reviewer) — revalidar na TV
+> As 2 ressalvas do reviewer sobre `e18c772` foram CORRIGIDAS no codigo (verificado por leitura do metodo + gate):
+> 1. **Foco de audio:** caminhos de falha agora chamam `releaseFocusAndPublish()` (= `publishAfter()` + `abandonAudioFocus()` FORA do lock) — play(null), onPrepared-deny, onError, catch — fechando a regressao vs `fail()` antigo.
+> 2. **IPC/I/O fora do lock:** `requestAudioFocus` (onPrepared e resume), `setDataSource` e `attachVisualizer` sairam do `synchronized(lock)` (decide-sob-lock, age-fora). Comentario "nunca I/O sob monitor" agora e verdadeiro.
+> Revisor (independente) confirmou **sem deadlock** na estrutura. **Ainda device-pendente:** confirmar 0 ANR/FATAL no checklist de 7 itens de `docs/PLAYER_RACE_FIX.md` sob giro rapido + troca durante `prepareAsync` + disputa de foco (ANR/lock-hold nao aparecem em teste JVM).
 
 ## Current state
 - **Branch:** `pad/rev13-close-gaps` — **HEAD `d234f68`** (verificado em `.git/refs/heads/pad/rev13-close-gaps` = `d234f683bde717594b9c9337abb1d14041d6d2dc`).
