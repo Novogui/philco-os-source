@@ -1,0 +1,18 @@
+# PhilcoOS - Preview Desktop (tools/preview)
+# PROPOSTA de .gitignore (NAO COMMITADA).
+
+# --- derivados e estado de runtime ---
+out/
+tmp/
+native/
+preview.log
+
+# --- binarios ---
+*.exe
+*.pdb
+
+# --- PNGs de render (evidencia regeneravel) ---
+*.png
+
+# O QUE DEVE SER VERSIONADO:
+#   PhilcoPreview.java, PhilcoPreview.cs, build-classes.ps1, .gitignore

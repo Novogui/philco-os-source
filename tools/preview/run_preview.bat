@@ -1,0 +1,3 @@
+@echo off
+set CLASSPATH=C:/PhilcoOS/.toolchain/android-studio/android-studio/plugins/android/lib/layoutlib-api.jar;C:/PhilcoOS/.toolchain/android-studio/android-studio/plugins/design-tools/lib/layoutlib.jar;C:/PhilcoOS/tools/preview/out/kxml2.jar;C:/PhilcoOS/tools/preview/out;C:/PhilcoOS/source/philco-home/build/intermediates/compile_and_runtime_not_namespaced_r_class_jar/debug/processDebugResources/R.jar;C:/PhilcoOS/tools/preview/out/appclasses;C:/PhilcoOS/.toolchain/android-studio/android-studio/lib/lib.jar
+C:/PhilcoOS/.toolchain/jdk17/jdk-17.0.21+9/bin/java.exe -cp "%CLASSPATH%" PhilcoPreview "C:/PhilcoOS/source/philco-home/src/debug/res/layout/preview_trackedlabel.xml" "C:/PhilcoOS/tools/preview/tracked_probe.png" 1280 720

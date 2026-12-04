@@ -1,0 +1,19 @@
+# PhilcoOS - Deploy TV (tools/deploy)
+# PROPOSTA de .gitignore (NAO COMMITADA).
+
+# --- derivados e estado de runtime ---
+out/
+tmp/
+shots/
+deploy.log
+deploy.cfg
+measure.log
+rgb-baseline.txt
+backup/.done
+
+# --- binarios ---
+*.exe
+*.pdb
+
+# O QUE DEVE SER VERSIONADO:
+#   PhilcoDeploy.cs, .gitignore
