@@ -2080,7 +2080,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      if (audioManager == null) return;
      int current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
      int maximum = Math.max(1, audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
-     int percent = Math.max(0, Math.min(100, Math.round(current * 100f / maximum)));
+     int percent = VolumeMath.indexToPercent(current, maximum);
      boolean muted = current == 0;
      if (volumeGlyph != null) {
          volumeGlyph.setMuted(muted);

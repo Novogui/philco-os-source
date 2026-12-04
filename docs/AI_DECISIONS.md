@@ -1,3 +1,19 @@
+## 2026-12-04 — CLOSE-GAPS-13: monitor unico na race do player (vs HandlerThread)
+**Decisao:** aplicar a correcao da RACE CRITICA do `MusicPlaybackService` com **monitor unico** (`private final Object lock`), nao com `HandlerThread` isolado.
+**Motivo:** o `HandlerThread` exigiria transformar getters em post+wait e mudaria em qual thread os callbacks rodam — arriscado sem device. O monitor unico preserva a semantica sincrona atual (baixo risco de regressao) e so adiciona exclusao mutua; monitores Java sao reentrantes, entao chamadas aninhadas (`onAudioFocusChange`->`pause`) nao travam. Regra: nada de I/O dentro do lock (`publish()`/prefs/`abandonAudioFocus` rodam depois).
+**Estado:** APLICADO (`e18c772`) + COMPILADO + 126 testes JVM verdes, mas **DEVICE-PENDENTE** — depende dos 7 itens de `docs/PLAYER_RACE_FIX.md` na TV (PH42F10DSGWAVA) com 0 ANR/FATAL.
+**Rejeitado:** `HandlerThread` (muda semantica de thread dos callbacks, arriscado sem validacao em device).
+
+---
+
+## 2026-12-04 — CLOSE-GAPS-13: extracoes stateful (News/Volume cores) por delegacao, validacao em device pendente
+**Decisao:** extrair os nucleos stateful de noticias e volume da `MainActivity` para classes puras/testaveis — `NewsController` (estado/navegacao das manchetes, `093dcb7`), `NewsNavigator` (`42daa13`/`7930015`) e `VolumeMath` (percent/indice/step, `d234f68`) — feitas **por delegacao** (subagentes), com sujeito a revisao.
+**Motivo:** reduzir a `MainActivity` (6555 -> ~6130 linhas) e criar rede de protecao JVM (126 testes, 0 falhas) sem alterar comportamento visivel. As suites sao JVM puras, validam a logica isolada, mas nao substituem a prova integrada na Home.
+**Estado:** APLICADO + COMPILADO + OFFLINE_VALIDATED (testes JVM), mas **DEVICE-PENDENTE** — o comportamento integrado (ciclo de noticias, ajuste de volume na barra) carece de teste na TV.
+**Rejeitado:** deixar os nucleos na `MainActivity` (monolito) e extrair sem testes (sem rede de regressao).
+
+---
+
 ## 2026-12-03 — D1: Forma da barra é HÍBRIDO (decidido pelo usuário)
 **Decisão:** pílula de 396 px sempre visível + as 6 zonas atuais (volume, Wi-Fi, sistema, clima, relógio) como cards dentro da folha expandida.
 **Motivo:** a barra de produção tem 1176 px (MATCH_PARENT − dp(56) − dp(48)) e 6 zonas sempre visíveis; o esboço é uma pílula de 396×56 com um foco só. O híbrido evita perder as zonas sempre visíveis (opção "manter a barra") e evita exigir um OK para ver volume/Wi-Fi/clima (opção "pílula pura").
