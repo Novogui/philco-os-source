@@ -191,7 +191,7 @@ final class LocalMediaTransferServer implements Runnable {
     /** Varredura de tamanho fixo, sem early-return por byte (sem medição de tempo). */
     private static boolean pinMatches(String expected, String provided) {
         if (expected == null || provided == null || expected.length() == 0) return false;
-        int diff = 0;
+        int diff = expected.length() ^ provided.length(); // [review] comprimentos diferentes ja reprovam
         int n = Math.max(expected.length(), provided.length());
         for (int i = 0; i < n; i++) {
             char e = i < expected.length() ? expected.charAt(i) : 0x2A;
@@ -249,7 +249,7 @@ final class LocalMediaTransferServer implements Runnable {
         if (rawName == null) return null;
         String name = rawName.substring(Math.max(rawName.lastIndexOf('/'), rawName.lastIndexOf('\\')) + 1)
                 .replaceAll("[^A-Za-z0-9._ -]", "_").trim();
-        if (name.length() == 0 || name.startsWith(".")) return null;
+        if (name.length() == 0 || name.startsWith(".") || name.length() > 200) return null; // teto evita FileNotFoundException
         String lower = name.toLowerCase(Locale.US);
         String directory;
         if (lower.matches(".*\\.(mp3|m4a|aac|ogg|wav|flac|opus)$")) directory = Environment.DIRECTORY_MUSIC;
@@ -305,6 +305,7 @@ final class LocalMediaTransferServer implements Runnable {
         Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
         while (interfaces != null && interfaces.hasMoreElements()) {
             NetworkInterface network = interfaces.nextElement();
+            if (!network.isUp()) continue; // [review] ignora interface DOWN/virtual (url inalquecavel)
             Enumeration<InetAddress> addresses = network.getInetAddresses();
             while (addresses.hasMoreElements()) {
                 InetAddress address = addresses.nextElement();
