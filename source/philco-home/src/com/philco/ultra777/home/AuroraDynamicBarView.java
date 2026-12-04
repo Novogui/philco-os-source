@@ -204,8 +204,8 @@ class AuroraDynamicBarView extends LinearLayout {
     /** [eq] mini equalizador no lugar da arte quando há faixa tocando. */
     private final MiniEqView miniEq;
     private final LinearLayout weatherSection;
-    private final View dividerBeforeWeather;
-    private final View dividerBeforeClock;
+    // [hybrid] dividerBeforeWeather/dividerBeforeClock removidos: os divisores do pill
+    // eram filhos dele, e as zonas viraram cards da folha.
     private final GradientDrawable bgNormal;
     private final GradientDrawable sheetBackground;
     private final AuroraBorder auroraBorder = new AuroraBorder();
@@ -213,6 +213,13 @@ class AuroraDynamicBarView extends LinearLayout {
     private final PillMaterial pillMaterial = new PillMaterial();
     /** O pill virou campo porque o onDraw precisa da sua geometria para posicionar o vidro. */
     private LinearLayout pill;
+
+    /** [hybrid] largura da pílula recolhida, medida no esboço (styles.css --w). */
+    private static final int PILL_W_DP = 396;
+    /** [hybrid] largura da folha expandida (styles.css --w-open). */
+    private static final int SHEET_W_DP = 468;
+    /** [hybrid] a folha: irma do pill, com as zonas como cards. */
+    private LinearLayout zonesPanel;
     private final android.view.ViewTreeObserver.OnGlobalFocusChangeListener globalFocus =
             new android.view.ViewTreeObserver.OnGlobalFocusChangeListener() {
                 @Override public void onGlobalFocusChanged(View oldFocus, View newFocus) {
@@ -324,7 +331,19 @@ class AuroraDynamicBarView extends LinearLayout {
         // [design] O GradientDrawable de antes era opaco (alfa 232) e cobriria o material novo.
         // O vidro do esboço (PillMaterial) é desenhado no onDraw da RAIZ, por trás do
         // conteúdo, então o pill fica sem fundo próprio.
-        addView(pill, new LayoutParams(-1, -2));
+        // [hybrid] largura FIXA de 396 dp (a do esboço) em vez de MATCH_PARENT: o root
+        // agora é WRAP_CONTENT, e o pill é o que define a largura recolhida. A folha
+        // mede 468 e o root cresce para ela quando abre.
+        pill.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        addView(pill, new LayoutParams(PILL_W_DP, -2));
+
+        // [hybrid] folha com as ZONAS como cards (volume, wi-fi, clima, relogio).
+        // Irma do pill, nao dentro: sobrepor de verdade exigiria re-parent + z-order e
+        // mexeria na ordem de draw. Comeca GONE; quem alterna eh setSheetVisible().
+        zonesPanel = new LinearLayout(getContext());
+        zonesPanel.setOrientation(VERTICAL);
+        zonesPanel.setVisibility(GONE);
+        addView(zonesPanel, new LayoutParams(SHEET_W_DP, -2));
 
         // 1) Volume: glifo + "VOL n%" + slider vertical focavel.
         //    [beam] OK abre o submenu (ajuste direto); long-press silencia.
@@ -351,10 +370,10 @@ class AuroraDynamicBarView extends LinearLayout {
         });
         // [beam] Larguras fixas e iguais para Volume e Wi-Fi: o pill fica simétrico e
         // calmo, em vez de um bloco largo e outro estreito.
-        LayoutParams fixedItem = new LayoutParams(dp(ITEM_WIDTH), -2);
+        LayoutParams fixedItem = new LayoutParams(-1, -2);
         fixedItem.gravity = Gravity.CENTER_VERTICAL;
-        pill.addView(volBtn, fixedItem);
-        pill.addView(divider(), dividerParams());
+        // [hybrid] a zona sai do pill e vira card da folha (largura -1: preenche o card).
+        zonesPanel.addView(volBtn, fixedItem);
 
         // 2) Wi-Fi: glifo + SSID + sinal. [beam] sem "alavanca": sinal nao se arrasta.
         wifiBtn = makeFocusGroup(dp(10), dp(4), dp(14));
@@ -378,8 +397,9 @@ class AuroraDynamicBarView extends LinearLayout {
         wifiBtn.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) { openSubmenu(SUB_WIFI); }
         });
-        pill.addView(wifiBtn, new LayoutParams(dp(ITEM_WIDTH), -2));
-        pill.addView(divider(), dividerParams());
+        LayoutParams wifiItem = new LayoutParams(-1, -2);
+        wifiItem.gravity = Gravity.CENTER_VERTICAL;
+        zonesPanel.addView(wifiBtn, wifiItem);
 
         // 3) Centro: capa + NOW PLAYING/NOTICIAS/P0.
         centerBtn = makeFocusGroup(dp(10), dp(4), dp(14));
@@ -462,8 +482,9 @@ class AuroraDynamicBarView extends LinearLayout {
 
         nextBtn.setNextFocusRightId(R.id.shortcut_scenes);
         setTransportFocusable(false);
-        dividerBeforeWeather = divider();
-        pill.addView(dividerBeforeWeather, dividerParams());
+        // [hybrid] clima e relogio tambem viram cards da folha.
+        LayoutParams cardItem = new LayoutParams(-1, -2);
+        cardItem.gravity = Gravity.CENTER_VERTICAL;
 
         // 4) Clima (informação única na barra; card dedicado da Home esta GONE).
         weatherSection = column();
@@ -474,14 +495,12 @@ class AuroraDynamicBarView extends LinearLayout {
         weatherSection.addView(weatherDesc, wrap());
         LayoutParams weatherBoxParams = wrap();
         weatherBoxParams.gravity = Gravity.CENTER_VERTICAL;
-        pill.addView(weatherSection, weatherBoxParams);
+        zonesPanel.addView(weatherSection, cardItem);
         weatherGlyph = new TvGlyphView(getContext(), TvGlyphView.WEATHER, TEXT);
         LayoutParams weatherGlyphParams = new LayoutParams(dp(34), dp(34));
         weatherGlyphParams.leftMargin = dp(10);
         weatherGlyphParams.gravity = Gravity.CENTER_VERTICAL;
-        pill.addView(weatherGlyph, weatherGlyphParams);
-        dividerBeforeClock = divider();
-        pill.addView(dividerBeforeClock, dividerParams());
+        zonesPanel.addView(weatherGlyph, weatherGlyphParams);
 
         // 5) Relogio (informação única na barra; relogio grande da Home esta GONE).
         // [design] tracking negativo do relogio grande do porte (-1.2px no palco):
@@ -491,7 +510,7 @@ class AuroraDynamicBarView extends LinearLayout {
         clockView.setTrackingPx(com.philco.ultra777.home.ui.TrackedLabel.TRACK_CLOCK);
         LayoutParams clockParams = wrap();
         clockParams.gravity = Gravity.CENTER_VERTICAL;
-        pill.addView(clockView, clockParams);
+        zonesPanel.addView(clockView, cardItem);
 
         // ------------------------------------------------- folha de submenu
         submenuPanel = new LinearLayout(getContext());
@@ -499,7 +518,7 @@ class AuroraDynamicBarView extends LinearLayout {
         submenuPanel.setPadding(dp(14), dp(2), dp(14), dp(10));
         submenuPanel.setBackgroundDrawable(sheetBackground);
         submenuPanel.setVisibility(GONE);
-        addView(submenuPanel, new LayoutParams(-1, -2));
+        addView(submenuPanel, new LayoutParams(SHEET_W_DP, -2));
 
         updateClock();
     }
@@ -628,8 +647,8 @@ class AuroraDynamicBarView extends LinearLayout {
         boolean hasWeather = !TextUtils.isEmpty(temperature);
         weatherSection.setVisibility(hasWeather ? VISIBLE : GONE);
         weatherGlyph.setVisibility(hasWeather ? VISIBLE : GONE);
-        dividerBeforeWeather.setVisibility(hasWeather ? VISIBLE : GONE);
-        dividerBeforeClock.setVisibility(hasWeather ? VISIBLE : GONE);
+        // [hybrid] os divisores do pill sairam com as zonas; sem dados de clima o card
+        // da folha some inteiro, em vez de deixar divisor solto.
     }
 
     /** [dyncfg] Modo "Clima": o centro da barra vira os detalhes do tempo. */
@@ -719,16 +738,26 @@ class AuroraDynamicBarView extends LinearLayout {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         super.onSizeChanged(w, h, ow, oh);
-        float radius = Math.min(dp(48), h / 2f);
-        auroraBorder.rebuild(w, h, radius);
-        rebuildPillMaterial();
+        rebuildPillGeometry();
     }
 
-    /** [design] (Re)constrói o vidro do pill. Não custa nada por frame. */
-    private void rebuildPillMaterial() {
+    /** [hybrid] (Re)constrói contorno e vidro com a geometria do PILL. */
+    private void rebuildPillGeometry() {
         if (pill == null || pill.getWidth() <= 0 || pill.getHeight() <= 0) return;
-        pillMaterial.rebuild(pill.getWidth(), pill.getHeight(),
-                Math.min(dp(48), pill.getHeight() / 2f));
+        float radius = Math.min(dp(48), pill.getHeight() / 2f);
+        auroraBorder.rebuild(pill.getWidth(), pill.getHeight(), radius);
+        pillMaterial.rebuild(pill.getWidth(), pill.getHeight(), radius);
+    }
+
+    /**
+     * [hybrid] Abre/fecha a folha INTEIRA: o painel de zonas (cards) e o painel de
+     * detalhe. Os dois são irmãos do pill; um GONE sem o outro deixaria a folha
+     * pela metade. A ordem importa: GONE antes do requestFocus (armadilha do
+     * setVisibility em pai derrubar foco — AGENTS.md).
+     */
+    private void setSheetVisible(boolean visible) {
+        if (zonesPanel != null) zonesPanel.setVisibility(visible ? VISIBLE : GONE);
+        submenuPanel.setVisibility(visible ? VISIBLE : GONE);
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -741,7 +770,7 @@ class AuroraDynamicBarView extends LinearLayout {
         // [review] E também por geometria obsoleta: quando o pill mudava de altura
         // (manchete em 2 linhas, relógio 20sp), o vidro continuava com a medida velha.
         if (pill != null && !pillMaterial.matches(pill.getWidth(), pill.getHeight())) {
-            rebuildPillMaterial();
+            rebuildPillGeometry();
         }
         if (pillMaterial.isReady()) {
             // [review] lógica invertida: pill nulo significa "sem material", não "focado".
@@ -752,16 +781,21 @@ class AuroraDynamicBarView extends LinearLayout {
             canvas.restore();
         }
         super.onDraw(canvas);
-        auroraBorder.draw(canvas, getWidth(), getHeight());
+        // [hybrid] O contorno aurora usa a geometria do PILL, não da raiz: a raiz agora é
+        // WRAP_CONTENT e mede max(pill=396, folha=468). Usando a raiz, a borda RGB
+        // atravessaria 468 px em volta de uma pílula de 396 — "retângulo fantasma".
+        canvas.save();
+        canvas.translate(pill.getLeft(), pill.getTop());
+        auroraBorder.draw(canvas, pill.getWidth(), pill.getHeight());
+        canvas.restore();
     }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         attached = true;
-        if (!auroraBorder.isReady() && getWidth() > 0 && getHeight() > 0) {
-            auroraBorder.rebuild(getWidth(), getHeight(), Math.min(dp(48), getHeight() / 2f));
+        if (!auroraBorder.isReady()) {
+            rebuildPillGeometry();
         }
-        rebuildPillMaterial();
         // [design] o anel de foco do esboço (0 0 0 2px acento .95) vive no bitmap do
         // material, que é pré-renderizado: sem invalidar na troca de foco o anel
         // demoraria um frame de RGB (83 ms) a aparecer.
@@ -896,11 +930,13 @@ class AuroraDynamicBarView extends LinearLayout {
         openSubmenu = SUB_NONE;
         submenuSeq++;
         submenuPanel.removeAllViews();
-        submenuPanel.setVisibility(GONE);
+        setSheetVisible(false);
         submenuAdjustValue = null;
         volumeAdjustRow = null;
         // Aurora do topo: devolve o foco ao pill para o D-pad nao ficar orfao.
-        if (volBtn != null && volBtn.getVisibility() == VISIBLE) volBtn.requestFocus();
+        // [hybrid] as zonas sairam do pill: o alvo de volta agora eh o summaryRow
+        // (centerBtn), nao volBtn.
+        if (centerBtn != null) centerBtn.requestFocus();
         playEntrance();
     }
 
@@ -913,10 +949,10 @@ class AuroraDynamicBarView extends LinearLayout {
         submenuAdjustValue = null;
         volumeAdjustRow = null;
         if (same) { // segundo OK no mesmo item fecha a folha
-            submenuPanel.setVisibility(GONE);
+            setSheetVisible(false);
             return;
         }
-        submenuPanel.setVisibility(VISIBLE);
+        setSheetVisible(true);
         openSubmenu = kind;
         submenuOwner = kind == SUB_VOLUME ? volBtn : kind == SUB_WIFI ? wifiBtn : centerBtn;
         int seq = submenuSeq;
