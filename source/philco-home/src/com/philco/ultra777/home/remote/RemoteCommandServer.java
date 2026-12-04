@@ -17,6 +17,7 @@ import android.util.Log;
 
 import com.philco.ultra777.home.media.PlayerController;
 import com.philco.ultra777.home.media.PlaybackState;
+import com.philco.ultra777.home.media.VolumeMath;
 import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.Track;
 
@@ -503,7 +504,7 @@ final class RemoteCommandServer implements Runnable {
         // Arrastar o volume com a TV muda nao pode deixar o slider em 50 e o som
         // em zero: no KitKat setStreamMute(true) zera o stream e esconde o valor.
         if (isMusicMuted(audio)) audio.setStreamMute(AudioManager.STREAM_MUSIC, false);
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max / 100f), 0);
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, VolumeMath.percentToIndex(level, max), 0);
         RemoteCommandService.publishState();
         JSONObject out = ok();
         out.put("volume", level);
