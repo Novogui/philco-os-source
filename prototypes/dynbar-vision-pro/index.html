@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhilcoOS ULTRA 777 · Dynamic Bar</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!-- Simulador de Home 1280×720 (escalado para caber na janela). Guia de tokens/estados: topo do styles.css -->
+<main class="stage" id="stage">
+  <i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i>
+  <div class="homeclock"><b id="hc">21:47</b><span>quinta, 3 de dezembro</span></div>
+  <aside class="rcol" aria-hidden="true"><i></i><i></i><i></i></aside>
+
+  <div class="barwrap">
+    <div class="bar" id="bar" tabindex="0" role="button" aria-label="Dynamic Bar" data-open="true" data-mode="music">
+      <div class="rim"></div><div class="sh"></div>
+      <div class="row" id="row"></div>
+      <div class="sheet" id="sheet"><div id="sin"></div></div>
+      <div class="hair"><b id="hair"></b></div>
+      <p class="sr" id="live" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <section class="tiles" aria-hidden="true">
+    <i style="--c:#2a5fd0"></i><i style="--c:#b83a7a"></i><i style="--c:#d49a2a"></i><i style="--c:#1f9a8a"></i><i style="--c:#6a3fc0"></i>
+  </section>
+  <nav class="dock" id="dock" aria-label="Demonstração de estados"></nav>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

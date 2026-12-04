@@ -1,5 +1,16 @@
 # PhilcoOS Ultra 777 â€” Glass & Aurora
 
+## Current-code truth (2026-11-30) — novas entradas, histórico preservado
+
+As contagens abaixo descrevem o **código atual**, lido em `pad/rev13-close-gaps` @ `62055e1`. Elas **não reescrevem** as entradas datadas mais antigas deste arquivo e de `AI_TEST_RESULTS.md`: esses registros continuam válidos como evidência do estado da época.
+
+- **Dock: 9 tiles, não 8.** `MainActivity.java:2040-2075` monta AR, Cabo, AV, HDMI 1, HDMI 2, Apps, Jogos, SmartTube e Música. O comentário em `:2035` ("all eight tiles") e o SVG `home_1280x720.svg` estão desatualizados; o código prevalece.
+- **Navibar — identificação dos tiles (02/12):** HDMI 1/HDMI 2 levam o número da porta impresso no corpo do plugue (18sp, cor do acento escurecida); acima da cápsula, `DockCaptionView.java` desenha o nome do tile em foco em branco com contorno preto de 4.2dp, centralizado (18sp). Não é focável, não tem timer e não realoca nada por passo de D-pad.
+- **Papéis de parede: 15, não 5.** `AuroraBackdropView.java:19-25` lista `wallpaper_01` a `wallpaper_15`; decodifica um por vez em RGB_565, sem alterar a política de memória.
+- **Biblioteca nativa presente.** `build.gradle:68` declara `org.conscrypt:conscrypt-android:2.5.2` para TLS no KitKat; `aapt list` no APK retorna `lib/armeabi-v7a/libconscrypt_jni.so`. A frase "no native libraries" do `Build target` abaixo é histórica (o próprio item da linha 40 já registra a exceção).
+- **Mute por `STREAM_MUSIC`, não por API nativa do amplificador.** `getMediaVolumeIndex()` em `MainActivity.java:5330-5332` usa `AudioManager.STREAM_MUSIC`; `setRealtekMute()` em `:5362-5403` salva o índice, aplica 0 e valida read-back. Estado de API **não** é prova acústica; nenhum mute de hardware foi medido nesta rodada.
+- **Moonlight local:** `output/moonlight/ml-v11.0.apk` declara `versionName 11.0`, `minSdk 16`, `targetSdk 33` (`aapt dump badging`). É evidência local de compatibilidade declarada, não validação de sessão H.264 nem de assinatura oficial.
+
 ## Build target
 
 - Existing module: `source/philco-home` (`com.philco.ultra777.home`).

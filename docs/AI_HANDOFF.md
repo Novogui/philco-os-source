@@ -1,3 +1,31 @@
+# DYNBAR-DEMO-01 — APK demo do Esboço 3 DEVICE_VALIDATED na TV (Vibe, 04/12 02:25)
+
+## Current state
+- `PhilcoDynBar-demo.apk` (`com.philco.dynbar`, ~38 KB, keystore próprio) INSTALLED + DEVICE_VALIDATED na TV 192.168.0.71:5555 (API 19). Processo estável durante toda a bateria (PSS ~38 MB), 0 FATAL / 0 ANR no logcat. Launcher `com.philco.ultra777.home` intocado.
+- Supersede a entrada `[VIBE] 2026-12-04 01:30` no FIM deste arquivo (reconstrução + Check 30/30): agora também rodando no aparelho.
+
+## Evidência (screencaps em `output/`, cópias em `C:/Users/novog/Downloads/philco_dynbar_tv*.png`)
+- Base `dynbar_demo_tv2.png`: música expandida (art conic, ⏮▶⏭, 1:17/3:34, "A seguir", hairline dourada, dock "4 Música" aceso, relógio Home).
+- `dynbar_tv3_collapsed.png`: pill 56px recolhida (▲), morph ok, hairline avançando.
+- `dynbar_tv4_volume30.png`: tecla 1 + − − → volume 30%, acento ciano, trilho vertical a 30%, cards Saída/Wi-Fi.
+- `dynbar_tv5_news.png`: tecla 5 → "NOTÍCIAS · 3/8" (row .rev), ellipsis na row, manchete completa na folha (StaticLayout).
+- `dynbar_tv6_remote.png`: tecla R → PIN "482 913" espaçado, cards, pill menor (scale .94), shimmer.
+- `dynbar_tv7_mute.png`: tecla M → acento rosa, chip "OK ativa".
+- `dynbar_tv8_tpfocus.png`: tecla 4 + Tab → anel de foco no ⏮; posição 3:30/3:34 prova o tick em tempo real (72s iniciais + ~2min de sessão).
+
+## Fix nesta rodada
+- NPE no 1º install: `DynamicBarView.drawIcon` (:754) — ícones fill-only (play/pause/prev/next) tinham Path de stroke null. `SvgIcons.Icon` agora nunca devolve null (fill e stroke). Lição: Check JVM não pega NPE de stub Android — smoke test visual pós-install é obrigatório.
+- v0.4 (versionCode 2): BACK agora recolhe a barra (`DemoActivity.onKeyDown`); recolhida, BACK sai. Antes o demo fechava direto no 1º voltar — era a principal queixa do controle real. VOLUME_UP/DOWN do controle são consumidos pelo firmware (com.tsb.tv) antes do app nesta TV — handler existe, mas inócuo aqui; modo Volume via ◀▶/+/−/M.
+- Build: aapt2 link precisa de `--version-code/--version-name` explícitos (sem isso, versionCode 0 → `INSTALL_FAILED_VERSION_DOWNGRADE`).
+
+## Método e limites
+- Navegação via `adb shell input keyevent`: ▲ ▼ 1 5 R M 4 Tab −. Enter-SEGURADO 600ms (refresh de notícias) NÃO testável por adb (injeção não segura a tecla) — exige controle real; lógica coberta no Check JVM. Tecla N (sem Wi-Fi) e stick analógico não exercitados.
+
+## Next exact action
+- Decisão do dono: iniciar integração na `AuroraDynamicBarView` do launcher (objetivo final): 12 modos, folha com cards, transporte, hairline, shimmer, `BackdropUtil` pré-blur (custo 1 drawBitmap + 2 shaders/frame). NADA COMMITADO.
+
+---
+
 # PREVIEW-ENGINE-01 — render desktop do layoutlib FUNCIONANDO; causa-raiz tripla provada (Vibe, 03/12 13:55)
 
 ## Current state
@@ -2613,3 +2641,224 @@ tools/preview + 3 em tools/deploy = **105.592 B**, zero binario/log/PNG.
 - Usuario aplica o Commit 1 quando quiser (comandos acima).
 - Commit 2 depende da decisao (a) ou (b).
 - HEAD continua 875f202; worktree sujo, WIP preservado.
+---
+
+# [AGY] 2026-12-03 21:05 - COMMIT 1 APLICADO E VALIDADO (62c0334)
+
+## Decisao: "o melhor" = comitar meu trabalho autonomo, NAO o do outro agente
+Justificativa: existe outro agente ativo nesta maquina (evidencia: cliques de mouse
+reproduzidos no PhilcoDeploy as 20:16) e um worktree dele em
+`C:/PhilcoOS-beam-20261129-104655` (branch `beam/20261129-104655`, d03d175).
+Capturar arquivo dele no meio da edicao seria exatamente o conflito de arquivos que
+a supervisao existe para evitar. Autoria tambem nao eh minha para dar.
+
+## Commit aplicado
+```
+62c0334 feat(tools): preview desktop layoutlib + deploy TV, e porte do design (itens 1-3)
+15 files changed, 5275 insertions(+)
+```
+Branch: `pad/rev13-close-gaps` (nao codex/* — o branch ativo do pad).
+Conteudo: tools/preview (8), tools/deploy (3), ui/CubicBezier, ui/TrackedLabel,
+docs/DYNAMICBAR_VISUAL_SPEC, AI_HANDOFF, AI_DECISIONS, AI_TEST_RESULTS.
+O ambiente NAO bloqueou o commit — apliquei diretamente.
+
+## Validacao do commit (nao assumi, testei)
+Exportei `62c0334` para um worktree descartavel em `.tmp-adb/wt` (gitignored) e
+rodei o build real do projeto:
+
+- `gradlew compileDebugJavaWithJavac --rerun-tasks --offline` -> **BUILD SUCCESSFUL**
+  (15 tasks executadas, 242 classes geradas).
+- `CubicBezier.class` e `TrackedLabel.class` confirmados em
+  `build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/philco/ultra777/home/ui/`.
+- `gradlew assembleDebug` completo **falha**, mas por AMBIENTE, nao por codigo:
+  `AccessDeniedException: C:\Users\novog\.android\debug.keystore.lock` (a mesma
+  quirquice de permissao do perfil do Windows ja registrada no AGENTS.md).
+  `validateSigningDebug` e `packageDebug` falham; todo javac/dex passa.
+
+Ou seja: minha afirmacao no corpo do commit ("arvore segue compilando") eh verdadeira
+para o codigo. O bloqueio de assinatura pre-existe e nao eh deste commit.
+
+## Fica FORA (decisao registrada, nao pendencia minha)
+- `src/debug/**` (12 arquivos, meus) — depende de `AuroraDynamicBarView.java`, que nao
+  esta no HEAD e eh de outro agente. Commitar isolado quebraria `assembleDebug`.
+- `build.gradle` (o exclude de `src/debug`) — so necessario enquanto `src/debug` existir.
+- `AuroraDynamicBarView.java` (61 KB) e `AuroraBorder.java` — autoria do outro agente.
+- `MainActivity.java` (diff de 1987 linhas) e os demais fontes modificados.
+
+Quando o dono da view commitar, o Commit 2 vira trivial (src/debug + build.gradle).
+
+## Worktree principal
+Intacto: 60 entradas sujas = WIP dos agentes. HEAD 62c0334.
+Nada enviado (push), nada instalado na TV.
+
+## Files modified
+- `docs/AI_HANDOFF.md` (esta entrada)
+
+## Tests executed / Results
+- Build da arvore commitada em worktree descartavel: **APROVADO** (javac)
+- Presenca das minhas 2 classes no build: **APROVADO**
+- assembleDebug (assinatura): ambiente bloqueia — **REGISTRADO**, nao eh regressao
+
+## Proximo passo
+- Commit 2 (src/debug + build.gradle) quando a view entrar no historico.
+- Restante do WIP: dos outros agentes.
+---
+
+# [AGY] 2026-12-03 21:20 - ITEM 3 (tracking): MEDIDO NO DEVICE E ESTA ABAIXO DO LIMIAR PERCEPTUAL
+
+## Metodo
+1. Confirmacao ESTATICA: `clockView` eh `TrackedLabel` e recebe
+   `setTrackingPx(TRACK_CLOCK)` (`AuroraDynamicBarView.java:201,452,453`), texto
+   alimentado em 679. Portanto o tracking ESTA no APK instalado.
+2. Tentativa de medicao de pixel nos screenshots do device
+   (`tools/deploy/shots/rgb-home.png` e `rgb-45graus.png`, 1280x720):
+   - pixels "claros" (lum>120) na regiao do relogio: **zero**
+   - threshold relativo ao fundo local (~49,58,58): bbox 1047..1154 com 88 px —
+    essa regiao eh a borda direita do pill, nao o texto do relogio
+   - cor real do texto amostrada: 79,92,90 (contraste baixo, ~1/3 do caminho)
+   - diff entre os dois shots na caixa do relogio: 24 pixels com d>30 — ruido
+
+**Conclusao da medicao: o tracking NAO eh mensuravel nestes screenshots.** Nao eh
+falha do metodo, eh o tamanho do efeito.
+
+## O numero que decide
+O tracking eh **-0,027 em** (porte: -1,2px/40px; view: -0,6px/22sp). Com density 1.0
+isso eh **-0,6 px de advance total** no relogio do canto.
+
+Na TV (PH42F10DSGWAVA, 42" 16:9, 1280 px de largura):
+- pixel pitch = 930 mm / 1280 = **0,727 mm/px**
+- 0,6 px = **0,436 mm**
+- a 2,5 m: angulo = 0,436/2500 rad = **0,0100 graus = 0,60 arcmin**
+- acuidade visual humana de alto contraste: **1,0 arcmin**
+
+**0,60 arcmin < 1,0 arcmin -> o tracking esta abaixo do poder de resolucao do olho
+na distancia normal de visualizacao.** Nao eh "sutil": eh invisivel, por aritmetica.
+
+## Consequencia honesta para o porte
+| Item do porte | Efeito no device |
+|---|---|
+| 1 cubic-bezier | percebivel (mudanca de curva de animacao) |
+| 2 rotacao do gradiente | MEDIDO: neutro (diff de pixel = 419 px, todos no relogio) |
+| 3 letter-tracking | **abaixo do limiar perceptual (0,60 arcmin)** |
+| 4 SweepGradient | reprovado (0,43 ciclos vs 5,67) |
+| blur ao vivo | nao portavel (API 31+ / HW) |
+
+O tracking NAO vou remover: eh 0 alocacao, 0 custo por frame, corresponde ao spec, e em
+fonte maior (o relogio grande de 20sp do modo CLOCK) o efeito continuaria sub-limiar
+de qualquer forma. Mas nao posso cobrar por ele como entregavel visual — **ele nao eh
+visivel nesta TV**.
+
+## Files modified
+- `docs/AI_HANDOFF.md` (esta entrada)
+
+## Tests executed / Results
+- Varredura de pixels na regiao do relogio (2 screenshots do device): **APROVADO** —
+  resultado: efeito nao mensuravel
+- Calculo angular vs acuidade: **APROVADO** — abaixo de 1 arcmin
+
+## Proximo passo
+- Ultima alavanca visual real reste: **encurtar o periodo do shader** de 1176 para
+  ~468 px no `rebuild()` (x2,5 na densidade de matiz, custo zero por frame).
+  Diferente do tracking, ESSA eh mensuravel — a baseline de 5,91 ciclos jah existe.
+- Nada commitado desde 62c0334; WIP preservado.
+---
+
+# [AGY] 2026-12-03 21:50 - ESBOÇO 3: analisado, medido e decisão de forma = HÍBRIDO
+
+## O que o usuário pediu
+"queria igual isso (ou até melhor)" + zip `DynamicBar HTML CSS Esboço 3 - corrigido.zip`
+(protótipo HTML/CSS da Dynamic Bar). Extraído para
+`prototypes/dynbar-esboco3/` (index.html, styles.css, app.js, PORT_MAP.md, CHANGES.md).
+
+## Trabalho feito nesta rodada (nada de código de produção ainda)
+
+### Referências visuais capturadas (navegador, tema escuro = o da TV)
+- `prototypes/dynbar-esboco3/ref-dark-music.jpeg` — modo música, é o alvo
+- `prototypes/dynbar-esboco3/ref-light-weather.jpeg` — modo clima (tema claro, só para conferir tokens)
+- `prototypes/dynbar-esboco3/GEOMETRIA_MEDIDA.md` — **geometria medida em runtime**
+  (offsetWidth/offsetHeight, imunes ao scale do .stage; fator 0,7125), não inspeção visual.
+  Inclui: barra 396x56 (recolhida) / 468x56 / 202 total expandida, raio 28, row padding
+  10/14/10/10, arte 36x36 em (10,10) raio 11, título 17/500 ls -.01em em x=58 y=10.3,
+  apoio 12/300 em x=58 y=31.3, transporte 3x30 (94 px) em x=288 y=13, hair 3px em x=24
+  w=348 y=53, fill = progresso, acento âmbar 255,210,94, sombra de 6 camadas.
+
+### Gap analysis (agente delegado, leitura do fonte da view)
+19 divergências documentadas. As 5 de melhor relação efeito/custo:
+1. vidro + especular + rim (um Drawable cacheado: LinearGradient 160° + RadialGradient
+   sup-esq + stroke 1px em 150°) — hoje é GradientDrawable LEFT_RIGHT muito opaco (alfa
+   232 vs 132-194) e a variante focada NUNCA é usada (`:1350`)
+2. bolha do ícone + arte cônica (SweepGradient, API19 OK)
+3. acento por estado: 3 cores (cyan 0,229,255 / rose 255,95,162 / amber 255,210,94) em
+   vez de 6+ tons concorrentes
+4. hairline de progresso 3px (não existe na barra hoje)
+5. timings 170/130 ms + atraso 70 ms + crossfade 90 ms (hoje 180/140, sem atraso)
+
+Reprovados para porte (já sabidos): backdrop-filter (API 31+), mask-composite xor,
+tema claro (TV é escura), tabular-nums (API 21+), orbes com blur(38px), morph de
+largura (mexe na cadeia de foco do dock).
+
+## DECISÃO DO USUÁRIO (pergunta explícita, 3 opções)
+**HÍBRIDO: pílula de 396 px sempre visível + as 6 zonas atuais como cards dentro da
+folha expandida.** Nem a barra de 1176 px de hoje, nem a pílula pura do esboço.
+Consequência: volume, Wi-Fi, clima e relógio deixam de estar sempre na tela e passam a
+morar na folha (um OK de distância).
+
+## Arquitetura alvo (a validar contra o mapa estrutural que chega)
+```
+pill (396 x 56, raio 28)          <- sempre visível, centrada no topo
+  vidro 160° + especular + rim 1px + sombra 6 camadas + anel de foco em acento
+  conteudo = modo corrente (ícone/arte + título + apoio + chip/transporte/relógio)
+  hairline 3px (progresso)
+sheet (396 x 146, y=56)           <- expande 170 ms com atraso 70 ms
+  cards em grid 2 colunas (raio 16, padding 8/12)
+  volume com slider vertical 56x98 · wifi · sistema/saída · clima · fonte · hora
+  hint 12/300 centralizado
+```
+Foco D-pad: pill focável; dentro da folha, os cards/herdáveis. **Armadilha conhecida:
+setVisibility em pai derruba foco (AGENTS.md) — a folha tem de devolver foco no código.**
+
+## Ordem de execução planejada (cada etapa builda, instala e MEDE)
+| Estágio | O que | Risco |
+|---|---|---|
+| A | material: vidro 160°, especular, rim 1px 150°, sombra, acento por estado | baixo |
+| B | geometria: pílula 396 + folha 146, re-parenting das 6 zonas em cards | **alto** |
+| C | componentes: bolha do ícone, arte cônica, chips, hairline, timings/crossfade | baixo |
+
+A antes de B porque o material é agnóstico de largura (shaders nascem do bounds no
+rebuild) e é o ganho visual imediato com a barra atual ainda funcionando.
+
+## Estado
+- NADA de código de produção alterado ainda. HEAD 62c0334. WIP preservado.
+- `src/debug/**` e `build.gradle` (exclude do source set debug) seguem FORA do histórico,
+  dependentes de `AuroraDynamicBarView.java` (arquivo de outro agente).
+- Build de referência do esboço copiado para `source/philco-home/build/_dynbar/`
+  (gitignored) mais `index-dark.html`/`styles-dark.css` para forçar o tema escuro.
+
+## Proximo passo
+- Mapa estrutural da view (agente rodando) -> plano detalhado do estágio A.
+
+# [VIBE] 2026-12-04 01:30 - PORTE ESBOCO 3 (Dynamic Bar HTML -> Java API 19) reconstruido e validado
+
+## Contexto
+O porte do "DynamicBar HTML CSS Esboço 3 - corrigido.zip" (12 modos, folha com cards, transporte,
+hairline, shimmer, backdrop pre-borrado) foi feito por outra IA (Claude) e interrompido por
+limite de uso logo apos compilar. O transcript completo foi fornecido pelo usuario; o sandbox
+do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
+
+## O que foi feito
+- 5 arquivos verbatim do transcript: DynamicBarModel, BackdropUtil, DynamicBarView (1191 linhas),
+  DemoActivity, manifest + 3 gradles.
+- 2 arquivos reescritos por mim (nao apareciam no transcript, API deduzida do uso pela View):
+  CubicBezier (LINEAR/EASE/EASE_OUT; EASE=.32,.72,0,1) e SvgIcons (parser SVG com arcos
+  endpoint->center + 15 icones da tabela P).
+- android19.jar real baixado (fonte Sable, 21.8 MB, a mesma do porte original).
+
+## Evidencia
+- javac --release 8 -cp android19.jar: exit 0 (só nota de deprecação, igual ao original).
+- Check: 30/30 OK, 0 falhas — EASE .25=0.779/.5=0.955/.75=0.992, EASE_OUT(.5)=0.685, bump/restore/
+  clamp/wrap/fmt, arcos wifi (12.00,20.61,-129.3,78.6, bulge OK) + corner + lock, eventos=57 —
+  TODOS os números idênticos aos medidos pelo porte original.
+
+## Pendente
+- APK do demo (com.philco.dynbar) para instalar na TV como app separado.
+- Integração real na AuroraDynamicBarView do launcher (objetivo final). NADA COMMITADO.

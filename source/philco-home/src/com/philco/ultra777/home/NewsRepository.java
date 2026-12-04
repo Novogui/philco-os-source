@@ -46,20 +46,15 @@ final class NewsRepository {
     }
 
     /**
-     * Feeds de mercado, nesta ordem de prioridade.
-     * Verificados em 28/11/2026 com o User-Agent do app: Money Times Mercados 200
-     * (10 itens, so mercado) e InfoMoney 200 (10 itens). O /mercados/feed/ do
-     * InfoMoney responde vazio (1,3 KB, sem <item>), por isso usa-se o feed geral
-     * + filtro editorial. Investing.com foi descartado: o RSS vinha so com
-     * propaganda do InvestingPro.
+     * Feeds internacionais (pedido do dono: "mais internacionais"), nesta ordem
+     * de prioridade. [vibe] 01/12: revertido o set de economia (Money Times/
+     * InfoMoney/Valor) — o dono pediu pauta internacional sem fofoca; o filtro
+     * editorial (isNoise) continua em todos. URLs 200 diretos, sem redirect.
      */
     private static final Feed[] FEEDS = {
-            new Feed("https://www.moneytimes.com.br/mercados/feed/", "Money Times"),
-            new Feed("https://www.infomoney.com.br/feed/", "InfoMoney"),
-            // Valor: valor.com.br/rss redirecionava para pox.globo.com/rss/valor
-            // (HTTP, ~424 KB) e nao respondia na TV dentro do prazo. Vai-se direto
-            // ao endpoint final; o BoundedInputStream corta em 256 KB.
-            new Feed("http://pox.globo.com/rss/valor", "Valor"),
+            new Feed("https://g1.globo.com/rss/g1/mundo/", "G1 Mundo"),
+            new Feed("https://feeds.bbci.co.uk/portuguese/rss.xml", "BBC Brasil"),
+            new Feed("https://rss.dw.com/rdf/rss-br-all", "DW Brasil"),
     };
 
     private static final String PREFS = "philco_news";
@@ -129,7 +124,7 @@ final class NewsRepository {
             try { t.join(remaining); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
         }
 
-        // Intercala os feeds (Money Times -> InfoMoney -> Valor), deduplica e
+        // Intercala os feeds (G1 Mundo -> BBC Brasil -> DW Brasil), deduplica e
         // respeita o filtro editorial.
         List<String> titles = new ArrayList<String>();
         Set<String> seen = new HashSet<String>();
@@ -205,24 +200,45 @@ final class NewsRepository {
             parser.setInput(bounded, "UTF-8");
             int event = parser.getEventType();
             boolean inItem = false;
-            StringBuilder text = new StringBuilder();
+            boolean inTitle = false;
+            boolean inDescription = false;
+            StringBuilder title = new StringBuilder();
+            StringBuilder description = new StringBuilder();
             while (event != XmlPullParser.END_DOCUMENT && titles.size() < MAX_ITEMS * 2) {
                 if (event == XmlPullParser.START_TAG) {
-                    if ("item".equals(parser.getName())) {
+                    String tag = parser.getName();
+                    if ("item".equals(tag)) {
                         inItem = true;
-                        text.setLength(0);
+                        title.setLength(0);
+                        description.setLength(0);
+                    } else if (inItem && "title".equals(tag)) {
+                        inTitle = true;
+                    } else if (inItem && ("description".equals(tag) || "encoded".equals(tag))) {
+                        inDescription = true;
                     }
-                } else if (event == XmlPullParser.TEXT) {
-                    if (text.length() < 512) text.append(parser.getText());
+                } else if (event == XmlPullParser.TEXT || event == XmlPullParser.CDSECT) {
+                    if (inTitle) {
+                        appendLimited(title, parser.getText(), 512);
+                    } else if (inDescription) {
+                        // A manchete pode ser neutra enquanto o resumo traz o termo explicito.
+                        appendLimited(description, parser.getText(), 2048);
+                    }
                 } else if (event == XmlPullParser.END_TAG) {
                     String tag = parser.getName();
-                    if ("title".equals(tag) && inItem) {
-                        String t = text.toString().trim();
-                        if (t.length() > 0 && !isNoise(t)) titles.add(t);
+                    if ("title".equals(tag)) {
+                        inTitle = false;
+                    } else if ("description".equals(tag) || "encoded".equals(tag)) {
+                        inDescription = false;
                     } else if ("item".equals(tag)) {
+                        String t = title.toString().trim();
+                        if (t.length() > 0 && !isNoise(t)
+                                && !NewsContentFilter.hasExplicitContent(description.toString())) {
+                            titles.add(t);
+                        }
                         inItem = false;
+                        inTitle = false;
+                        inDescription = false;
                     }
-                    text.setLength(0);
                 }
                 event = parser.next();
             }
@@ -249,6 +265,8 @@ final class NewsRepository {
      * de titulos por atualizacao manual.
      */
     private static boolean isNoise(String title) {
+        // loadCached() passa pelo mesmo filtro: termos novos removem manchetes antigas sem refresh.
+        if (NewsContentFilter.hasExplicitContent(title)) return true;
         String lower = normalize(title);
         if (lower.startsWith("videos:")) return true;
         if (lower.startsWith("assista aos telejornais")) return true;
@@ -308,6 +326,12 @@ final class NewsRepository {
         for (String k : crime) if (lower.contains(k)) return true;
         for (String k : promo) if (lower.contains(k)) return true;
         return false;
+    }
+
+    private static void appendLimited(StringBuilder target, String value, int limit) {
+        int remaining = limit - target.length();
+        if (remaining <= 0 || value == null || value.length() == 0) return;
+        target.append(value, 0, Math.min(value.length(), remaining));
     }
 
     /** Minusculas + sem acentos, para comparacao robusta de palavras-chave. */

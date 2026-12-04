@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "status": "complete",
+  "baseline": "C:\\PhilcoOS\\build\\system_stage",
+  "target": "C:\\PhilcoOS\\build\\system_stage_slim",
+  "created_utc": "2026-11-21T02:37:22.331725Z",
+  "completed_utc": "2026-11-21T02:47:01.4263871Z",
+  "mainactivity_sha256": "E9C4FE5D5AA5DE9A78B4FC75A220C6120E8D2B2E66EE4D160D365260956ABB07",
+  "smarttube_package_literal_in_apk_dex": true,
+  "installed_tv_fingerprint": "realtek/rtd298x_tv001/rtd298x_tv001:4.4.2/KOT49H/eng.wubf.20170531.092306:eng/test-keys",
+  "package_fingerprint": "realtek/rtd298x_tv001/rtd298x_tv001:4.4.2/KOT49H/eng.wubf.20170816.163001:eng/test-keys",
+  "installed_tv_kernel": "Linux version 3.7.2-298x (wubf@hikeen-255) (gcc version 4.8.3 (Realtek ASDK-4.8.3p1 Build 2003) ) #192 SMP PREEMPT Wed May 31 10:03:26 CST 2017",
+  "package_kernel": "Linux version 3.7.2-298x (wubf@hikeen-ubt1) (gcc version 4.8.3 (Realtek ASDK-4.8.3p1 Build 2003) ) #172 SMP PREEMPT Wed Aug 16 17:19:41 CST 2017",
+  "complete_installed_system_backup_available": false,
+  "prior_release_sha256": "13BADB2D4A823E9D960D32E9721E634450E39953D34BE742BCC460A639928676",
+  "prior_release_backup": "C:\\PhilcoOS\\output\\releases\\philco-home-A57-13BADB2D.apk",
+  "release_archive": "C:\\PhilcoOS\\output\\releases\\philco-home-visual-polish-EB256CA3.apk",
+  "release_sha256": "EB256CA3E7A7131E212EA3CF9C1700581A4AC3EDEF95438582ECD54EB38628E2",
+  "promoted_at_utc": "2026-11-21T03:50:47.4273061Z"
+}

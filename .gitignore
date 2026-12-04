@@ -29,3 +29,7 @@ build.log
 offline-build-log.txt
 # Diretorio de saida (capturas/backups/releases gerenciados por subpasta)
 output/
+# Rascunho de sessoes e logs de crash da JVM (nao e trabalho)
+tmp/
+hs_err_pid*.log
+*.class
