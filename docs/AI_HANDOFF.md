@@ -1,3 +1,58 @@
+# FISCAL-CLOSE-01 — build reproduzível, CI corrigido, 51 testes JVM, segurança e Lote 1 da decomposição (OpenCode/docs, 04/12)
+
+## Current state
+- **Branch:** `pad/rev13-close-gaps` — **HEAD `f636591`** (verificado em `.git/refs/heads/pad/rev13-close-gaps`).
+- **12 commits nesta sessão:** `2c613fb`, `20da251`, `9006562`, `29c259f`, `48093c4`, `fd277a5`, `e93c0aa`, `628ca75`, `808f51e`, `b149e27`, `11abfb8`, `f636591`.
+- **Em andamento (não commitado):** testes `DynamicBarEvent`/`DynamicBarState` e Lote 2 weather.
+- **Esta entrada de docs não cria commit**; nada foi instalado/validado em device nesta sessão.
+
+## Completed work
+1. **Build reproduzível:** `settings.gradle` já existia no git (estava deletado apenas localmente) — Debug e Release compilam.
+2. **CI corrigido:** probes em `src/debug` quebravam `compileDebugJavaWithJavac`; agora excluídos do variant debug. **Execução verde do workflow ainda a confirmar.**
+3. **5 suítes de teste JVM puro no CI:** `NewsContentFilter` 9, `PlaybackQueue` 11, `DiagnosticsFormat` 9, `DynamicBarArbitrator` 15, `ColorMath` 7 = **51 testes, 0 falhas**.
+4. **Segurança:** escopo de `/api/delete` e `/api/move` restrito a `*/PhilcoOS`; `power()` com auditoria.
+5. **Lint:** `StaticFieldLeak` e `WifiManagerPotentialLeak` eliminados do `lint-baseline`.
+6. **Decomposição MainActivity — Lote 1:** `util/ColorMath`, `util/DesignTokens`, `util/HomeConst`; `MainActivity` **6555 → 6172 linhas no HEAD** (working tree atual maior: Lote 2 weather em andamento).
+
+## Files modified
+- `docs/FISCAL_FIX_PLAN_20261204.md`, `docs/AI_HANDOFF.md` (esta entrada). **Nenhum código editado por esta sessão de docs; nada commitado.**
+- Código dos 12 commits: `git show <hash>` (detalhe individual além dos três primeiros: a confirmar).
+
+## Tests executed
+- `assembleDebug` / `assembleRelease` → **BUILD SUCCESSFUL**.
+- `testDebugUnitTest` (5 suítes) → **51 testes, 0 falhas**.
+- Working tree (grep `@Test`): 7 suítes, **82 testes** = 51 no CI + 31 das 2 suítes em andamento (`DynamicBarEventTest` 19, `DynamicBarStateTest` 12).
+
+## Results
+- `COMPILED` + `OFFLINE_VALIDATED` (51 testes). **Sem `INSTALLED` / `DEVICE_VALIDATED` / `VISUALLY_CONFIRMED`** nesta sessão.
+
+## Problems found
+- **Race CRÍTICA do `MusicPlaybackService` NÃO aplicada.** Patch pronto em `docs/PLAYER_RACE_FIX.md` (monitor único); aguarda teste em device.
+- CI verde não confirmado (workflow não roda em push de branch comum; precisa PR).
+- 2 mudanças em andamento ainda não commitadas (testes DynamicBarEvent/State; Lote 2 weather).
+
+## Risks
+- A race do player pode causar **NPE / use-after-release** no `MediaPlayer` nativo; o patch altera concorrência — **não aplicar no escuro**.
+- Árvore com trabalho concorrente: separar diffs antes de qualquer commit amplo.
+
+```
+branch pad/rev13-close-gaps @ f636591
+  build ............ OK (Debug/Release)
+  CI ............... fix aplicado (verde a confirmar)
+  testes JVM ....... 51/51 PASS no CI (82 no working tree)
+  lint ............. StaticFieldLeak + WifiManagerPotentialLeak OFF
+  MainActivity ..... 6172 linhas no HEAD (Lote 1)
+  race player ...... PATCH PRONTO, device-gated (PH42F10DSGWAVA)
+```
+
+## Next owner
+- Dono (teste na TV) → `tester` para registrar a evidência.
+
+## Next exact action
+- Testar o patch de `docs/PLAYER_RACE_FIX.md` na TV **PH42F10DSGWAVA**: `tools/dev/build.sh install` e os 7 itens do checklist (pause/resume/next/prev; stress de troca rápida; troca durante `prepareAsync`; audio focus; reboot com restore; 30 min sem leak) com **0 FATAL/ANR**. Só então marcar `DEVICE_VALIDATED`.
+
+---
+
 # DYNBAR-DEMO-01 — APK demo do Esboço 3 DEVICE_VALIDATED na TV (Vibe, 04/12 02:25)
 
 ## Current state
