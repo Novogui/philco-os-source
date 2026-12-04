@@ -74,6 +74,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import com.philco.ultra777.home.util.ColorMath;
+import static com.philco.ultra777.home.util.DesignTokens.*;
 import com.philco.ultra777.home.media.PlaybackState;
 import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
@@ -161,25 +162,8 @@ public class MainActivity extends Activity {
     private static final String SOURCE_CHANGE_ACTION = "com.realtek.TVSignalAlarm.SourceChange";
     private static final String VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION";
 
-    // ── Design Tokens (único ponto de verdade para cores/tipografia) ──
-    // Paleta Glass & Aurora (prototipo HTML), adaptada para API 19 / 512 MB RAM.
-    private static final int TOKEN_GOLD        = 0xFFD9B45E; // ouro principal
-    private static final int TOKEN_GOLD_LIGHT  = 0xFFF2D68D; // ouro claro
-    private static final int TOKEN_BG          = 0xFF080D11; // fundo escuro
-    private static final int TOKEN_PANEL_FILL  = 0xFF12171D; // painel vidro escuro
-    private static final int TOKEN_PANEL_STROKE= 0xFF3A424B; // borda painel
-    private static final int TOKEN_MUTED       = 0xFFAEB2B6; // texto secundário
-    private static final int TOKEN_CYAN        = 0xFF57D6D0; // destaque ciano
-    private static final int TOKEN_GREEN       = 0xFF50D3A0; // destaque verde
-    private static final int TOKEN_TEXT_WHITE  = 0xFFF5F3EE; // texto principal
-    private static final int TOKEN_TEXT_DIM    = 0xFFB9C1CD; // texto suave
-    private static final int TOKEN_FOCUS_RING  = 0xFFFFFFFF; // anel de foco D-pad
-    private static final android.graphics.Typeface TYPE_DISPLAY      = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
-    private static final android.graphics.Typeface TYPE_DISPLAY_THIN = android.graphics.Typeface.create("sans-serif-thin", android.graphics.Typeface.NORMAL);
-    private static final android.graphics.Typeface TYPE_DISPLAY_LIGHT= android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL);
-    /* RASCUNHA (fora do commit de Home): remover/revisar comentarios mock isoladamente. */
-    // Peso do relogio/data no mock (Roboto Regular): o Light ficava fino demais a 116sp.
-    private static final android.graphics.Typeface TYPE_CLOCK_FACE = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL);
+    // [fiscal] Design tokens movidos para com.philco.ultra777.home.util.DesignTokens
+    // (import static no topo; fonte unica para cores/tipografia).
 
     private AuroraBackdropView backdrop;
     private AlertDialog joystickControlDialog;
