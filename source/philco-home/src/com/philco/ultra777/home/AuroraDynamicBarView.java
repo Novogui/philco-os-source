@@ -227,8 +227,45 @@ class AuroraDynamicBarView extends LinearLayout {
     private static final int SHEET_W_DP = 468;
     /** [hybrid] a folha: irma do pill, com as zonas como cards. */
     private LinearLayout zonesPanel;
-    /** [motion] animador do morph de largura (520 ms). */
-    private android.animation.ValueAnimator morphAnim;
+
+    /**
+     * [motion] Tween proprio, portado do esboco (DynamicBarView.java:110-132).
+     *
+     * <p>Motivo de existir: nao uso {@link android.animation.ValueAnimator} para o morph.
+     * A medicao provou que nesta TV o framework completa um ValueAnimator de 520 ms em
+     * 13 ms MESMO com {@code settings get global animator_duration_scale = 1} — build
+     * KitKat/Realtek forca a escala por um caminho que nao é a chave padrao. Este Tween
+     * e avancado no onDraw e reposto por postInvalidateOnAnimation(): imune a escala.
+     */
+    private static final class Tween {
+        float from, to, cur;
+        long t0;
+        int dur, delay;
+        android.view.animation.Interpolator ip;
+        boolean run;
+
+        void set(float v) { from = to = cur = v; run = false; }
+
+        void go(float target, int duration, int delayMs, android.view.animation.Interpolator i, long now) {
+            if (target == to && !run) return;   // mesma meta: CSS tambem ignora
+            from = cur; to = target; t0 = now; dur = duration; delay = delayMs; ip = i; run = true;
+        }
+
+        /** @return true se ainda animando (quem chama deve repostar o frame). */
+        boolean step(long now) {
+            if (!run) return false;
+            long e = now - t0 - delay;
+            if (e < 0) { cur = from; return true; }
+            if (e >= dur) { cur = to; run = false; return false; }
+            float t = (ip == null) ? (e / (float) dur) : ip.getInterpolation(e / (float) dur);
+            cur = from + (to - from) * t;
+            return true;
+        }
+    }
+
+    /** Tween da largura do pill: 396 <-> 468 dp (--w / --w-open do esboco). */
+    private final Tween widthT = new Tween();
+    private boolean widthInit;
     private final android.view.ViewTreeObserver.OnGlobalFocusChangeListener globalFocus =
             new android.view.ViewTreeObserver.OnGlobalFocusChangeListener() {
                 @Override public void onGlobalFocusChanged(View oldFocus, View newFocus) {
@@ -784,36 +821,25 @@ class AuroraDynamicBarView extends LinearLayout {
      * a arquitetura (view Canvas unica, como o demo).
      */
     private void morphPillWidth(boolean expanded) {
-        if (pill == null) return;
-        final int to = dp(expanded ? SHEET_W_DP : PILL_W_DP);
-        final int from = pill.getWidth();
-        if (from == to) return;
-        if (morphAnim != null) morphAnim.cancel();
-        // [reduced-motion] equivalente do prefers-reduced-motion do CSS.
-        // [bug corrigido] eu lia Settings.System, onde a chave NAO existe (devolve null,
-        // e o default 1f fazia o detector nunca disparar). O framework le
-        // Settings.Global — e com Global em 0 ele forca TODO ValueAnimator e
-        // ViewPropertyAnimator a completar instantaneamente, mesmo com setDuration(520).
-        // Foi assim que a medicao provou que o morph "nao acontecia": a TV esta com
-        // animator_duration_scale=0.
+        if (pill == null || pill.getWidth() <= 0) return;
+        final float to = dp(expanded ? SHEET_W_DP : PILL_W_DP);
+        // [reduced-motion] equivalente do prefers-reduced-motion do CSS. Le
+        // Settings.Global (a chave de System nao existe e o default 1f fazia o detector
+        // nunca disparar). Com 0, o morph eh instantaneo por escolha do usuario.
         float scale = android.provider.Settings.Global.getFloat(
                 getContext().getContentResolver(),
                 android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         if (scale <= 0f) {
-            setPillWidth(to);
+            widthT.set(to);
+            setPillWidth(Math.round(to));
             return;
         }
-                + " de " + getContext().getContentResolver() + " de=" + from + " para=" + to);
-        morphAnim = android.animation.ValueAnimator.ofInt(from, to);
-        morphAnim.setDuration((long) (520 * scale));
-        morphAnim.setInterpolator(entranceInterpolator);
-        morphAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
-            @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
-                setPillWidth((Integer) a.getAnimatedValue());
-            }
-        });
-        morphAnim.start();
+        widthT.go(to, MORPH_MS, 0, entranceInterpolator, SystemClock.uptimeMillis());
+        invalidate();
     }
+
+    /** --dur-morph do esboco (styles.css). */
+    private static final int MORPH_MS = 520;
 
     /** Sem alocação por quadro: só mexe no LayoutParams existente. */
     private void setPillWidth(int w) {
@@ -837,6 +863,14 @@ class AuroraDynamicBarView extends LinearLayout {
     }
 
     @Override protected void onDraw(Canvas canvas) {
+        // [motion] Tween da largura: avanca e reposta o frame. Imune a escala do
+        // framework (que provou zerar ValueAnimator de 520 ms nesta TV — ver handoff).
+        boolean morphing = widthT.step(SystemClock.uptimeMillis());
+        if (morphing) postInvalidateOnAnimation();
+        if (pill != null) {
+            int w = Math.round(widthT.cur);
+            if (w > 0 && pill.getWidth() != w) setPillWidth(w);
+        }
         // [design] o material do esboço entra ANTES de super.onDraw: num ViewGroup o
         // onDraw roda antes dos filhos (dispatchDraw), então o vidro fica atrás do
         // conteúdo — que é onde o protótipo o põe (camada 1 de 7).
