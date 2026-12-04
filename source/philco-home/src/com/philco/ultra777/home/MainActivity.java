@@ -75,6 +75,7 @@ import org.json.JSONObject;
 
 import com.philco.ultra777.home.util.ColorMath;
 import static com.philco.ultra777.home.util.DesignTokens.*;
+import static com.philco.ultra777.home.util.HomeConst.*;
 import com.philco.ultra777.home.media.PlaybackState;
 import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
@@ -120,47 +121,8 @@ public class MainActivity extends Activity {
     /** [perf] Modo desempenho reversivel (NAO é overclock): reduz ciclos da Home
      *  e prioriza menos threads de trabalho. Padrao false. */
     private static final String PREF_PERFORMANCE_MODE = "performance_mode";
-    private static final String PREF_WEATHER = "weather_text";
-    private static final String PREF_TIME = "weather_time";
-    private static final String PREF_LAT = "weather_lat";
-    private static final String PREF_LON = "weather_lon";
-    private static final String PREF_COORD_CITY = "weather_coord_city";
-    private static final String PREF_SCENE = "wallpaper_scene";
-    private static final String PREF_WALLPAPER_PHOTO_URI = "wallpaper_photo_uri";
-    private static final String PREF_SAVER_SCENE = "idle_saver_scene";
-    private static final String PREF_SAVER_BACKLIGHT_ORIGINAL = "idle_saver_original_backlight";
-    private static final String PREF_GAMING_MODE_ACTIVE = "gaming_mode_active";
-    private static final String PREF_GAMING_SAVED_TRACK_URI = "gaming_saved_track_uri";
-    private static final String PREF_GAMING_SAVED_POSITION_MS = "gaming_saved_position_ms";
-    private static final String PREF_GAMING_SAVED_WAS_PLAYING = "gaming_saved_was_playing";
-    private static final String PREF_GAMING_HOST_IP = "gaming_host_ip";
-    private static final String PREF_TEMP = "weather_temperature";
-    private static final String PREF_TEMP_MAX = "weather_temperature_max";
-    private static final String PREF_TEMP_MIN = "weather_temperature_min";
-    private static final String PREF_DAILY_FETCHED = "weather_daily_fetched";
-    private static final String PREF_DESC = "weather_description";
-    private static final String PREF_CODE = "weather_code";
-    private static final String PREF_WEATHER_ATTEMPT = "weather_attempt_time";
-    private static final String PREF_IS_DAY = "weather_is_day";
-    private static final String PREF_MEDIA_MUTE_ACTIVE = "media_mute_active";
-    private static final String PREF_MEDIA_MUTE_VOLUME = "media_mute_previous_volume";
-    /** [audio-reboot] Ultimo indice de volume de midia realmente audivel (para restaurar apos o boot). */
-    private static final String PREF_LAST_AUDIBLE_VOLUME = "music_last_audible_volume";
-    private static final String PREF_LAST_INPUT = "last_confirmed_input_source";
-    private static final String PREF_RESTORE_LAST_INPUT = "restore_last_input_on_boot";
-    private static final String DEFAULT_CITY = "Joinville, SC";
-    private static final long WEATHER_TTL_MS = 30L * 60L * 1000L;
-    private static final long WEATHER_CONNECTIVITY_RETRY_MS = 2L * 60L * 1000L;
-    private static final long WEATHER_CONNECTIVITY_DEBOUNCE_MS = 1200L;
-    private static final long WEATHER_TIMER_INTERVAL_MS = 30L * 60L * 1000L;
-    private static final long IDLE_SAVER_AFTER_MS = 5L * 60L * 1000L;
-    private static final long IDLE_DIM_AFTER_MS = 15L * 60L * 1000L;
-    private static final long IDLE_BACKLIGHT_MIN_AFTER_MS = 30L * 60L * 1000L;
-    private static final long IDLE_STANDBY_AFTER_MS = 60L * 60L * 1000L;
-    private static final long IDLE_SAVER_ROTATE_MS = 7L * 60L * 1000L;
-    private static final long IDLE_STANDBY_COUNTDOWN_MS = 30L * 1000L;
-    private static final String SOURCE_CHANGE_ACTION = "com.realtek.TVSignalAlarm.SourceChange";
-    private static final String VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION";
+    // [fiscal] Constantes (PREF_WEATHER*/gaming/mudo, intervalos clima/idle, acoes
+    // de broadcast) movidas para com.philco.ultra777.home.util.HomeConst (import static).
 
     // [fiscal] Design tokens movidos para com.philco.ultra777.home.util.DesignTokens
     // (import static no topo; fonte unica para cores/tipografia).
