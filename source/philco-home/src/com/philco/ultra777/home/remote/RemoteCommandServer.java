@@ -623,11 +623,11 @@ final class RemoteCommandServer implements Runnable {
         if (!destination.exists() && !destination.mkdirs()) return jsonError("Nao foi possivel criar a pasta de destino");
         String[] paths = splitList(form.get("paths"));
         String destinationPath = destination.getCanonicalPath();
-        int moved = 0;
+        int moved = 0, skipped = 0;
         int alreadyThere = 0;
         for (String path : paths) {
             File source = new File(path);
-            if (!isDeletable(source)) continue;
+            if (!isDeletable(source)) { skipped++; continue; }
             File sourceParent = source.getParentFile();
             // Mover para a propria pasta nao deve renomear o arquivo: sem esta
             // guarda, o alvo existia (era o proprio arquivo) e o uniqueFile()
@@ -638,13 +638,16 @@ final class RemoteCommandServer implements Runnable {
             }
             File target = new File(destination, source.getName());
             if (target.exists()) target = uniqueFile(destination, source.getName());
-            if (source.renameTo(target)) moved++;
+            if (source.renameTo(target)) moved++; else skipped++; // [review] renameTo pode falhar (cross-FS)
         }
         JSONObject out = ok();
         out.put("moved", moved);
         out.put("alreadyThere", alreadyThere);
+        // [review] nao falhar em silencio: informa o que ficou de fora (fora de PhilcoOS/ ou renameTo falhou).
+        out.put("skipped", skipped);
         out.put("message", moved + " arquivo(s) movido(s)"
-                + (alreadyThere > 0 ? " (" + alreadyThere + " ja estava(m) no destino)" : ""));
+                + (alreadyThere > 0 ? " (" + alreadyThere + " ja estava(m) no destino)" : "")
+                + (skipped > 0 ? " · " + skipped + " fora da pasta PhilcoOS/ (nao movido)" : ""));
         return out;
     }
 
