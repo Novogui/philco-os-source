@@ -73,6 +73,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.philco.ultra777.home.util.ColorMath;
 import com.philco.ultra777.home.media.PlaybackState;
 import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
@@ -2232,10 +2233,8 @@ public class MainActivity extends Activity {
     }
 
     private int blendWeatherColor(int foreground, int background, float amount) {
-        int r = (int)(Color.red(foreground) * (1f - amount) + Color.red(background) * amount);
-        int g = (int)(Color.green(foreground) * (1f - amount) + Color.green(background) * amount);
-        int b = (int)(Color.blue(foreground) * (1f - amount) + Color.blue(background) * amount);
-        return Color.rgb(r, g, b);
+        // [fiscal] delegado a ColorMath (Java puro, testavel; semantica identica).
+        return ColorMath.blendWeatherColor(foreground, background, amount);
     }
 
     /** Equalizador decorativo do card de musica. Anima (~8 fps) so enquanto toca e esta visivel. */
@@ -2257,11 +2256,8 @@ public class MainActivity extends Activity {
         }
 
         private static int mix(int a, int b, float t) {
-            return Color.argb(
-                    (int)(Color.alpha(a) * (1f - t) + Color.alpha(b) * t),
-                    (int)(Color.red(a) * (1f - t) + Color.red(b) * t),
-                    (int)(Color.green(a) * (1f - t) + Color.green(b) * t),
-                    (int)(Color.blue(a) * (1f - t) + Color.blue(b) * t));
+            // [fiscal] delegado a ColorMath (Java puro, testavel).
+            return ColorMath.mix(a, b, t);
         }
 
         void setPlaying(boolean value) {
@@ -2801,10 +2797,8 @@ public class MainActivity extends Activity {
     private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + .5f); }
     /** Escurece a cor de destaque para texto/numero legivel sobre branco (mantem o matiz). */
     private int darkenOnWhite(int accent) {
-        int r = (int)(Color.red(accent) * 0.30f);
-        int g = (int)(Color.green(accent) * 0.30f);
-        int b = (int)(Color.blue(accent) * 0.30f);
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
+        // [fiscal] delegado a ColorMath (Java puro, testavel).
+        return ColorMath.darkenOnWhite(accent);
     }
     private SharedPreferences preferences() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
 
