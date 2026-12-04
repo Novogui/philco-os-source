@@ -21,6 +21,18 @@ android {
             // sem este exclude, `src/debug/**` seria compilado tambem no MAIN (pois srcDirs = ['src'])
             // e a classe de preview vazaria para o APK release.
             java.exclude '**/debug/**'
+            // src/test contem os testes unitarios JVM (src/test/java). Como srcDirs = ['src'],
+            // sem este exclude o teste seria varrido para dentro do MAIN e quebraria o build
+            // (junit nao esta no classpath do app). O source set de teste do AGP continua
+            // compilando src/test/java normalmente para testDebugUnitTest/testReleaseUnitTest.
+            java.exclude '**/test/**'
+        }
+        // [preview] Os probes de layoutlib (AuroraDynamicBarPreview, ClockTrackProbe, ...)
+        // dependem do bridge RenderResources do Android Studio e NAO compilam num build CLI/CI
+        // limpo (quebram :compileDebugJavaWithJavac). Exclui-los do variant debug mantem o
+        // build reproduzivel; os arquivos seguem em src/debug para o preview do Studio.
+        debug {
+            java.exclude '**/*.java'
         }
     }
 
@@ -83,4 +95,7 @@ dependencies {
     // Android 4.4's bundled TLS stack can no longer negotiate with the weather API.
     // KitKat-compatible Conscrypt keeps certificate and hostname verification enabled.
     implementation 'org.conscrypt:conscrypt-android:2.5.2'
+
+    // Testes de unidade JVM (src/test). Nao entram no APK; so usados por testDebugUnitTest.
+    testImplementation 'junit:junit:4.13.2'
 }
