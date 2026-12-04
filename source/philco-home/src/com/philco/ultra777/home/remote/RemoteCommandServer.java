@@ -180,6 +180,13 @@ final class RemoteCommandServer implements Runnable {
             Socket socket = null;
             try {
                 socket = server.accept();
+                // [review] Reforco "LAN-only": continua escutando em 0.0.0.0 (alcance
+                // preservado em qualquer interface: o celular alcanca por onde estiver),
+                // mas rejeita peers fora da rede privada (site-local). finally fecha o socket.
+                if (socket != null && !isLanPeer(socket)) {
+                    Log.w(TAG, "Peer fora da LAN rejeitado: " + socket.getInetAddress());
+                    continue;
+                }
                 // [vibe] Servidor single-threaded: um cliente lento segura o loop
                 // inteiro. 8s basta para qualquer cliente LAN legítimo e limita
                 // a janela de slowloris antes do PIN (revisão 27/11, item ALTO).
@@ -192,6 +199,12 @@ final class RemoteCommandServer implements Runnable {
                 if (socket != null) try { socket.close(); } catch (IOException ignored) { }
             }
         }
+    }
+
+    /** [review] LAN-only: so aceita peers na rede privada (site-local 10/172.16/192.168). */
+    private static boolean isLanPeer(Socket socket) {
+        InetAddress peer = socket.getInetAddress();
+        return peer != null && peer.isSiteLocalAddress();
     }
 
     private void handle(Socket socket) throws Exception {
