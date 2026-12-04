@@ -1,0 +1,148 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  "permission": {
+    "doom_loop": "allow",
+    "external_directory": "allow",
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow"
+    },
+    "bash": {
+      "*": "allow",
+      "git commit*": "deny",
+      "git push*": "deny",
+      "git reset --hard*": "deny",
+      "git clean*": "deny",
+      "git branch -D*": "deny",
+      "git stash drop*": "deny",
+      "git stash clear*": "deny",
+      "rm -rf /": "deny",
+      "rm -rf ~": "deny",
+      "format *": "deny",
+      "diskpart*": "deny",
+      "Format-Volume*": "deny",
+      "Clear-Disk*": "deny",
+      "reg delete*": "deny",
+      "shutdown*": "deny",
+      "Stop-Computer*": "deny",
+      "Restart-Computer*": "deny",
+      "fastboot*": "deny",
+      "adb reboot bootloader*": "deny",
+      "adb reboot recovery*": "deny",
+      "adb shell dd *": "deny",
+      "adb shell rm -rf /system*": "deny"
+    }
+  },
+
+  "agent": {
+    "nemotron-ultra": {
+      "mode": "primary",
+      "description": "Supervisor central (AGY): raciocínio máximo, autonomia total, orquestra os demais agentes",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "variant": "max",
+      "color": "accent",
+      "prompt": "{file:./prompts/nemotron-ultra.md}"
+    },
+    "nemotron-ultra-fallback": {
+      "mode": "primary",
+      "description": "Supervisor FALLBACK (ERNIE 5.5 Flash via OpenRouter): use se quota Nemotron esgotar",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "max",
+      "color": "accent",
+      "prompt": "{file:./prompts/nemotron-ultra.md}"
+    },
+    "reviewer": {
+      "mode": "all",
+      "description": "Revisor independente e cético: regressões, conflitos, API 19, leaks, null safety",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "variant": "xhigh",
+      "color": "warning",
+      "prompt": "{file:./prompts/reviewer.md}",
+      "permission": { "edit": "deny", "write": "deny" }
+    },
+    "reviewer-fallback": {
+      "mode": "all",
+      "description": "Revisor FALLBACK (ERNIE 5.5 Flash via OpenRouter)",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "xhigh",
+      "color": "warning",
+      "prompt": "{file:./prompts/reviewer.md}",
+      "permission": { "edit": "deny", "write": "deny" }
+    },
+    "architect": {
+      "mode": "all",
+      "description": "Arquiteto: estrutura, dependências, acoplamento e impacto de mudanças (só analisa)",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "variant": "xhigh",
+      "color": "info",
+      "prompt": "{file:./prompts/architect.md}",
+      "permission": { "edit": "deny", "write": "deny" }
+    },
+    "architect-fallback": {
+      "mode": "all",
+      "description": "Arquiteto FALLBACK (ERNIE 5.5 Flash via OpenRouter)",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "xhigh",
+      "color": "info",
+      "prompt": "{file:./prompts/architect.md}",
+      "permission": { "edit": "deny", "write": "deny" }
+    },
+    "tester": {
+      "mode": "all",
+      "description": "Validador: compila, instala no device, coleta evidências em texto (logcat, uiautomator, dumpsys)",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "variant": "high",
+      "color": "success",
+      "prompt": "{file:./prompts/tester.md}",
+      "permission": { "edit": "deny", "write": "deny" }
+    },
+    "tester-fallback": {
+      "mode": "all",
+      "description": "Tester FALLBACK (ERNIE 5.5 Flash via OpenRouter)",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "success",
+      "prompt": "{file:./prompts/tester.md}",
+      "permission": { "edit": "deny", "write": "deny" }
+    },
+    "vision": {
+      "mode": "all",
+      "description": "Olhos do time: analisa screenshots e mockups. Somente leitura",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "variant": "high",
+      "color": "secondary",
+      "prompt": "{file:./prompts/vision.md}",
+      "permission": { "edit": "deny", "write": "deny", "bash": "deny" }
+    },
+    "vision-fallback": {
+      "mode": "all",
+      "description": "Vision FALLBACK (ERNIE 5.5 Flash via OpenRouter) — NOTA: ERNIE pode não ter visão; use só se Nemotron VL indisponível",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "secondary",
+      "prompt": "{file:./prompts/vision.md}",
+      "permission": { "edit": "deny", "write": "deny", "bash": "deny" }
+    },
+    "docs": {
+      "mode": "all",
+      "description": "Documentador conciso: AI_HANDOFF.md, AI_DECISIONS.md, AI_TEST_RESULTS.md",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "variant": "medium",
+      "color": "primary",
+      "prompt": "{file:./prompts/docs.md}",
+      "permission": { "bash": "deny" }
+    },
+    "docs-fallback": {
+      "mode": "all",
+      "description": "Docs FALLBACK (ERNIE 5.5 Flash via OpenRouter)",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "medium",
+      "color": "primary",
+      "prompt": "{file:./prompts/docs.md}",
+      "permission": { "bash": "deny" }
+    }
+  }
+}

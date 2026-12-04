@@ -1,0 +1,2285 @@
+﻿### cat /proc/version
+Linux version 3.7.2-298x (wubf@hikeen-255) (gcc version 4.8.3 (Realtek ASDK-4.8.3p1 Build 2003) ) #192 SMP PREEMPT Wed May 31 10:03:26 CST 2017
+
+### cat /proc/cpuinfo
+Processor	: ARMv7 Processor rev 5 (v7l)
+
+processor	: 0
+
+BogoMIPS	: 54.00
+
+
+
+processor	: 1
+
+BogoMIPS	: 54.00
+
+
+
+processor	: 2
+
+BogoMIPS	: 54.00
+
+
+
+processor	: 3
+
+BogoMIPS	: 54.00
+
+
+
+Features	: swp half thumb fastmult vfp edsp thumbee neon vfpv3 tls vfpv4 idiva idivt 
+
+CPU implementer	: 0x41
+
+CPU architecture: 7
+
+CPU variant	: 0x0
+
+CPU part	: 0xc07
+
+CPU revision	: 5
+
+
+
+Hardware	: rtd298x
+
+Revision	: 0002
+
+Serial		: 0000000000000000
+
+### cat /proc/meminfo
+MemTotal:         456492 kB
+
+MemFree:           47532 kB
+
+Buffers:             324 kB
+
+Cached:            59684 kB
+
+SwapCached:            0 kB
+
+Active:           197456 kB
+
+Inactive:          28804 kB
+
+Active(anon):     171228 kB
+
+Inactive(anon):      556 kB
+
+Active(file):      26228 kB
+
+Inactive(file):    28248 kB
+
+Unevictable:        4284 kB
+
+Mlocked:               0 kB
+
+HighTotal:             0 kB
+
+HighFree:              0 kB
+
+LowTotal:         456492 kB
+
+LowFree:           47532 kB
+
+SwapTotal:             0 kB
+
+SwapFree:              0 kB
+
+Dirty:                 0 kB
+
+Writeback:             0 kB
+
+AnonPages:        170608 kB
+
+Mapped:            26728 kB
+
+Shmem:              1248 kB
+
+Slab:              30252 kB
+
+SReclaimable:      11568 kB
+
+SUnreclaim:        18684 kB
+
+KernelStack:        3464 kB
+
+PageTables:         4396 kB
+
+NFS_Unstable:          0 kB
+
+Bounce:                0 kB
+
+WritebackTmp:          0 kB
+
+CommitLimit:      228244 kB
+
+Committed_AS:    2999936 kB
+
+VmallocTotal:     499712 kB
+
+VmallocUsed:       26548 kB
+
+VmallocChunk:     408900 kB
+
+### cat /proc/iomem
+00000000-015fffff : System RAM
+
+  00108000-0093c987 : Kernel code
+
+  00da0000-00e6c977 : Kernel data
+
+02000000-17ffffff : System RAM
+
+18100000-1dbfffff : System RAM
+
+b6061900-b6061933 : rtc-rtk_dmp_venus.0
+
+  b6061900-b6061933 : rtc-rtk_dmp_venus
+
+fe010800-fe010bff : rtkemmc
+
+  fe010800-fe010bfe : rtkemmc
+
+fe010c00-fe010fff : rtksdio
+
+fe012000-fe0123ff : ehci1-hcd.0
+
+fe012400-fe0127ff : ohci1-hcd.0
+
+fe013000-fe0133ff : ehci0-hcd.0
+
+fe013400-fe0137ff : ohci0-hcd.0
+
+### cat /proc/partitions
+major minor  #blocks  name
+
+
+
+ 179        0    7634944 mmcblk0
+
+ 179        1    2097144 mmcblk0p1
+
+ 179        2    4194296 mmcblk0p2
+
+ 179        3     524280 mmcblk0p3
+
+ 179        4      16376 mmcblk0p4
+
+ 179       32       4096 mmcblk0boot1
+
+ 179       16       4096 mmcblk0boot0
+
+### cat /proc/cmdline
+androidboot.console=ttyS0 console=ttyS0,115200 coherent_pool=768K envp=100700 flashtype=emmc nr_cpus=4 maxcpus=4 mmcparts=rtkemmc:3440640k,2097152k(/system),0k(/data),524288k(/cache),16384k(/res) reclaim=72M@32M last_image=8M@160M earlyprintk
+
+### mount
+rootfs / rootfs ro,relatime 0 0
+
+devtmpfs /dev devtmpfs rw,seclabel,relatime,size=64212k,nr_inodes=16053,mode=755 0 0
+
+tmpfs /dev tmpfs rw,seclabel,nosuid,relatime,mode=755 0 0
+
+devpts /dev/pts devpts rw,seclabel,relatime,mode=600,ptmxmode=000 0 0
+
+proc /proc proc rw,relatime 0 0
+
+sysfs /sys sysfs rw,seclabel,relatime 0 0
+
+selinuxfs /sys/fs/selinux selinuxfs rw,relatime 0 0
+
+debugfs /sys/kernel/debug debugfs rw,relatime 0 0
+
+none /mnt/media_rw tmpfs rw,seclabel,relatime,mode=700,uid=1023,gid=1023 0 0
+
+none /storage tmpfs rw,seclabel,relatime,mode=751,uid=1028,gid=1028 0 0
+
+tmpfs /mnt/secure tmpfs rw,seclabel,relatime,mode=700 0 0
+
+tmpfs /tmp tmpfs rw,seclabel,relatime,size=20480k,mode=771 0 0
+
+tmpfs /mnt/asec tmpfs rw,seclabel,relatime,mode=755,gid=1000 0 0
+
+tmpfs /mnt/obb tmpfs rw,seclabel,relatime,mode=755,gid=1000 0 0
+
+/dev/block/mmcblk0p1 /system ext4 rw,seclabel,relatime,data=ordered 0 0
+
+/dev/block/mmcblk0p2 /data ext4 rw,seclabel,nosuid,nodev,noatime,nomblk_io_submit,errors=panic,data=ordered 0 0
+
+/dev/block/mmcblk0p3 /cache ext4 rw,seclabel,nosuid,nodev,noatime,nomblk_io_submit,errors=panic,data=ordered 0 0
+
+/dev/fuse /mnt/shell/emulated fuse rw,nosuid,nodev,relatime,user_id=1023,group_id=1023,default_permissions,allow_other 0 0
+
+### getprop ro.hardware
+rtd298x
+
+### getprop ro.board.platform
+rtd298x
+
+### dumpsys SurfaceFlinger
+Build configuration: [sf TARGET_DISABLE_TRIPLE_BUFFERING] [libui] [libgui]
+
+Sync configuration: [using: EGL_ANDROID_native_fence_sync EGL_KHR_wait_sync]
+
+Visible layers (count = 7)
+
++ Layer 0xb824a870 (com.android.systemui.ImageWallpaper)
+
+  Region transparentRegion (this=0xb824a9f8, count=1)
+
+    [  0,   0,   0,   0]
+
+  Region visibleRegion (this=0xb824a878, count=1)
+
+    [  0,   0,   0,   0]
+
+      layerStack=   0, z=    21000, pos=(0,0), size=(1280, 720), crop=(   0,   0,1280, 720), isOpaque=1, invalidate=0, alpha=0xff, flags=0x00000001, tr=[1.00, 0.00][0.00, 1.00]
+
+      client=0xb824e6e0
+
+      format= 2, activeBuffer=[1280x 720:1280,  2], queued-frames=0, mRefreshPending=0
+
+            mTexName=-562682825 mCurrentTexture=0
+
+            mCurrentCrop=[0,0,0,0] mCurrentTransform=0
+
+            mAbandoned=0
+
+            -BufferQueue mMaxAcquiredBufferCount=1, mDequeueBufferCannotBlock=0, default-size=[1280x720], default-format=2, transform-hint=00, FIFO(0)={}
+
+            >[00:0xb8265178] state=ACQUIRED, 0xb825b728 [1280x 720:1280,  2]
+
++ LayerDim 0xb8250850 (DimLayer)
+
+  Region transparentRegion (this=0xb82509d8, count=1)
+
+    [  0,   0,   0,   0]
+
+  Region visibleRegion (this=0xb8250858, count=1)
+
+    [  0,   0,   0,   0]
+
+      layerStack=   0, z=    21034, pos=(-320,-180), size=(1920,1080), crop=(   0,   0,  -1,  -1), isOpaque=0, invalidate=0, alpha=0x00, flags=0x00000001, tr=[1.00, 0.00][0.00, 1.00]
+
+      client=0xb8245ca8
+
+      format= 0, activeBuffer=[   0x   0:   0,  0], queued-frames=0, mRefreshPending=0
+
+            mTexName=1505553220 mCurrentTexture=-1
+
+            mCurrentCrop=[0,0,0,0] mCurrentTransform=0
+
+            mAbandoned=0
+
+            -BufferQueue mMaxAcquiredBufferCount=1, mDequeueBufferCannotBlock=0, default-size=[1920x1080], default-format=1, transform-hint=00, FIFO(0)={}
+
++ LayerDim 0xb8259230 (DimLayer)
+
+  Region transparentRegion (this=0xb82593b8, count=1)
+
+    [  0,   0,   0,   0]
+
+  Region visibleRegion (this=0xb8259238, count=1)
+
+    [  0,   0,   0,   0]
+
+      layerStack=   0, z=    21034, pos=(-320,-180), size=(1920,1080), crop=(   0,   0,  -1,  -1), isOpaque=0, invalidate=0, alpha=0x00, flags=0x00000001, tr=[1.00, 0.00][0.00, 1.00]
+
+      client=0xb8245ca8
+
+      format= 0, activeBuffer=[   0x   0:   0,  0], queued-frames=0, mRefreshPending=0
+
+            mTexName=-2028555960 mCurrentTexture=-1
+
+            mCurrentCrop=[1,0,15,0] mCurrentTransform=0
+
+            mAbandoned=0
+
+            -BufferQueue mMaxAcquiredBufferCount=1, mDequeueBufferCannotBlock=0, default-size=[1920x1080], default-format=1, transform-hint=00, FIFO(0)={}
+
++ Layer 0xb8255068 (com.android.settings/com.android.settings.SubSettings)
+
+  Region transparentRegion (this=0xb82551f0, count=1)
+
+    [  0,   0,   0,   0]
+
+  Region visibleRegion (this=0xb8255070, count=1)
+
+    [  0,   0, 1280, 720]
+
+      layerStack=   0, z=    21040, pos=(0,0), size=(1280, 720), crop=(   0,   0,1280, 720), isOpaque=1, invalidate=0, alpha=0xff, flags=0x00000000, tr=[1.00, 0.00][0.00, 1.00]
+
+      client=0xb825e5d8
+
+      format= 1, activeBuffer=[1280x 720:1280,  1], queued-frames=0, mRefreshPending=0
+
+            mTexName=-104830466 mCurrentTexture=1
+
+            mCurrentCrop=[0,0,0,0] mCurrentTransform=0
+
+            mAbandoned=0
+
+            -BufferQueue mMaxAcquiredBufferCount=1, mDequeueBufferCannotBlock=0, default-size=[1280x720], default-format=1, transform-hint=00, FIFO(0)={}
+
+             [00:0xb8269140] state=FREE    , 0xb82691c0 [1280x 720:1280,  1]
+
+            >[01:0xb8246d48] state=ACQUIRED, 0xb82614b0 [1280x 720:1280,  1]
+
++ Layer 0xb8252828 (FocusedStackFrame)
+
+  Region transparentRegion (this=0xb82529b0, count=1)
+
+    [  0,   0,   0,   0]
+
+  Region visibleRegion (this=0xb8252830, count=1)
+
+    [  0,   0,   0,   0]
+
+      layerStack=   0, z=    21041, pos=(0,0), size=(   1,   1), crop=(   0,   0,  -1,  -1), isOpaque=0, invalidate=0, alpha=0x4d, flags=0x00000001, tr=[1.00, 0.00][0.00, 1.00]
+
+      client=0xb8245ca8
+
+      format= 1, activeBuffer=[   0x   0:   0,  0], queued-frames=0, mRefreshPending=0
+
+            mTexName=-1563003837 mCurrentTexture=-1
+
+            mCurrentCrop=[5,8,0,0] mCurrentTransform=0
+
+            mAbandoned=0
+
+            -BufferQueue mMaxAcquiredBufferCount=1, mDequeueBufferCannotBlock=0, default-size=[1x1], default-format=1, transform-hint=00, FIFO(0)={}
+
++ LayerDim 0xb8257410 (DimLayer)
+
+  Region transparentRegion (this=0xb8257598, count=1)
+
+    [  0,   0,   0,   0]
+
+  Region visibleRegion (this=0xb8257418, count=1)
+
+    [  0,   0,   0,   0]
+
+      layerStack=   0, z=    21044, pos=(-320,-180), size=(1920,1080), crop=(   0,   0,  -1,  -1), isOpaque=0, invalidate=0, alpha=0x00, flags=0x00000001, tr=[1.00, 0.00][0.00, 1.00]
+
+      client=0xb8245ca8
+
+      format= 0, activeBuffer=[   0x   0:   0,  0], queued-frames=0, mRefreshPending=0
+
+            mTexName=-1700480907 mCurrentTexture=-1
+
+            mCurrentCrop=[0,20,1,-1205498220] mCurrentTransform=0
+
+            mAbandoned=0
+
+            -BufferQueue mMaxAcquiredBufferCount=1, mDequeueBufferCannotBlock=0, default-size=[1920x1080], default-format=1, transform-hint=00, FIFO(0)={}
+
++ LayerDim 0xb824efd8 (DimLayer)
+
+  Region transparentRegion (this=0xb824f160, count=1)
+
+    [  0,   0,   0,   0]
+
+  Region visibleRegion (this=0xb824efe0, count=1)
+
+    [  0,   0,   0,   0]
+
+      layerStack=   0, z=    90999, pos=(-320,-180), size=(1920,1080), crop=(   0,   0,  -1,  -1), isOpaque=0, invalidate=0, alpha=0x00, flags=0x00000001, tr=[1.00, 0.00][0.00, 1.00]
+
+      client=0xb8245ca8
+
+      format= 0, activeBuffer=[   0x   0:   0,  0], queued-frames=0, mRefreshPending=0
+
+            mTexName=534244737 mCurrentTexture=-1
+
+            mCurrentCrop=[0,0,0,0] mCurrentTransform=0
+
+            mAbandoned=0
+
+            -BufferQueue mMaxAcquiredBufferCount=1, mDequeueBufferCannotBlock=0, default-size=[1920x1080], default-format=1, transform-hint=00, FIFO(0)={}
+
+Displays (1 entries)
+
++ DisplayDevice: Built-in Screen
+
+   type=0, hwcId=0, layerStack=0, (1280x 720), ANativeWindow=0xb8242270, orient= 0 (type=00000000), flips=29544, isSecure=1, secureVis=0, acquired=1, numLayers=1
+
+   v:[0,0,1280,720], f:[0,0,1280,720], s:[0,0,1280,720],transform:[[1.000,0.000,0.000][0.000,1.000,0.000][0.000,0.000,1.000]]
+
+mAbandoned=0
+
+-BufferQueue mMaxAcquiredBufferCount=1, mDequeueBufferCannotBlock=0, default-size=[1280x720], default-format=1, transform-hint=00, FIFO(0)={}
+
+ [00:0xb8245a68] state=FREE    , 0xb8245bf8 [1280x 720:1280,  1]
+
+ [01:0xb8247770] state=FREE    , 0xb8247880 [1280x 720:1280,  1]
+
+>[02:0xb824c358] state=ACQUIRED, 0xb824c538 [1280x 720:1280,  1]
+
+SurfaceFlinger global state:
+
+EGL implementation : 1.4 build 1.12@2877944
+
+EGL_IMG_client_api_ogl EGL_KHR_image EGL_KHR_image_base EGL_KHR_gl_texture_2D_image EGL_KHR_gl_texture_cubemap_image EGL_KHR_gl_renderbuffer_image EGL_KHR_vg_parent_image EGL_IMG_cl_image EGL_ANDROID_blob_cache EGL_ANDROID_image_native_buffer EGL_ANDROID_framebuffer_target EGL_ANDROID_native_fence_sync EGL_ANDROID_recordable EGL_KHR_fence_sync EGL_IMG_context_priority EGL_IMG_hibernate_process EGL_IMG_image_plane_attribs EGL_KHR_surfaceless_context EGL_KHR_wait_sync EGL_KHR_create_context 
+
+GLES: Imagination Technologies, PowerVR SGX 544MP, OpenGL ES-CM 1.1
+
+GL_EXT_debug_marker GL_OES_byte_coordinates GL_OES_fixed_point GL_OES_single_precision GL_OES_matrix_get GL_OES_read_format GL_OES_compressed_paletted_texture GL_OES_point_sprite GL_OES_point_size_array GL_OES_matrix_palette GL_OES_draw_texture GL_OES_query_matrix GL_OES_texture_env_crossbar GL_OES_texture_mirrored_repeat GL_OES_texture_cube_map GL_OES_blend_subtract GL_OES_blend_func_separate GL_OES_blend_equation_separate GL_OES_stencil_wrap GL_OES_extended_matrix_palette GL_OES_framebuffer_object GL_OES_rgb8_rgba8 GL_OES_depth24 GL_OES_stencil8 GL_OES_compressed_ETC1_RGB8_texture GL_OES_mapbuffer GL_OES_EGL_image GL_OES_EGL_image_external GL_EXT_multi_draw_arrays GL_OES_required_internalformat GL_IMG_read_format GL_IMG_texture_compression_pvrtc GL_IMG_texture_format_BGRA8888 GL_EXT_texture_format_BGRA8888 GL_OES_egl_sync GL_IMG_vertex_array_object GL_APPLE_texture_2D_limited_npot
+
+  Region undefinedRegion (this=0xb8242084, count=1)
+
+    [  0,   0,   0,   0]
+
+  orientation=0, canDraw=1
+
+  last eglSwapBuffers() time: 150.407000 us
+
+  last transaction time     : 25.630000 us
+
+  transaction-flags         : 00000000
+
+  refresh-rate              : 60.000002 fps
+
+  x-dpi                     : 160.000000
+
+  y-dpi                     : 160.000000
+
+  EGL_NATIVE_VISUAL_ID      : 5
+
+  gpu_to_cpu_unsupported    : 0
+
+  eglSwapBuffers time: 0.000000 us
+
+  transaction time: 0.000000 us
+
+VSYNC state: enabled
+
+  soft-vsync: disabled
+
+  numListeners=12,
+
+  events-delivered: 134615
+
+    0xb824c770: count=-1
+
+    0xb824d100: count=-1
+
+    0xb824d228: count=-1
+
+    0xb824d9b8: count=-1
+
+    0xb824de08: count=-1
+
+    0xb824e150: count=-1
+
+    0xb8254898: count=-1
+
+    0xb825a5e0: count=-1
+
+    0xb825d6e8: count=-1
+
+    0xb8262a90: count=-1
+
+    0xb8265460: count=-1
+
+    0xb82677a8: count=-1
+
+h/w composer state:
+
+  h/w composer present and enabled
+
+Hardware Composer state (version  1030000):
+
+  mDebugForceFakeVSync=0
+
+  Display[0] : 1280x720, xdpi=160.000000, ydpi=160.000000, refresh=16666666
+
+  numHwLayers=2, flags=00000000
+
+    type    |  handle  |   hints  |   flags  | tr | blend |  format  |          source crop            |           frame           name 
+
+------------+----------+----------+----------+----+-------+----------+---------------------------------+--------------------------------
+
+       GLES | b82614b0 | 00000000 | 00000000 | 00 | 00100 | 00000001 | [    0.0,    0.0, 1280.0,  720.0] | [    0,    0, 1280,  720] com.android.settings/com.android.settings.SubSettings
+
+  FB TARGET | b824c538 | 00000000 | 00000000 | 00 | 00105 | 00000001 | [    0.0,    0.0, 1280.0,  720.0] | [    0,    0, 1280,  720] HWC_FRAMEBUFFER_TARGET
+
+Allocated buffers:
+
+0xb8245bf8: 3600.00 KiB | 1280 (1280) x  720 |        1 | 0x00001a00
+
+0xb8247880: 3600.00 KiB | 1280 (1280) x  720 |        1 | 0x00001a00
+
+0xb824c538: 3600.00 KiB | 1280 (1280) x  720 |        1 | 0x00001a00
+
+0xb825b728: 3600.00 KiB | 1280 (1280) x  720 |        2 | 0x00000933
+
+0xb82614b0: 3600.00 KiB | 1280 (1280) x  720 |        1 | 0x00000b00
+
+0xb82691c0: 3600.00 KiB | 1280 (1280) x  720 |        1 | 0x00000b00
+
+Total allocated (estimate): 21600.00 KB
+
+IMG Graphics HAL state:
+
+  Dumping all active sync objects..
+
+    ID=425, 0xP..MFHWR=0x00000b00, WOP/WOC=0x29/0x29, ROP/ROC=0x0/0x0, ROP2/ROC2=0x0/0x0, WOC DevVA=0xef001f04, ROC DevVA=0xef001f0c, ROC2 DevVA=0xef001f14
+
+    ID=424, 0xP..MFHWR=0x00000b00, WOP/WOC=0x29/0x29, ROP/ROC=0x0/0x0, ROP2/ROC2=0x0/0x0, WOC DevVA=0xef001eb4, ROC DevVA=0xef001ebc, ROC2 DevVA=0xef001ec4
+
+    ID=69, 0xP..MFHWR=0x00000933, WOP/WOC=0x0/0x0, ROP/ROC=0x0/0x0, ROP2/ROC2=0x0/0x0, WOC DevVA=0xef0047d4, ROC DevVA=0xef0047dc, ROC2 DevVA=0xef0047e4
+
+    ID=6, 0xP..MFHWR=0x00001a00, WOP/WOC=0x2678/0x2678, ROP/ROC=0x0/0x0, ROP2/ROC2=0x2678/0x2678, WOC DevVA=0xef001734, ROC DevVA=0xef00173c, ROC2 DevVA=0xef001744
+
+    ID=3, 0xP..MFHWR=0x00001a00, WOP/WOC=0x2678/0x2678, ROP/ROC=0x0/0x0, ROP2/ROC2=0x2678/0x2678, WOC DevVA=0xef00139c, ROC DevVA=0xef0013a4, ROC2 DevVA=0xef0013ac
+
+    ID=2, 0xP..MFHWR=0x00001a00, WOP/WOC=0x2678/0x2678, ROP/ROC=0x0/0x0, ROP2/ROC2=0x2677/0x2677, WOC DevVA=0xef0012fc, ROC DevVA=0xef001304, ROC2 DevVA=0xef00130c
+
+### dmesg
+<4>[ 7582.925320] ---> GetFrequencyOffset
+
+<4>[ 7582.925339] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7582.925347] <--- GetFrequencyOffset
+
+<4>[ 7582.925365] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3384, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.028944] ---> GetFrequencyOffset
+
+<4>[ 7583.028962] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.028970] <--- GetFrequencyOffset
+
+<4>[ 7583.028988] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3385, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.099942] DRS:Aid=1, TxSuccess=1, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7583.102060] -->AsicGetTxPowerOffset
+
+<4>[ 7583.102072] <--AsicGetTxPowerOffset
+
+<4>[ 7583.102087] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7583.102098] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7583.102107] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7583.102321] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7583.130190] ---> GetFrequencyOffset
+
+<4>[ 7583.130204] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.130213] <--- GetFrequencyOffset
+
+<4>[ 7583.130230] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3386, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.232571] ---> GetFrequencyOffset
+
+<4>[ 7583.232587] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.232595] <--- GetFrequencyOffset
+
+<4>[ 7583.232612] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3387, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.335314] ---> GetFrequencyOffset
+
+<4>[ 7583.335331] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.335340] <--- GetFrequencyOffset
+
+<4>[ 7583.335357] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3388, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.437439] ---> GetFrequencyOffset
+
+<4>[ 7583.437456] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.437464] <--- GetFrequencyOffset
+
+<4>[ 7583.437481] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3389, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.540070] ---> GetFrequencyOffset
+
+<4>[ 7583.540086] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.540095] <--- GetFrequencyOffset
+
+<4>[ 7583.540112] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3390, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.603523] 80211> CFG80211_OpsStaGet ==>
+
+<4>[ 7583.603713] 80211> CFG80211_OpsSurveyGet ==>
+
+<4>[ 7583.603726] 80211> busy time = 0 0
+
+<4>[ 7583.612568] DRS:Aid=1, TxSuccess=1, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7583.644193] ---> GetFrequencyOffset
+
+<4>[ 7583.644210] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.644219] <--- GetFrequencyOffset
+
+<4>[ 7583.644236] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3391, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.744693] ---> GetFrequencyOffset
+
+<4>[ 7583.744710] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.744718] <--- GetFrequencyOffset
+
+<4>[ 7583.744736] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3392, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.847068] ---> GetFrequencyOffset
+
+<4>[ 7583.847084] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.847093] <--- GetFrequencyOffset
+
+<4>[ 7583.847109] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3393, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7583.949448] ---> GetFrequencyOffset
+
+<4>[ 7583.949468] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7583.949476] <--- GetFrequencyOffset
+
+<4>[ 7583.949494] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3394, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.052575] ---> GetFrequencyOffset
+
+<4>[ 7584.052593] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.052602] <--- GetFrequencyOffset
+
+<4>[ 7584.052620] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3395, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.112820] DRS:Aid=1, TxSuccess=9, TxRetransmit=8, TxFailCount=0 
+
+<4>[ 7584.115312] RTMPSetTimer: e33bd29c
+
+<4>[ 7584.115937] -->AsicGetTxPowerOffset
+
+<4>[ 7584.115948] <--AsicGetTxPowerOffset
+
+<4>[ 7584.115962] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7584.115972] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7584.115981] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7584.116199] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-69,pAd->OpMode=0
+
+<4>[ 7584.154947] ---> GetFrequencyOffset
+
+<4>[ 7584.154961] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.154970] <--- GetFrequencyOffset
+
+<4>[ 7584.154988] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3397, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.256580] ---> GetFrequencyOffset
+
+<4>[ 7584.256597] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.256605] <--- GetFrequencyOffset
+
+<4>[ 7584.256621] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3398, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.359694] ---> GetFrequencyOffset
+
+<4>[ 7584.359711] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.359719] <--- GetFrequencyOffset
+
+<4>[ 7584.359737] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3400, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.461446] ---> GetFrequencyOffset
+
+<4>[ 7584.461462] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.461470] <--- GetFrequencyOffset
+
+<4>[ 7584.461487] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3401, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.566444] ---> GetFrequencyOffset
+
+<4>[ 7584.566461] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.566469] <--- GetFrequencyOffset
+
+<4>[ 7584.566486] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3402, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.620070] DRS:Aid=1, TxSuccess=1, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7584.620096] DRS: TxTotalCnt <= 15, switch MCS according to RSSI (-67), RssiOffset=2
+
+<4>[ 7584.666320] ---> GetFrequencyOffset
+
+<4>[ 7584.666334] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.666343] <--- GetFrequencyOffset
+
+<4>[ 7584.666361] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3404, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.768565] ---> GetFrequencyOffset
+
+<4>[ 7584.768581] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.768589] <--- GetFrequencyOffset
+
+<4>[ 7584.768607] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3405, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.871697] ---> GetFrequencyOffset
+
+<4>[ 7584.871713] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.871721] <--- GetFrequencyOffset
+
+<4>[ 7584.871739] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3407, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7584.973446] ---> GetFrequencyOffset
+
+<4>[ 7584.973465] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7584.973473] <--- GetFrequencyOffset
+
+<4>[ 7584.973489] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3408, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.075832] ---> GetFrequencyOffset
+
+<4>[ 7585.075854] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7585.075862] <--- GetFrequencyOffset
+
+<4>[ 7585.075880] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3409, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.119950] DRS:Aid=1, TxSuccess=2, TxRetransmit=7, TxFailCount=0 
+
+<4>[ 7585.122192] -->AsicGetTxPowerOffset
+
+<4>[ 7585.122204] <--AsicGetTxPowerOffset
+
+<4>[ 7585.122218] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7585.122228] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7585.122238] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7585.122452] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-67,pAd->OpMode=0
+
+<4>[ 7585.178202] ---> GetFrequencyOffset
+
+<4>[ 7585.178218] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7585.178226] <--- GetFrequencyOffset
+
+<4>[ 7585.178244] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3410, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.280584] ---> GetFrequencyOffset
+
+<4>[ 7585.280600] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7585.280608] <--- GetFrequencyOffset
+
+<4>[ 7585.280626] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3411, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.383073] ---> GetFrequencyOffset
+
+<4>[ 7585.383089] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7585.383097] <--- GetFrequencyOffset
+
+<4>[ 7585.383114] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3412, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.485447] ---> GetFrequencyOffset
+
+<4>[ 7585.485465] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7585.485473] <--- GetFrequencyOffset
+
+<4>[ 7585.485490] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3413, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.588325] ---> GetFrequencyOffset
+
+<4>[ 7585.588343] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7585.588351] <--- GetFrequencyOffset
+
+<4>[ 7585.588368] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3414, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.632074] DRS:Aid=1, TxSuccess=1, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7585.690201] ---> GetFrequencyOffset
+
+<4>[ 7585.690217] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7585.690225] <--- GetFrequencyOffset
+
+<4>[ 7585.690243] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3415, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.792701] ---> GetFrequencyOffset
+
+<4>[ 7585.792719] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7585.792727] <--- GetFrequencyOffset
+
+<4>[ 7585.792744] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3416, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.895081] ---> GetFrequencyOffset
+
+<4>[ 7585.895098] GetFrequencyOffset: FreqOffset = 1(0x1)
+
+<4>[ 7585.895106] <--- GetFrequencyOffset
+
+<4>[ 7585.895124] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3417, SA = AA:B2:71:2B:7E:C4, frequency offset = 1, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7585.997582] ---> GetFrequencyOffset
+
+<4>[ 7585.997599] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7585.997608] <--- GetFrequencyOffset
+
+<4>[ 7585.997625] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3418, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7586.099837] ---> GetFrequencyOffset
+
+<4>[ 7586.099855] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7586.099864] <--- GetFrequencyOffset
+
+<4>[ 7586.099881] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3419, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7586.131950] DRS:Aid=1, TxSuccess=2, TxRetransmit=6, TxFailCount=0 
+
+<4>[ 7586.134070] -->AsicGetTxPowerOffset
+
+<4>[ 7586.134080] <--AsicGetTxPowerOffset
+
+<4>[ 7586.134094] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7586.134104] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7586.134114] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7586.134329] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7586.203202] ---> GetFrequencyOffset
+
+<4>[ 7586.203218] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7586.203226] <--- GetFrequencyOffset
+
+<4>[ 7586.203244] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3420, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7586.304701] ---> GetFrequencyOffset
+
+<4>[ 7586.304718] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7586.304726] <--- GetFrequencyOffset
+
+<4>[ 7586.304743] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3421, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7586.407073] ---> GetFrequencyOffset
+
+<4>[ 7586.407090] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7586.407098] <--- GetFrequencyOffset
+
+<4>[ 7586.407115] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3422, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7586.509826] ---> GetFrequencyOffset
+
+<4>[ 7586.509842] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7586.509850] <--- GetFrequencyOffset
+
+<4>[ 7586.509867] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3423, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7586.607375] 80211> CFG80211_OpsStaGet ==>
+
+<4>[ 7586.607593] 80211> CFG80211_OpsSurveyGet ==>
+
+<4>[ 7586.607607] 80211> busy time = 0 0
+
+<4>[ 7586.611856] ---> GetFrequencyOffset
+
+<4>[ 7586.611879] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7586.611887] <--- GetFrequencyOffset
+
+<4>[ 7586.611905] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3424, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7586.644082] DRS:Aid=1, TxSuccess=1, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7586.714461] ---> GetFrequencyOffset
+
+<4>[ 7586.714478] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7586.714486] <--- GetFrequencyOffset
+
+<4>[ 7586.714504] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3425, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7586.816704] ---> GetFrequencyOffset
+
+<4>[ 7586.816720] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7586.816728] <--- GetFrequencyOffset
+
+<4>[ 7586.816745] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3426, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7586.920214] ---> GetFrequencyOffset
+
+<4>[ 7586.920231] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7586.920239] <--- GetFrequencyOffset
+
+<4>[ 7586.920257] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3427, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.021459] ---> GetFrequencyOffset
+
+<4>[ 7587.021477] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.021485] <--- GetFrequencyOffset
+
+<4>[ 7587.021502] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3428, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.123968] ---> GetFrequencyOffset
+
+<4>[ 7587.123987] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.123996] <--- GetFrequencyOffset
+
+<4>[ 7587.124013] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3429, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.143952] DRS:Aid=1, TxSuccess=2, TxRetransmit=4, TxFailCount=0 
+
+<4>[ 7587.146571] RTMPSetTimer: e33bd29c
+
+<4>[ 7587.147197] -->AsicGetTxPowerOffset
+
+<4>[ 7587.147208] <--AsicGetTxPowerOffset
+
+<4>[ 7587.147221] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7587.147232] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7587.147241] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7587.147458] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7587.226334] ---> GetFrequencyOffset
+
+<4>[ 7587.226349] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.226357] <--- GetFrequencyOffset
+
+<4>[ 7587.226375] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3430, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.328704] ---> GetFrequencyOffset
+
+<4>[ 7587.328719] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.328728] <--- GetFrequencyOffset
+
+<4>[ 7587.328745] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3431, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.431205] ---> GetFrequencyOffset
+
+<4>[ 7587.431221] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.431229] <--- GetFrequencyOffset
+
+<4>[ 7587.431246] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3432, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.533456] ---> GetFrequencyOffset
+
+<4>[ 7587.533473] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.533481] <--- GetFrequencyOffset
+
+<4>[ 7587.533498] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3433, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.636959] ---> GetFrequencyOffset
+
+<4>[ 7587.636976] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.636984] <--- GetFrequencyOffset
+
+<4>[ 7587.637001] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3434, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.660079] DRS:Aid=1, TxSuccess=1, TxRetransmit=4, TxFailCount=0 
+
+<4>[ 7587.738334] ---> GetFrequencyOffset
+
+<4>[ 7587.738349] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.738357] <--- GetFrequencyOffset
+
+<4>[ 7587.738375] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3435, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.841081] ---> GetFrequencyOffset
+
+<4>[ 7587.841097] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.841105] <--- GetFrequencyOffset
+
+<4>[ 7587.841122] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3436, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7587.944090] ---> GetFrequencyOffset
+
+<4>[ 7587.944107] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7587.944115] <--- GetFrequencyOffset
+
+<4>[ 7587.944133] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3437, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.045591] ---> GetFrequencyOffset
+
+<4>[ 7588.045608] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7588.045617] <--- GetFrequencyOffset
+
+<4>[ 7588.045635] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3438, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.147968] ---> GetFrequencyOffset
+
+<4>[ 7588.147987] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7588.147995] <--- GetFrequencyOffset
+
+<4>[ 7588.148013] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3439, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.159958] DRS:Aid=1, TxSuccess=2, TxRetransmit=4, TxFailCount=0 
+
+<4>[ 7588.162202] -->AsicGetTxPowerOffset
+
+<4>[ 7588.162213] <--AsicGetTxPowerOffset
+
+<4>[ 7588.162226] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7588.162236] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7588.162245] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7588.162464] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7588.251333] ---> GetFrequencyOffset
+
+<4>[ 7588.251349] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7588.251357] <--- GetFrequencyOffset
+
+<4>[ 7588.251374] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3440, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.352708] ---> GetFrequencyOffset
+
+<4>[ 7588.352722] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7588.352730] <--- GetFrequencyOffset
+
+<4>[ 7588.352747] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3441, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.455334] ---> GetFrequencyOffset
+
+<4>[ 7588.455350] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7588.455358] <--- GetFrequencyOffset
+
+<4>[ 7588.455375] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3442, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.557583] ---> GetFrequencyOffset
+
+<4>[ 7588.557597] GetFrequencyOffset: FreqOffset = 1(0x1)
+
+<4>[ 7588.557605] <--- GetFrequencyOffset
+
+<4>[ 7588.557622] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3443, SA = AA:B2:71:2B:7E:C4, frequency offset = 1, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.659964] ---> GetFrequencyOffset
+
+<4>[ 7588.659982] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7588.659991] <--- GetFrequencyOffset
+
+<4>[ 7588.660008] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3444, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.672085] DRS:Aid=1, TxSuccess=1, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7588.762337] ---> GetFrequencyOffset
+
+<4>[ 7588.762353] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7588.762361] <--- GetFrequencyOffset
+
+<4>[ 7588.762379] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3445, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.864833] ---> GetFrequencyOffset
+
+<4>[ 7588.864849] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7588.864857] <--- GetFrequencyOffset
+
+<4>[ 7588.864875] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3446, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7588.968590] ---> GetFrequencyOffset
+
+<4>[ 7588.968607] GetFrequencyOffset: FreqOffset = 1(0x1)
+
+<4>[ 7588.968616] <--- GetFrequencyOffset
+
+<4>[ 7588.968633] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3447, SA = AA:B2:71:2B:7E:C4, frequency offset = 1, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.069593] ---> GetFrequencyOffset
+
+<4>[ 7589.069609] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.069617] <--- GetFrequencyOffset
+
+<4>[ 7589.069635] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3448, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.171976] ---> GetFrequencyOffset
+
+<4>[ 7589.171994] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.172002] <--- GetFrequencyOffset
+
+<4>[ 7589.172021] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3449, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.172213] DRS:Aid=1, TxSuccess=2, TxRetransmit=4, TxFailCount=0 
+
+<4>[ 7589.174330] -->AsicGetTxPowerOffset
+
+<4>[ 7589.174341] <--AsicGetTxPowerOffset
+
+<4>[ 7589.174354] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7589.174364] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7589.174372] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7589.174589] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7589.274466] ---> GetFrequencyOffset
+
+<4>[ 7589.274482] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.274490] <--- GetFrequencyOffset
+
+<4>[ 7589.274507] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3450, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.376836] ---> GetFrequencyOffset
+
+<4>[ 7589.376852] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.376861] <--- GetFrequencyOffset
+
+<4>[ 7589.376878] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3451, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.479341] ---> GetFrequencyOffset
+
+<4>[ 7589.479357] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.479365] <--- GetFrequencyOffset
+
+<4>[ 7589.479382] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3452, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.581712] ---> GetFrequencyOffset
+
+<4>[ 7589.581727] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.581735] <--- GetFrequencyOffset
+
+<4>[ 7589.581752] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3453, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.610842] 80211> CFG80211_OpsStaGet ==>
+
+<4>[ 7589.611027] 80211> CFG80211_OpsSurveyGet ==>
+
+<4>[ 7589.611040] 80211> busy time = 0 0
+
+<4>[ 7589.683981] ---> GetFrequencyOffset
+
+<4>[ 7589.684002] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.684011] <--- GetFrequencyOffset
+
+<4>[ 7589.684029] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3454, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.684339] DRS:Aid=1, TxSuccess=1, TxRetransmit=1, TxFailCount=0 
+
+<4>[ 7589.786462] ---> GetFrequencyOffset
+
+<4>[ 7589.786480] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.786488] <--- GetFrequencyOffset
+
+<4>[ 7589.786505] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3455, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.888712] ---> GetFrequencyOffset
+
+<4>[ 7589.888729] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.888737] <--- GetFrequencyOffset
+
+<4>[ 7589.888754] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3456, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7589.991481] ---> GetFrequencyOffset
+
+<4>[ 7589.991523] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7589.991533] <--- GetFrequencyOffset
+
+<4>[ 7589.991551] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3457, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7590.094221] ---> GetFrequencyOffset
+
+<4>[ 7590.094241] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7590.094250] <--- GetFrequencyOffset
+
+<4>[ 7590.094268] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3458, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7590.184094] DRS:Aid=1, TxSuccess=2, TxRetransmit=4, TxFailCount=0 
+
+<4>[ 7590.186710] RTMPSetTimer: e33bd29c
+
+<4>[ 7590.187334] -->AsicGetTxPowerOffset
+
+<4>[ 7590.187345] <--AsicGetTxPowerOffset
+
+<4>[ 7590.187359] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7590.187369] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7590.187378] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7590.187405] RtmpUSBNullFrameKickOut - Send NULL Frame @24 Mbps...
+
+<4>[ 7590.187614] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-67,pAd->OpMode=0
+
+<4>[ 7590.195970] ---> GetFrequencyOffset
+
+<4>[ 7590.195982] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7590.195990] <--- GetFrequencyOffset
+
+<4>[ 7590.196008] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3459, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7590.298339] ---> GetFrequencyOffset
+
+<4>[ 7590.298357] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7590.298365] <--- GetFrequencyOffset
+
+<4>[ 7590.298382] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3460, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7590.401215] ---> GetFrequencyOffset
+
+<4>[ 7590.401231] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7590.401239] <--- GetFrequencyOffset
+
+<4>[ 7590.401256] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3461, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7590.503460] ---> GetFrequencyOffset
+
+<4>[ 7590.503477] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7590.503485] <--- GetFrequencyOffset
+
+<4>[ 7590.503502] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3462, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7590.606087] ---> GetFrequencyOffset
+
+<4>[ 7590.606101] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7590.606109] <--- GetFrequencyOffset
+
+<4>[ 7590.606126] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3463, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7590.696095] DRS:Aid=1, TxSuccess=2, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7590.708087] ---> GetFrequencyOffset
+
+<4>[ 7590.708101] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7590.708109] <--- GetFrequencyOffset
+
+<4>[ 7590.708127] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3464, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7590.810844] ---> GetFrequencyOffset
+
+<4>[ 7590.810862] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7590.810871] <--- GetFrequencyOffset
+
+<4>[ 7590.810889] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3465, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7590.912846] ---> GetFrequencyOffset
+
+<4>[ 7590.912864] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7590.912872] <--- GetFrequencyOffset
+
+<4>[ 7590.912889] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3466, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.015226] ---> GetFrequencyOffset
+
+<4>[ 7591.015243] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.015252] <--- GetFrequencyOffset
+
+<4>[ 7591.015269] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3467, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.117595] ---> GetFrequencyOffset
+
+<4>[ 7591.117612] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.117621] <--- GetFrequencyOffset
+
+<4>[ 7591.117638] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3468, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.196098] DRS:Aid=1, TxSuccess=2, TxRetransmit=3, TxFailCount=0 
+
+<4>[ 7591.198213] -->AsicGetTxPowerOffset
+
+<4>[ 7591.198224] <--AsicGetTxPowerOffset
+
+<4>[ 7591.198237] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7591.198248] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7591.198257] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7591.198475] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7591.219970] ---> GetFrequencyOffset
+
+<4>[ 7591.219984] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.219992] <--- GetFrequencyOffset
+
+<4>[ 7591.220010] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3469, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.322468] ---> GetFrequencyOffset
+
+<4>[ 7591.322484] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.322492] <--- GetFrequencyOffset
+
+<4>[ 7591.322509] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3470, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.425345] ---> GetFrequencyOffset
+
+<4>[ 7591.425360] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.425368] <--- GetFrequencyOffset
+
+<4>[ 7591.425386] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3471, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.527221] ---> GetFrequencyOffset
+
+<4>[ 7591.527237] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.527245] <--- GetFrequencyOffset
+
+<4>[ 7591.527262] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3472, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.629718] ---> GetFrequencyOffset
+
+<4>[ 7591.629733] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.629741] <--- GetFrequencyOffset
+
+<4>[ 7591.629759] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3473, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.708098] DRS:Aid=1, TxSuccess=1, TxRetransmit=3, TxFailCount=0 
+
+<4>[ 7591.733468] ---> GetFrequencyOffset
+
+<4>[ 7591.733483] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.733491] <--- GetFrequencyOffset
+
+<4>[ 7591.733508] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3474, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.834469] ---> GetFrequencyOffset
+
+<4>[ 7591.834484] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.834492] <--- GetFrequencyOffset
+
+<4>[ 7591.834510] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3475, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7591.937227] ---> GetFrequencyOffset
+
+<4>[ 7591.937244] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7591.937252] <--- GetFrequencyOffset
+
+<4>[ 7591.937269] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3476, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.039352] ---> GetFrequencyOffset
+
+<4>[ 7592.039370] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7592.039378] <--- GetFrequencyOffset
+
+<4>[ 7592.039396] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3477, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.141730] ---> GetFrequencyOffset
+
+<4>[ 7592.141751] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7592.141759] <--- GetFrequencyOffset
+
+<4>[ 7592.141777] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3478, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.208101] DRS:Aid=1, TxSuccess=2, TxRetransmit=4, TxFailCount=0 
+
+<4>[ 7592.208132] ---> FrequencyCalibration
+
+<4>[ 7592.208145] FrequencyCalibration: AdaptiveFreqOffset = 102, LatestFreqOffsetOverBeacon = 2, bApproachFrequency = 0
+
+<4>[ 7592.208154] <--- FrequencyCalibration
+
+<4>[ 7592.213716] -->AsicGetTxPowerOffset
+
+<4>[ 7592.213728] <--AsicGetTxPowerOffset
+
+<4>[ 7592.213742] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7592.213752] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7592.213761] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7592.213979] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7592.244097] ---> GetFrequencyOffset
+
+<4>[ 7592.244111] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7592.244119] <--- GetFrequencyOffset
+
+<4>[ 7592.244137] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3479, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.346471] ---> GetFrequencyOffset
+
+<4>[ 7592.346487] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7592.346495] <--- GetFrequencyOffset
+
+<4>[ 7592.346513] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3480, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.448849] ---> GetFrequencyOffset
+
+<4>[ 7592.448865] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7592.448874] <--- GetFrequencyOffset
+
+<4>[ 7592.448891] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3481, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.551474] ---> GetFrequencyOffset
+
+<4>[ 7592.551489] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7592.551497] <--- GetFrequencyOffset
+
+<4>[ 7592.551514] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3482, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.612459] 80211> CFG80211_OpsStaGet ==>
+
+<4>[ 7592.612646] 80211> CFG80211_OpsSurveyGet ==>
+
+<4>[ 7592.612659] 80211> busy time = 0 0
+
+<4>[ 7592.653731] ---> GetFrequencyOffset
+
+<4>[ 7592.653748] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7592.653756] <--- GetFrequencyOffset
+
+<4>[ 7592.653774] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3483, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.724115] DRS:Aid=1, TxSuccess=1, TxRetransmit=3, TxFailCount=0 
+
+<4>[ 7592.756102] ---> GetFrequencyOffset
+
+<4>[ 7592.756117] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7592.756125] <--- GetFrequencyOffset
+
+<4>[ 7592.756143] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3484, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.858484] ---> GetFrequencyOffset
+
+<4>[ 7592.858499] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7592.858507] <--- GetFrequencyOffset
+
+<4>[ 7592.858524] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3485, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7592.961104] ---> GetFrequencyOffset
+
+<4>[ 7592.961122] GetFrequencyOffset: FreqOffset = 1(0x1)
+
+<4>[ 7592.961130] <--- GetFrequencyOffset
+
+<4>[ 7592.961147] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3486, SA = AA:B2:71:2B:7E:C4, frequency offset = 1, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.063488] ---> GetFrequencyOffset
+
+<4>[ 7593.063505] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.063516] <--- GetFrequencyOffset
+
+<4>[ 7593.063534] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3487, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.165606] ---> GetFrequencyOffset
+
+<4>[ 7593.165622] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.165630] <--- GetFrequencyOffset
+
+<4>[ 7593.165648] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3488, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.224101] DRS:Aid=1, TxSuccess=2, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7593.226723] RTMPSetTimer: e33bd29c
+
+<4>[ 7593.227346] -->AsicGetTxPowerOffset
+
+<4>[ 7593.227357] <--AsicGetTxPowerOffset
+
+<4>[ 7593.227370] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7593.227380] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7593.227389] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7593.227608] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7593.268977] ---> GetFrequencyOffset
+
+<4>[ 7593.268991] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.268999] <--- GetFrequencyOffset
+
+<4>[ 7593.269016] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3489, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.371475] ---> GetFrequencyOffset
+
+<4>[ 7593.371491] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.371499] <--- GetFrequencyOffset
+
+<4>[ 7593.371516] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3490, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.472976] ---> GetFrequencyOffset
+
+<4>[ 7593.472992] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.473000] <--- GetFrequencyOffset
+
+<4>[ 7593.473018] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3491, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.575607] ---> GetFrequencyOffset
+
+<4>[ 7593.575624] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.575632] <--- GetFrequencyOffset
+
+<4>[ 7593.575649] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3492, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.677851] ---> GetFrequencyOffset
+
+<4>[ 7593.677866] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.677875] <--- GetFrequencyOffset
+
+<4>[ 7593.677892] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3493, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.740231] DRS:Aid=1, TxSuccess=2, TxRetransmit=5, TxFailCount=0 
+
+<4>[ 7593.780105] ---> GetFrequencyOffset
+
+<4>[ 7593.780119] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.780127] <--- GetFrequencyOffset
+
+<4>[ 7593.780145] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3494, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.882859] ---> GetFrequencyOffset
+
+<4>[ 7593.882876] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.882884] <--- GetFrequencyOffset
+
+<4>[ 7593.882902] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3495, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7593.986730] ---> GetFrequencyOffset
+
+<4>[ 7593.986747] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7593.986755] <--- GetFrequencyOffset
+
+<4>[ 7593.986773] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3496, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7594.087237] ---> GetFrequencyOffset
+
+<4>[ 7594.087256] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7594.087264] <--- GetFrequencyOffset
+
+<4>[ 7594.087281] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3497, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7594.189734] ---> GetFrequencyOffset
+
+<4>[ 7594.189751] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7594.189760] <--- GetFrequencyOffset
+
+<4>[ 7594.189778] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3498, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7594.240107] DRS:Aid=1, TxSuccess=1, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7594.242350] -->AsicGetTxPowerOffset
+
+<4>[ 7594.242361] <--AsicGetTxPowerOffset
+
+<4>[ 7594.242374] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7594.242384] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7594.242394] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7594.242610] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7594.292108] ---> GetFrequencyOffset
+
+<4>[ 7594.292123] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7594.292131] <--- GetFrequencyOffset
+
+<4>[ 7594.292148] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3499, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7594.394482] ---> GetFrequencyOffset
+
+<4>[ 7594.394498] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7594.394506] <--- GetFrequencyOffset
+
+<4>[ 7594.394523] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3500, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7594.497230] ---> GetFrequencyOffset
+
+<4>[ 7594.497245] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7594.497253] <--- GetFrequencyOffset
+
+<4>[ 7594.497270] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3501, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7594.599482] ---> GetFrequencyOffset
+
+<4>[ 7594.599498] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7594.599506] <--- GetFrequencyOffset
+
+<4>[ 7594.599523] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3502, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7594.701734] ---> GetFrequencyOffset
+
+<4>[ 7594.701750] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7594.701759] <--- GetFrequencyOffset
+
+<4>[ 7594.701776] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3503, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7594.753234] DRS:Aid=1, TxSuccess=2, TxRetransmit=4, TxFailCount=0 
+
+<4>[ 7594.804111] ---> GetFrequencyOffset
+
+<4>[ 7594.804125] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7594.804133] <--- GetFrequencyOffset
+
+<4>[ 7594.804151] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3504, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7594.907611] ---> GetFrequencyOffset
+
+<4>[ 7594.907628] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7594.907636] <--- GetFrequencyOffset
+
+<4>[ 7594.907653] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3505, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.009365] ---> GetFrequencyOffset
+
+<4>[ 7595.009380] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.009389] <--- GetFrequencyOffset
+
+<4>[ 7595.009406] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3506, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.111373] ---> GetFrequencyOffset
+
+<4>[ 7595.111391] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.111399] <--- GetFrequencyOffset
+
+<4>[ 7595.111416] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3507, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.214238] ---> GetFrequencyOffset
+
+<4>[ 7595.214256] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.214264] <--- GetFrequencyOffset
+
+<4>[ 7595.214282] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3508, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.252111] DRS:Aid=1, TxSuccess=1, TxRetransmit=1, TxFailCount=0 
+
+<4>[ 7595.254228] -->AsicGetTxPowerOffset
+
+<4>[ 7595.254239] <--AsicGetTxPowerOffset
+
+<4>[ 7595.254253] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7595.254264] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7595.254273] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7595.254490] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-67,pAd->OpMode=0
+
+<4>[ 7595.316117] ---> GetFrequencyOffset
+
+<4>[ 7595.316132] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.316141] <--- GetFrequencyOffset
+
+<4>[ 7595.316158] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3509, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.418488] ---> GetFrequencyOffset
+
+<4>[ 7595.418504] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.418512] <--- GetFrequencyOffset
+
+<4>[ 7595.418529] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3510, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.521235] ---> GetFrequencyOffset
+
+<4>[ 7595.521252] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.521260] <--- GetFrequencyOffset
+
+<4>[ 7595.521277] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3511, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.616305] 80211> CFG80211_OpsStaGet ==>
+
+<4>[ 7595.616493] 80211> CFG80211_OpsSurveyGet ==>
+
+<4>[ 7595.616508] 80211> busy time = 0 0
+
+<4>[ 7595.623367] ---> GetFrequencyOffset
+
+<4>[ 7595.623380] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.623388] <--- GetFrequencyOffset
+
+<4>[ 7595.623405] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3512, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.725737] ---> GetFrequencyOffset
+
+<4>[ 7595.725755] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.725763] <--- GetFrequencyOffset
+
+<4>[ 7595.725780] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3513, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.760113] DRS:Aid=1, TxSuccess=1, TxRetransmit=1, TxFailCount=0 
+
+<4>[ 7595.828243] ---> GetFrequencyOffset
+
+<4>[ 7595.828259] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.828268] <--- GetFrequencyOffset
+
+<4>[ 7595.828285] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3514, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7595.930495] ---> GetFrequencyOffset
+
+<4>[ 7595.930512] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7595.930520] <--- GetFrequencyOffset
+
+<4>[ 7595.930537] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3515, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.032995] ---> GetFrequencyOffset
+
+<4>[ 7596.033012] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.033020] <--- GetFrequencyOffset
+
+<4>[ 7596.033038] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3516, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.135370] ---> GetFrequencyOffset
+
+<4>[ 7596.135389] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.135398] <--- GetFrequencyOffset
+
+<4>[ 7596.135415] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3517, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.237869] ---> GetFrequencyOffset
+
+<4>[ 7596.237889] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.237897] <--- GetFrequencyOffset
+
+<4>[ 7596.237915] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3518, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.260112] DRS:Aid=1, TxSuccess=2, TxRetransmit=6, TxFailCount=0 
+
+<4>[ 7596.263606] RTMPSetTimer: e33bd29c
+
+<4>[ 7596.264232] -->AsicGetTxPowerOffset
+
+<4>[ 7596.264242] <--AsicGetTxPowerOffset
+
+<4>[ 7596.264255] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7596.264265] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7596.264275] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7596.264586] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-67,pAd->OpMode=0
+
+<4>[ 7596.340119] ---> GetFrequencyOffset
+
+<4>[ 7596.340134] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.340142] <--- GetFrequencyOffset
+
+<4>[ 7596.340159] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3519, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.442618] ---> GetFrequencyOffset
+
+<4>[ 7596.442634] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.442642] <--- GetFrequencyOffset
+
+<4>[ 7596.442659] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3520, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.545363] ---> GetFrequencyOffset
+
+<4>[ 7596.545378] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.545386] <--- GetFrequencyOffset
+
+<4>[ 7596.545403] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3521, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.647493] ---> GetFrequencyOffset
+
+<4>[ 7596.647509] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.647517] <--- GetFrequencyOffset
+
+<4>[ 7596.647534] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3522, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.750242] ---> GetFrequencyOffset
+
+<4>[ 7596.750259] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.750267] <--- GetFrequencyOffset
+
+<4>[ 7596.750284] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3523, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.772115] DRS:Aid=1, TxSuccess=1, TxRetransmit=3, TxFailCount=0 
+
+<4>[ 7596.852495] ---> GetFrequencyOffset
+
+<4>[ 7596.852511] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.852519] <--- GetFrequencyOffset
+
+<4>[ 7596.852536] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3524, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7596.954750] ---> GetFrequencyOffset
+
+<4>[ 7596.954767] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7596.954775] <--- GetFrequencyOffset
+
+<4>[ 7596.954793] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3525, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.057005] ---> GetFrequencyOffset
+
+<4>[ 7597.057022] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7597.057030] <--- GetFrequencyOffset
+
+<4>[ 7597.057048] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3526, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.159382] ---> GetFrequencyOffset
+
+<4>[ 7597.159402] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7597.159410] <--- GetFrequencyOffset
+
+<4>[ 7597.159428] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3527, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.261876] ---> GetFrequencyOffset
+
+<4>[ 7597.261894] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7597.261902] <--- GetFrequencyOffset
+
+<4>[ 7597.261920] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3528, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.272240] DRS:Aid=1, TxSuccess=2, TxRetransmit=3, TxFailCount=0 
+
+<4>[ 7597.274486] -->AsicGetTxPowerOffset
+
+<4>[ 7597.274498] <--AsicGetTxPowerOffset
+
+<4>[ 7597.274511] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7597.274521] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7597.274530] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7597.274747] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7597.364620] ---> GetFrequencyOffset
+
+<4>[ 7597.364635] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7597.364643] <--- GetFrequencyOffset
+
+<4>[ 7597.364660] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3529, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.466616] ---> GetFrequencyOffset
+
+<4>[ 7597.466632] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7597.466640] <--- GetFrequencyOffset
+
+<4>[ 7597.466657] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3530, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.569242] ---> GetFrequencyOffset
+
+<4>[ 7597.569258] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7597.569266] <--- GetFrequencyOffset
+
+<4>[ 7597.569283] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3531, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.671372] ---> GetFrequencyOffset
+
+<4>[ 7597.671387] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7597.671395] <--- GetFrequencyOffset
+
+<4>[ 7597.671413] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3532, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.773874] ---> GetFrequencyOffset
+
+<4>[ 7597.773892] GetFrequencyOffset: FreqOffset = 1(0x1)
+
+<4>[ 7597.773900] <--- GetFrequencyOffset
+
+<4>[ 7597.773918] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3533, SA = AA:B2:71:2B:7E:C4, frequency offset = 1, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.784118] DRS:Aid=1, TxSuccess=1, TxRetransmit=1, TxFailCount=0 
+
+<4>[ 7597.876251] ---> GetFrequencyOffset
+
+<4>[ 7597.876268] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7597.876277] <--- GetFrequencyOffset
+
+<4>[ 7597.876294] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3534, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7597.978625] ---> GetFrequencyOffset
+
+<4>[ 7597.978642] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7597.978650] <--- GetFrequencyOffset
+
+<4>[ 7597.978668] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3535, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7598.081130] ---> GetFrequencyOffset
+
+<4>[ 7598.081149] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7598.081157] <--- GetFrequencyOffset
+
+<4>[ 7598.081175] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3536, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7598.183523] ---> GetFrequencyOffset
+
+<4>[ 7598.183540] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7598.183548] <--- GetFrequencyOffset
+
+<4>[ 7598.183566] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3537, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7598.284125] DRS:Aid=1, TxSuccess=2, TxRetransmit=3, TxFailCount=0 
+
+<4>[ 7598.286242] -->AsicGetTxPowerOffset
+
+<4>[ 7598.286254] <--AsicGetTxPowerOffset
+
+<4>[ 7598.286267] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7598.286277] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7598.286286] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7598.286365] ---> GetFrequencyOffset
+
+<4>[ 7598.286377] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7598.286385] <--- GetFrequencyOffset
+
+<4>[ 7598.286402] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3538, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7598.286496] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-66,pAd->OpMode=0
+
+<4>[ 7598.388251] ---> GetFrequencyOffset
+
+<4>[ 7598.388266] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7598.388275] <--- GetFrequencyOffset
+
+<4>[ 7598.388292] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3539, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7598.491370] ---> GetFrequencyOffset
+
+<4>[ 7598.491386] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7598.491394] <--- GetFrequencyOffset
+
+<4>[ 7598.491411] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3540, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7598.592998] ---> GetFrequencyOffset
+
+<4>[ 7598.593013] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7598.593021] <--- GetFrequencyOffset
+
+<4>[ 7598.593038] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3541, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7598.620158] 80211> CFG80211_OpsStaGet ==>
+
+<4>[ 7598.620359] 80211> CFG80211_OpsSurveyGet ==>
+
+<4>[ 7598.620373] 80211> busy time = 0 0
+
+<4>[ 7598.696126] ---> GetFrequencyOffset
+
+<4>[ 7598.696144] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7598.696152] <--- GetFrequencyOffset
+
+<4>[ 7598.696170] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3542, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7598.796125] DRS:Aid=1, TxSuccess=1, TxRetransmit=3, TxFailCount=0 
+
+<4>[ 7598.798118] ---> GetFrequencyOffset
+
+<4>[ 7598.798129] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7598.798137] <--- GetFrequencyOffset
+
+<4>[ 7598.798154] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3543, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7598.900502] ---> GetFrequencyOffset
+
+<4>[ 7598.900521] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7598.900530] <--- GetFrequencyOffset
+
+<4>[ 7598.900548] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3544, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.002766] ---> GetFrequencyOffset
+
+<4>[ 7599.002784] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.002792] <--- GetFrequencyOffset
+
+<4>[ 7599.002809] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3545, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.105000] ---> GetFrequencyOffset
+
+<4>[ 7599.105018] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.105026] <--- GetFrequencyOffset
+
+<4>[ 7599.105044] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3546, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.207518] ---> GetFrequencyOffset
+
+<4>[ 7599.207554] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.207563] <--- GetFrequencyOffset
+
+<4>[ 7599.207580] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3547, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.296129] DRS:Aid=1, TxSuccess=2, TxRetransmit=6, TxFailCount=0 
+
+<4>[ 7599.298747] RTMPSetTimer: e33bd29c
+
+<4>[ 7599.299369] -->AsicGetTxPowerOffset
+
+<4>[ 7599.299379] <--AsicGetTxPowerOffset
+
+<4>[ 7599.299392] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7599.299402] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7599.299412] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7599.299632] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-65,pAd->OpMode=0
+
+<4>[ 7599.309877] ---> GetFrequencyOffset
+
+<4>[ 7599.309889] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.309897] <--- GetFrequencyOffset
+
+<4>[ 7599.309915] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3548, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.412379] ---> GetFrequencyOffset
+
+<4>[ 7599.412396] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.412405] <--- GetFrequencyOffset
+
+<4>[ 7599.412422] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3549, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.514754] ---> GetFrequencyOffset
+
+<4>[ 7599.514769] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.514777] <--- GetFrequencyOffset
+
+<4>[ 7599.514794] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3550, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.617121] ---> GetFrequencyOffset
+
+<4>[ 7599.617137] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.617145] <--- GetFrequencyOffset
+
+<4>[ 7599.617162] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3551, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.719497] ---> GetFrequencyOffset
+
+<4>[ 7599.719512] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.719520] <--- GetFrequencyOffset
+
+<4>[ 7599.719537] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3552, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.808127] DRS:Aid=1, TxSuccess=1, TxRetransmit=2, TxFailCount=0 
+
+<4>[ 7599.822124] ---> GetFrequencyOffset
+
+<4>[ 7599.822138] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.822146] <--- GetFrequencyOffset
+
+<4>[ 7599.822163] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3553, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7599.924258] ---> GetFrequencyOffset
+
+<4>[ 7599.924275] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7599.924284] <--- GetFrequencyOffset
+
+<4>[ 7599.924301] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3554, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7600.027259] ---> GetFrequencyOffset
+
+<4>[ 7600.027279] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7600.027287] <--- GetFrequencyOffset
+
+<4>[ 7600.027304] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3555, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7600.129013] ---> GetFrequencyOffset
+
+<4>[ 7600.129032] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7600.129040] <--- GetFrequencyOffset
+
+<4>[ 7600.129057] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3556, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7600.231635] ---> GetFrequencyOffset
+
+<4>[ 7600.231655] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7600.231664] <--- GetFrequencyOffset
+
+<4>[ 7600.231682] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3557, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7600.308885] DRS:Aid=1, TxSuccess=22, TxRetransmit=37, TxFailCount=0 
+
+<4>[ 7600.311257] -->AsicGetTxPowerOffset
+
+<4>[ 7600.311270] <--AsicGetTxPowerOffset
+
+<4>[ 7600.311284] AsicAdjustTxPower: DeltaPwr=0, TotalDeltaPower=0, TxAgcCompensate=0, DeltaPowerByBbpR1=0
+
+<4>[ 7600.311295] AsicCompensatePowerViaBBP: <Before BBP R1> TotalDeltaPower = 0 dBm
+
+<4>[ 7600.311304] Forced to disable TemperatureCompensation when DynaPDEnable=1.
+
+<4>[ 7600.311331] RtmpUSBNullFrameKickOut - Send NULL Frame @24 Mbps...
+
+<4>[ 7600.311536] 2[MT7601_get_rssi]:StaCount=0,Avg Rssi=-69,pAd->OpMode=0
+
+<4>[ 7600.333886] ---> GetFrequencyOffset
+
+<4>[ 7600.333906] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7600.333914] <--- GetFrequencyOffset
+
+<4>[ 7600.333932] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3558, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7600.436652] ---> GetFrequencyOffset
+
+<4>[ 7600.436673] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7600.436682] <--- GetFrequencyOffset
+
+<4>[ 7600.436700] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3559, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7600.538761] ---> GetFrequencyOffset
+
+<4>[ 7600.538781] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7600.538789] <--- GetFrequencyOffset
+
+<4>[ 7600.538806] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3560, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7600.641009] ---> GetFrequencyOffset
+
+<4>[ 7600.641027] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7600.641035] <--- GetFrequencyOffset
+
+<4>[ 7600.641053] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3561, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+
+<4>[ 7600.743526] ---> GetFrequencyOffset
+
+<4>[ 7600.743549] GetFrequencyOffset: FreqOffset = 2(0x2)
+
+<4>[ 7600.743557] <--- GetFrequencyOffset
+
+<4>[ 7600.743575] STAHandleRxDonePacket: Beacon, CRC error = 0, pHeader->Sequence = 3562, SA = AA:B2:71:2B:7E:C4, frequency offset = 2, MCS = 0, BW = 0 PHYMODE = 0
+

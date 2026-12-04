@@ -451,11 +451,14 @@ private final List<Track> tracks = new ArrayList<Track>();
      list = new ListView(this) {
          @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
              // Fluxo pedido: selecionar faixa -> OK -> controles da música.
-             // Antes o DOWN da lista seguia para o primeiro card de "Continue
-             // ouvindo" (religado por rebuildRecommendations), e o usuário não
-             // conseguia mexer no player depois de escolher a faixa.
+             // Intercepta APENAS o DOWN no ÚLTIMO item (o ListView da API 19
+             // consome a tecla sem sair da lista): entrega o foco ao player.
+             // Sem a condição de último item, TODO DOWN sequestrava o foco e a
+             // biblioteca ficava inavegável com o controle.
              if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && getCount() > 0
-                     && getSelectedItemPosition() >= 0 && playbackToggle != null) {
+                     && getSelectedItemPosition() >= 0
+                     && getSelectedItemPosition() == getCount() - 1
+                     && playbackToggle != null) {
                  playbackToggle.requestFocus();
                  return true;
              }
@@ -513,7 +516,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      // último card nunca encosta/corta na borda), fade nas bordas e o scroll
      // pode passar da área útil durante o movimento (clipToPadding false).
      recommendations.setClipToPadding(false);
-     recommendations.setHorizontalFadingEdgeEnabled(true);
+     recommendations.setHorizontalFadingEdgeEnabled(false); // [beam] remove sombra/fade fixa a direita
      recommendations.setFadingEdgeLength(dp(18));
      recommendations.setPadding(0, 0, dp(48), 0);
      recommendationRow = new LinearLayout(this);
@@ -2826,6 +2829,13 @@ private final List<Track> tracks = new ArrayList<Track>();
      return super.onKeyDown(keyCode, event);
  }
  @Override public boolean dispatchKeyEvent(KeyEvent event) {
+     // REV14: X/Y/C do controle não podem escapar para o TvManagerService (senão
+     // a TV volta ao launcher original). Consumimos antes de qualquer mapeamento.
+     int raw = event.getKeyCode();
+     if (raw == KeyEvent.KEYCODE_BUTTON_X || raw == KeyEvent.KEYCODE_BUTTON_Y
+             || raw == KeyEvent.KEYCODE_BUTTON_C) {
+         return true;
+     }
      event = mapGamepadKey(event);
      // REV11: seta segurada nao dispara rajada (Home e player usam o mesmo limite).
      // Na busca o repeat nativo e preservado para o cursor do texto.
@@ -2885,7 +2895,6 @@ private final List<Track> tracks = new ArrayList<Track>();
                 : code == KeyEvent.KEYCODE_BUTTON_B ? KeyEvent.KEYCODE_BACK
                 : code == KeyEvent.KEYCODE_BUTTON_SELECT ? KeyEvent.KEYCODE_BACK
                 : code == KeyEvent.KEYCODE_BUTTON_START ? KeyEvent.KEYCODE_MENU
-                : code == KeyEvent.KEYCODE_BUTTON_X ? KeyEvent.KEYCODE_MENU
                 : code == KeyEvent.KEYCODE_BUTTON_L1 ? KeyEvent.KEYCODE_VOLUME_DOWN
                 : code == KeyEvent.KEYCODE_BUTTON_R1 ? KeyEvent.KEYCODE_VOLUME_UP : code;
      if (mapped == code) return event;
@@ -2897,8 +2906,8 @@ private final List<Track> tracks = new ArrayList<Track>();
  /** Primeiro disparo e repeticao do stick/gamepad no player.
   *  Mais lento que antes (450/320): o stick do firmware dispara variacoes
   *  demais e o foco saltava dois itens por movimento. */
- private static final long PAD_AXIS_FIRST_DELAY_MS = 600L;
- private static final long PAD_AXIS_REPEAT_MS = 520L;
+ private static final long PAD_AXIS_FIRST_DELAY_MS = 750L;
+ private static final long PAD_AXIS_REPEAT_MS = 650L;
 
  private int padAxisX = 0;
  private int padAxisY = 0;

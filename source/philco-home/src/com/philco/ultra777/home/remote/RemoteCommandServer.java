@@ -61,7 +61,8 @@ final class RemoteCommandServer implements Runnable {
     private static final long MAX_UPLOAD_BYTES = 250L * 1024L * 1024L;
     private static final int MAX_HEADER_BYTES = 16384;
     private static final int MAX_FORM_BYTES = 65536;
-    private static final int INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
+    // Desliga a Central Remota apos 7 horas sem atividade (pedido do dono; antes 30 min).
+    private static final int INACTIVITY_TIMEOUT_MS = 7 * 60 * 60 * 1000;
     private static final int CHECK_INTERVAL_MS = 10000;
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final long LOCKOUT_MS = 60000L;
@@ -175,7 +176,10 @@ final class RemoteCommandServer implements Runnable {
             Socket socket = null;
             try {
                 socket = server.accept();
-                socket.setSoTimeout(60000);
+                // [vibe] Servidor single-threaded: um cliente lento segura o loop
+                // inteiro. 8s basta para qualquer cliente LAN legítimo e limita
+                // a janela de slowloris antes do PIN (revisão 27/11, item ALTO).
+                socket.setSoTimeout(8000);
                 handle(socket);
             } catch (java.net.SocketTimeoutException ignored) {
             } catch (Exception error) {
@@ -287,6 +291,7 @@ final class RemoteCommandServer implements Runnable {
         if ("/api/volume".equals(path) && "POST".equals(method)) return setVolume(form);
         if ("/api/mute".equals(path) && "POST".equals(method)) return setMute(form);
         if ("/api/playback".equals(path) && "POST".equals(method)) return playback(form);
+        if ("/api/seek".equals(path) && "POST".equals(method)) return seek(form);
         if ("/api/play".equals(path) && "POST".equals(method)) return playTrack(form);
         if ("/api/delete".equals(path) && "POST".equals(method)) return deleteFiles(form);
         if ("/api/move".equals(path) && "POST".equals(method)) return moveFiles(form);
@@ -356,6 +361,9 @@ final class RemoteCommandServer implements Runnable {
         PlaybackState state = PlayerStateRepository.get().getState();
         out.put("track", state != null && state.track != null ? state.track.title : "");
         out.put("playback", state == null ? "IDLE" : state.status.name());
+        // Posicao/duracao da faixa para o painel mostrar o tempo e validar o seek.
+        out.put("positionMs", state == null ? 0 : state.positionMs);
+        out.put("durationMs", state == null ? 0 : state.durationMs);
         return out;
     }
 
@@ -519,6 +527,21 @@ final class RemoteCommandServer implements Runnable {
         return ok();
     }
 
+    private JSONObject seek(Map<String, String> form) throws Exception {
+        final int deltaMs = parseInt(form.get("delta"), 0);
+        if (deltaMs == 0) return jsonError("Delta invalido");
+        runWithPlayer(new Runnable() {
+            @Override public void run() {
+                if (player == null) return;
+                PlaybackState state = player.getState();
+                if (state == null || state.track == null || state.durationMs <= 0) return;
+                int target = Math.max(0, Math.min(state.durationMs, state.positionMs + deltaMs));
+                player.seekTo(target);
+            }
+        });
+        return ok();
+    }
+
     private JSONObject playTrack(Map<String, String> form) throws Exception {
         final long id = parseLong(form.get("id"), -1L);
         if (id < 0) return jsonError("Faixa invalida");
@@ -567,17 +590,29 @@ final class RemoteCommandServer implements Runnable {
         if (destination == null) return jsonError("Destino invalido");
         if (!destination.exists() && !destination.mkdirs()) return jsonError("Nao foi possivel criar a pasta de destino");
         String[] paths = splitList(form.get("paths"));
+        String destinationPath = destination.getCanonicalPath();
         int moved = 0;
+        int alreadyThere = 0;
         for (String path : paths) {
             File source = new File(path);
             if (!isDeletable(source)) continue;
+            File sourceParent = source.getParentFile();
+            // Mover para a propria pasta nao deve renomear o arquivo: sem esta
+            // guarda, o alvo existia (era o proprio arquivo) e o uniqueFile()
+            // gerava " (2)" a cada clique em Mover (ex.: "nome (2) (2).txt").
+            if (sourceParent != null && sourceParent.getCanonicalPath().equals(destinationPath)) {
+                alreadyThere++;
+                continue;
+            }
             File target = new File(destination, source.getName());
             if (target.exists()) target = uniqueFile(destination, source.getName());
             if (source.renameTo(target)) moved++;
         }
         JSONObject out = ok();
         out.put("moved", moved);
-        out.put("message", moved + " arquivo(s) movido(s)");
+        out.put("alreadyThere", alreadyThere);
+        out.put("message", moved + " arquivo(s) movido(s)"
+                + (alreadyThere > 0 ? " (" + alreadyThere + " ja estava(m) no destino)" : ""));
         return out;
     }
 
@@ -1013,9 +1048,17 @@ final class RemoteCommandServer implements Runnable {
                 + "<label>Volume da TV <span id='volLabel'></span></label>"
                 + "<input id='vol' type='range' min='0' max='100'>"
                 + "<div class='row' style='margin-top:10px'><button id='mute' class='sec'>Mudo</button>"
+                + "<button class='sec' onclick='playback(\"previous\")'>Anterior</button>"
                 + "<button class='sec' onclick='playback(\"pause\")'>Pausar</button>"
                 + "<button class='sec' onclick='playback(\"resume\")'>Retomar</button>"
                 + "<button class='sec' onclick='playback(\"next\")'>Proxima</button></div>"
+                + "<div class='row' style='margin-top:8px'>"
+                + "<button class='sec' onclick='seek(-30000)'>-30s</button>"
+                + "<button class='sec' onclick='seek(-10000)'>-10s</button>"
+                + "<button class='sec' onclick='seek(-5000)'>-5s</button>"
+                + "<button class='sec' onclick='seek(5000)'>+5s</button>"
+                + "<button class='sec' onclick='seek(10000)'>+10s</button>"
+                + "<button class='sec' onclick='seek(30000)'>+30s</button></div>"
                 + "<div id='now' class='sub' style='margin:10px 0 0'></div></div>"
                 + "<div class='card'><h2>Armazenamento</h2><div id='storage'></div></div>"
                 + "<div class='card'><h2>Musicas</h2><div id='tracks' class='list'></div>"
@@ -1106,6 +1149,7 @@ final class RemoteCommandServer implements Runnable {
                 + "var d=document.getElementById('dest').value;"
                 + "post('/api/move','paths='+encodeURIComponent(paths)+'&dest='+d).then(refresh).catch(function(e){status(e.message);});}"
                 + "function playback(a){post('/api/playback','action='+a).then(refresh).catch(function(e){status(e.message);});}"
+                + "function seek(ms){post('/api/seek','delta='+ms).then(refresh).catch(function(e){status(e.message);});}"
                 + "function power(a){var words={standby:'STANDBY',reboot:'REINICIAR',shutdown:'DESLIGAR'};"
                 + "if(!confirm('Confirmar '+a+' da TV?'))return;var w=words[a];"
                 + "var c=prompt('Digite '+w+' para confirmar:');if(c!==w)return;"

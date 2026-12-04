@@ -1,0 +1,27 @@
+{
+  "status": "CONFIRMED",
+  "timestamp": "2026-11-20 04:58:03",
+  "source": "C:\\PhilcoOS\\extracted\\factory_baseline\\system",
+  "destination": "C:\\PhilcoOS\\build\\system_stage",
+  "directory_count": {
+    "source": 172,
+    "destination": 172,
+    "match": true
+  },
+  "regular_file_count": {
+    "source": 1628,
+    "destination": 1628
+  },
+  "symlink_count": {
+    "source": 317,
+    "destination": 317
+  },
+  "missing_files": [],
+  "extra_files": [],
+  "size_mismatches": [],
+  "hash_mismatches": [],
+  "missing_symlinks": [],
+  "extra_symlinks": [],
+  "symlink_target_mismatches": [],
+  "case_collisions_verified": "8/8"
+}

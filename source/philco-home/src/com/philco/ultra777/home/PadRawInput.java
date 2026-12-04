@@ -124,7 +124,7 @@ public final class PadRawInput {
     // entregam repeats muito rápidos (~50 ms) e o foco "voa" na Home e no
     // player. Aqui um repeat só é aceito a cada KEY_REPEAT_MIN_MS; o primeiro
     // toque nunca é atrasado. Não interfere em OK, VOLTAR, volume ou mídia.
-    private static final long KEY_REPEAT_MIN_MS = 250L;
+    private static final long KEY_REPEAT_MIN_MS = 400L;
     private static int lastRepeatKey = 0;
     private static long lastRepeatAt = 0L;
 

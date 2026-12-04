@@ -59,6 +59,16 @@ final class Tls12SocketFactory extends SSLSocketFactory {
             Certificate root = CertificateFactory.getInstance("X.509").generateCertificate(input);
             bundledRoots.setCertificateEntry("lets-encrypt-isrg-root-x1", root);
         } finally { if (input != null) try { input.close(); } catch (IOException ignored) { } }
+        // [vibe] 01/12: rss.dw.com trocou de CA — hoje serve GeoTrust TLS RSA CA
+        // G1 (DigiCert), ancorado no DigiCert Global Root G2, root ausente da
+        // store do KitKat. Bundlado de cacerts.digicert.com (SHA-256
+        // CB:3C:CB:B7:...:B1:CB:5F, verificado).
+        input = null;
+        try {
+            input = context.getResources().openRawResource(R.raw.digicert_global_root_g2);
+            Certificate root = CertificateFactory.getInstance("X.509").generateCertificate(input);
+            bundledRoots.setCertificateEntry("digicert-global-root-g2", root);
+        } finally { if (input != null) try { input.close(); } catch (IOException ignored) { } }
         TrustManagerFactory pinnedFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         pinnedFactory.init(bundledRoots);
         final X509TrustManager pinned = findX509TrustManager(pinnedFactory.getTrustManagers());
@@ -72,7 +82,7 @@ final class Tls12SocketFactory extends SSLSocketFactory {
                 catch (CertificateException oldStoreFailure) {
                     try { pinned.checkServerTrusted(chain, authType); }
                     catch (CertificateException untrusted) {
-                        throw new CertificateException("Server chain is not trusted by system roots or pinned ISRG Root X1", untrusted);
+                        throw new CertificateException("Server chain is not trusted by system roots or pinned roots (ISRG X1, DigiCert G2)", untrusted);
                     }
                 }
             }

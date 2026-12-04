@@ -1,0 +1,17 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.philco.dynbar'
+    compileSdkVersion 30          // só para compilar; o código usa apenas APIs <= 19 (checado contra android-19/android.jar)
+    defaultConfig {
+        applicationId 'com.philco.dynbar'
+        minSdkVersion 19          // Android 4.4.2 KitKat
+        targetSdkVersion 19
+        versionCode 1
+        versionName '0.3'
+    }
+    compileOptions {              // o código é Java 7: sem lambdas, sem streams
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

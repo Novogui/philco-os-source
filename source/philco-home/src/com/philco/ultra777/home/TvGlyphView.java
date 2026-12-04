@@ -12,7 +12,7 @@ final class TvGlyphView extends View {
     static final int PLAY=0, ANTENNA=1, RECEIVER=2, RCA=3, HDMI1=4, HDMI2=5,
             APPS=6, SETTINGS=7, WEATHER=8, WIFI=9, VOLUME=10, SCENE=11,
             BRIGHTNESS=12, BACKLIGHT=13, STANDBY=14, MUSIC=15, GAMING=16, YOUTUBE=17,
-            NEWS=18;
+            NEWS=18, MOON=19;
     private static final int[] RCA_COLORS={0xFFFFD34F,0xFFE95F5F,0xFF72C987};
     private static final int[] APP_COLORS={0xFFFF625E,0xFFFFC04D,0xFF55D69A,0xFF54B7F2,
             0xFFAA7AF6,0xFFF276BC,0xFF76D6D1,0xFFE6EAFF,0xFF7FE0FF};
@@ -21,12 +21,13 @@ final class TvGlyphView extends View {
     private final Path path = new Path();
     // Unknown/offline is a neutral cloud, never a fabricated sunny forecast.
     private int type, color = 0xFFFFFFFF, level = 3, weatherCode = -1;
-    private boolean muted;
+    private boolean muted, weatherNight;
 
     TvGlyphView(Context context, int type, int color) { super(context); this.type=type; this.color=color; }
     void setLevel(int level) { this.level=Math.max(0,Math.min(4,level)); invalidate(); }
     void setMuted(boolean muted) { this.muted=muted; invalidate(); }
     void setWeatherCode(int code) { weatherCode=code; invalidate(); }
+    void setWeatherNight(boolean night) { if (weatherNight != night) { weatherNight=night; invalidate(); } }
     void setColor(int value) { if (color != value) { color=value; invalidate(); } }
     /** Troca o glifo em tempo de execucao (a pilula compacta da Home usa um so view). */
     void setType(int value) { if (type != value) { type=value; invalidate(); } }
@@ -57,6 +58,7 @@ final class TvGlyphView extends View {
             case GAMING: drawGaming(c,cx,cy,s); break;
             case YOUTUBE: drawYoutube(c,cx,cy,s); break;
             case NEWS: drawNews(c,cx,cy,s); break;
+            case MOON: drawMoon(c,cx,cy,s); break;
         }
         p.setStyle(Paint.Style.FILL);
     }
@@ -198,52 +200,244 @@ final class TvGlyphView extends View {
         p.setStyle(Paint.Style.FILL); c.drawCircle(x,y,s*.115f,p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(s*.055f);
     }
-    private void drawWeather(Canvas c,float x,float y,float s) {
-        boolean clear = weatherCode == 0;
-        boolean fog = weatherCode == 45 || weatherCode == 48;
-        boolean partlyCloudy = weatherCode == 1 || weatherCode == 2;
-        boolean snow = (weatherCode >= 71 && weatherCode <= 77) || weatherCode == 85 || weatherCode == 86;
-        boolean storm = weatherCode >= 95;
-        boolean rain = (weatherCode >= 51 && weatherCode <= 67) ||
-                (weatherCode >= 80 && weatherCode <= 82);
+    private void drawWeather(Canvas c, float x, float y, float s) {
+        // ===== PALETA DE CORES (consistente, legível em 34dp) =====
+        final int SUN_COLOR      = 0xFFFFC857; // amarelo-sol quente
+        final int SUN_RAYS       = 0xFFFFD98A;
+        final int MOON_COLOR     = 0xFFFFF0C2; // lua creme
+        final int CLOUD_DAY      = 0xFFF4F8FC; // nuvem dia (branco-azulado)
+        final int CLOUD_NIGHT    = 0xFFB0C4DE; // nuvem noite (azul-acinzentado)
+        final int CLOUD_FOG      = 0xFFB9D7E8; // neblina
+        final int CLOUD_STORM    = 0xFF7A8A9A; // nuvem tempestade (escura)
+        final int RAIN_COLOR     = 0xFF4A9EFF; // chuva azul vivo
+        final int DRIZZLE_COLOR  = 0xFF7BB8FF; // garoa mais claro
+        final int SNOW_COLOR     = 0xFFE8F4FF; // neve branco-gelo
+        final int STORM_COLOR    = 0xFFFFD166; // raio amarelo
+        final int STORM_RAIN     = 0xFF5AA3E0; // chuva de tempestade
+        final int UNKNOWN_CLOUD  = 0xFFE6EDF5; // neutro para dado desconhecido
+
+        // ===== CLASSIFICAÇÃO POR CÓDIGO OPEN-METEO =====
+        // 0: Clear sky
+        // 1: Mainly clear  2: Partly cloudy  3: Overcast
+        // 45: Fog  48: Depositing rime fog
+        // 51: Light drizzle  53: Moderate drizzle  55: Dense drizzle
+        // 56: Light freezing drizzle  57: Dense freezing drizzle
+        // 61: Slight rain  63: Moderate rain  65: Heavy rain
+        // 66: Light freezing rain  67: Heavy freezing rain
+        // 71: Slight snow fall  73: Moderate snow fall  75: Heavy snow fall
+        // 77: Snow grains
+        // 80: Slight rain showers  81: Moderate rain showers  82: Violent rain showers
+        // 85: Slight snow showers  86: Heavy snow showers
+        // 95: Thunderstorm  96: Thunderstorm with slight hail  99: Thunderstorm with heavy hail
+
+        boolean isClear      = weatherCode == 0;
+        boolean isMainlyClear= weatherCode == 1;
+        boolean isPartlyCloud= weatherCode == 2;
+        boolean isOvercast   = weatherCode == 3;
+        boolean isFog        = weatherCode == 45 || weatherCode == 48;
+        boolean isDrizzle    = weatherCode >= 51 && weatherCode <= 57;
+        boolean isRain       = weatherCode >= 61 && weatherCode <= 67;
+        boolean isSnow       = weatherCode >= 71 && weatherCode <= 77;
+        boolean isRainShower = weatherCode >= 80 && weatherCode <= 82;
+        boolean isSnowShower = weatherCode >= 85 && weatherCode <= 86;
+        boolean isStorm      = weatherCode >= 95;
+
+        // Agrupamentos práticos
+        boolean isCloudyOnly = isOvercast || (weatherCode < 0); // overcast ou desconhecido
+        boolean hasPrecip    = isDrizzle || isRain || isRainShower || isSnow || isSnowShower || isStorm;
+        boolean isHeavyPrecip= isRain && weatherCode >= 65 || isRainShower && weatherCode >= 81 || isSnow && weatherCode >= 75;
+
+        float cx = x, cy = y;
+        float scale = s * 0.94f; // tamanho base da nuvem/sol/lua
+        float offsetX = 0f, offsetY = 0f;
+
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(s*.045f);
-        if (clear || partlyCloudy) {
-            float sunX=x-s*.17f, sunY=y-s*.17f;
-            p.setColor(0xFFFFC857);
-            for(int i=0;i<8;i++){double a=Math.PI*i/4;float dx=(float)Math.cos(a),dy=(float)Math.sin(a);
-                c.drawLine(sunX+dx*s*.25f,sunY+dy*s*.25f,sunX+dx*s*.34f,sunY+dy*s*.34f,p);}
-            p.setStyle(Paint.Style.FILL);c.drawCircle(sunX,sunY,s*.17f,p);
+        p.setStrokeWidth(s * 0.045f);
+
+        // ===== 1. SOL / LUA (céu limpo ou parcialmente nublado) =====
+        if (isClear || isMainlyClear || isPartlyCloud) {
+            float sunX = x - s * 0.18f;
+            float sunY = y - s * 0.18f;
+            float sunR = s * 0.17f;
+
+            if (weatherNight) {
+                // LUA: crescente elegante, centrada
+                p.setColor(MOON_COLOR);
+                p.setStyle(Paint.Style.FILL);
+                path.rewind();
+                path.moveTo(sunX + s * 0.15f, sunY - s * 0.36f);
+                path.cubicTo(sunX - s * 0.34f, sunY - s * 0.31f,
+                             sunX - s * 0.39f, sunY + s * 0.25f,
+                             sunX + s * 0.15f, sunY + s * 0.36f);
+                path.cubicTo(sunX - s * 0.12f, sunY + s * 0.20f,
+                             sunX - s * 0.10f, sunY - s * 0.19f,
+                             sunX + s * 0.15f, sunY - s * 0.36f);
+                path.close();
+                c.drawPath(path, p);
+            } else {
+                // SOL: círculo + 8 raios suaves
+                p.setColor(SUN_RAYS);
+                p.setStrokeWidth(s * 0.04f);
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.PI * i / 4.0;
+                    float dx = (float) Math.cos(a);
+                    float dy = (float) Math.sin(a);
+                    c.drawLine(sunX + dx * s * 0.26f, sunY + dy * s * 0.26f,
+                               sunX + dx * s * 0.36f, sunY + dy * s * 0.36f, p);
+                }
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(SUN_COLOR);
+                c.drawCircle(sunX, sunY, sunR, p);
+            }
+
+            // Se parcialmente nublado, desenha nuvem pequena à direita/baixo do sol
+            if (isPartlyCloud) {
+                offsetX = s * 0.10f;
+                offsetY = s * 0.12f;
+                scale = s * 0.72f;
+            } else if (isMainlyClear) {
+                // "Mainly clear" = sol com nuvem bem discreta (quase none)
+                return;
+            } else {
+                return; // clear sky = só sol/lua
+            }
         }
-        if (clear) return;
-        if (fog) {
-            p.setColor(0xFFB9D7E8);p.setStrokeWidth(s*.055f);
-            for(int i=0;i<3;i++){float yy=y-s*.04f+i*s*.17f;
-                c.drawLine(x-s*.34f,yy,x+s*.34f,yy,p);}
+
+        // ===== 2. NEBLINA / NEVOEIRO =====
+        if (isFog) {
+            p.setColor(CLOUD_FOG);
+            p.setStrokeWidth(s * 0.055f);
+            p.setStyle(Paint.Style.STROKE);
+            // 3 linhas horizontais onduladas (estilo "neblina")
+            for (int i = 0; i < 3; i++) {
+                float yy = y - s * 0.04f + i * s * 0.17f;
+                path.rewind();
+                path.moveTo(x - s * 0.34f, yy);
+                // leve onda
+                path.cubicTo(x - s * 0.15f, yy - s * 0.03f,
+                             x + s * 0.15f, yy + s * 0.03f,
+                             x + s * 0.34f, yy);
+                c.drawPath(path, p);
+            }
             return;
         }
+
+        // ===== 3. NUVEM BASE (para overcast, desconhecido, ou base de precipitação) =====
+        int cloudColor;
+        if (weatherNight) {
+            cloudColor = isStorm ? CLOUD_STORM : CLOUD_NIGHT;
+        } else {
+            cloudColor = isStorm ? CLOUD_STORM : CLOUD_DAY;
+        }
+
         if (weatherCode < 0) {
-            // Neutral cloud for unknown data; never imply a sunny forecast.
-            drawCloud(c, x, y, s*.94f, 0xFFE6EDF5);
+            // Desconhecido: nuvem neutra, sem precipitação
+            drawCloud(c, x, y, scale, UNKNOWN_CLOUD);
             return;
         }
-        drawCloud(c, x+(partlyCloudy ? s*.09f : 0f), y+(partlyCloudy ? s*.10f : 0f),
-                s*(partlyCloudy ? .78f : .94f), 0xFFF4F8FC);
-        if (rain) {
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(s*.045f);p.setColor(0xFF63CFFF);
-            for(int i=0;i<3;i++){float dropX=x-s*.20f+i*s*.20f;
-                c.drawLine(dropX,y+s*.26f,dropX-s*.055f,y+s*.39f,p);}
-        } else if (snow) {
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(s*.035f);p.setColor(0xFF9BE6FF);
-            for(int i=0;i<3;i++){float sx=x-s*.19f+i*s*.19f, sy=y+s*.31f;
-                c.drawLine(sx-s*.045f,sy-s*.045f,sx+s*.045f,sy+s*.045f,p);
-                c.drawLine(sx-s*.045f,sy+s*.045f,sx+s*.045f,sy-s*.045f,p);}
-        } else if (storm) {
-            p.setStyle(Paint.Style.FILL);p.setColor(0xFFFFD166);
-            path.rewind();path.moveTo(x+s*.02f,y+s*.22f);path.lineTo(x-s*.09f,y+s*.39f);
-            path.lineTo(x+s*.01f,y+s*.39f);path.lineTo(x-s*.02f,y+s*.46f);
-            path.lineTo(x+s*.15f,y+s*.32f);path.lineTo(x+s*.06f,y+s*.32f);path.close();c.drawPath(path,p);
+
+        if (isCloudyOnly && !hasPrecip) {
+            // Overcast puro
+            drawCloud(c, x, y, scale, cloudColor);
+            return;
         }
+
+        // ===== 4. PRECIPITAÇÃO: desenha nuvem + gotas/flocos/raios =====
+        // Posiciona nuvem um pouco mais alta para dar espaço à precipitação
+        drawCloud(c, x + offsetX, y + offsetY - s * 0.04f, scale, cloudColor);
+
+        float precipBaseY = y + s * 0.22f; // linha base das gotas/flocos
+        float dropSpacing = s * 0.20f;
+        float dropStartX = x - dropSpacing;
+
+        p.setStrokeCap(Paint.Cap.ROUND);
+
+        if (isDrizzle) {
+            // GAROA: gotas finas, curtas, espaçadas (4 gotas)
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(s * 0.03f);
+            p.setColor(DRIZZLE_COLOR);
+            for (int i = 0; i < 4; i++) {
+                float dx = dropStartX + i * dropSpacing * 0.75f;
+                c.drawLine(dx, precipBaseY, dx, precipBaseY + s * 0.14f, p);
+            }
+
+        } else if (isRain || isRainShower) {
+            // CHUVA: gotas mais longas, 3 gotas principais
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(s * 0.04f);
+            p.setColor(RAIN_COLOR);
+            for (int i = 0; i < 3; i++) {
+                float dx = dropStartX + i * dropSpacing;
+                // gota com leve inclinação (vento)
+                c.drawLine(dx, precipBaseY, dx - s * 0.04f, precipBaseY + s * 0.18f, p);
+            }
+            // Chuva forte/shower: adiciona 2 gotas extras mais curtas
+            if (isHeavyPrecip || isRainShower) {
+                p.setStrokeWidth(s * 0.03f);
+                p.setColor(DRIZZLE_COLOR);
+                for (int i = 0; i < 2; i++) {
+                    float dx = dropStartX + (i + 0.5f) * dropSpacing;
+                    c.drawLine(dx, precipBaseY + s * 0.02f, dx - s * 0.03f, precipBaseY + s * 0.14f, p);
+                }
+            }
+
+        } else if (isSnow || isSnowShower) {
+            // NEVE: flocos (asteriscos simples), 3 flocos
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(s * 0.035f);
+            p.setColor(SNOW_COLOR);
+            for (int i = 0; i < 3; i++) {
+                float fx = dropStartX + i * dropSpacing;
+                float fy = precipBaseY + s * 0.04f;
+                float arm = s * 0.06f;
+                // cruz +
+                c.drawLine(fx - arm, fy, fx + arm, fy, p);
+                c.drawLine(fx, fy - arm, fx, fy + arm, p);
+                // X
+                c.drawLine(fx - arm * 0.7f, fy - arm * 0.7f, fx + arm * 0.7f, fy + arm * 0.7f, p);
+                c.drawLine(fx - arm * 0.7f, fy + arm * 0.7f, fx + arm * 0.7f, fy - arm * 0.7f, p);
+            }
+            if (isHeavyPrecip || isSnowShower) {
+                // flocos extras menores
+                p.setStrokeWidth(s * 0.025f);
+                for (int i = 0; i < 2; i++) {
+                    float fx = dropStartX + (i + 0.5f) * dropSpacing;
+                    float fy = precipBaseY + s * 0.08f;
+                    float arm = s * 0.045f;
+                    c.drawLine(fx - arm, fy, fx + arm, fy, p);
+                    c.drawLine(fx, fy - arm, fx, fy + arm, p);
+                }
+            }
+
+        } else if (isStorm) {
+            // TEMPESTADE: nuvem escura + raio zigzag + chuva forte
+            // Raio central (amarelo, fill)
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(STORM_COLOR);
+            path.rewind();
+            float boltX = x + s * 0.02f;
+            float boltY = y + s * 0.18f;
+            path.moveTo(boltX, boltY);
+            path.lineTo(boltX - s * 0.11f, boltY + s * 0.21f);
+            path.lineTo(boltX + s * 0.01f, boltY + s * 0.21f);
+            path.lineTo(boltX - s * 0.04f, boltY + s * 0.28f);
+            path.lineTo(boltX + s * 0.17f, boltY + s * 0.14f);
+            path.lineTo(boltX + s * 0.06f, boltY + s * 0.14f);
+            path.close();
+            c.drawPath(path, p);
+
+            // Chuva de tempestade (mais intensa, 4 gotas)
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(s * 0.04f);
+            p.setColor(STORM_RAIN);
+            for (int i = 0; i < 4; i++) {
+                float dx = dropStartX + i * dropSpacing * 0.85f;
+                c.drawLine(dx, precipBaseY, dx - s * 0.05f, precipBaseY + s * 0.20f, p);
+            }
+        }
+
+        p.setStrokeCap(Paint.Cap.BUTT); // restaura padrão
     }
     private void drawCloud(Canvas c,float x,float y,float s,int color) {
         p.setColor(color);p.setStyle(Paint.Style.FILL);
@@ -314,6 +508,15 @@ final class TvGlyphView extends View {
         c.drawLine(x-s*.19f,y+s*.38f,x+s*.19f,y+s*.38f,p);
         c.drawLine(x,y+s*.29f,x,y+s*.38f,p);
         r.set(x-s*.23f,y-s*.15f,x+s*.23f,y+s*.15f);c.drawArc(r,-70,140,false,p);
+    }
+    // Crescente fechada em Path: nenhum bitmap, recurso ou alocacao por frame.
+    private void drawMoon(Canvas c,float x,float y,float s) {
+        p.setStyle(Paint.Style.FILL);
+        path.rewind();
+        path.moveTo(x+s*.15f,y-s*.36f);
+        path.cubicTo(x-s*.34f,y-s*.31f,x-s*.39f,y+s*.25f,x+s*.15f,y+s*.36f);
+        path.cubicTo(x-s*.12f,y+s*.20f,x-s*.10f,y-s*.19f,x+s*.15f,y-s*.36f);
+        path.close(); c.drawPath(path,p);
     }
     // Power symbol: soft halo ring, bold arc and rounded stem.
     private void drawStandby(Canvas c,float x,float y,float s) {

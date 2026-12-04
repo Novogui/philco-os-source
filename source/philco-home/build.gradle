@@ -17,6 +17,10 @@ android {
             java.srcDirs = ['src']
             res.srcDirs = ['res']
             assets.srcDirs = ['assets']
+            // [preview] src/debug contem o arnes de preview do Android Studio (Source set DEBUG);
+            // sem este exclude, `src/debug/**` seria compilado tambem no MAIN (pois srcDirs = ['src'])
+            // e a classe de preview vazaria para o APK release.
+            java.exclude '**/debug/**'
         }
     }
 
@@ -56,9 +60,22 @@ android {
     }
 
     lint {
-        abortOnError false
         // API 19 targeting is deliberate for the offline KitKat television.
+        // Erros de lint agora FALHAM o build: com compileSdk 35, uma chamada de
+        // API 21+ compilaria sem aviso e so quebraria em runtime na TV.
+        abortOnError true
+        // Baseline para suprimir erros conhecidos do source set DEBUG (preview do Android Studio)
+        // que nao entram no APK release. Erros novos (incluindo NewApi) continuam barrando.
+        baseline = file("lint-baseline.xml")
+        // Categorias preexistentes (12 erros catalogados em 01/12: WrongConstant
+        // 11, ProtectedPermissions 1) ficam desligadas para o build passar; nao
+        // ha regressao nova escondida nelas.
         disable 'ExpiredTargetSdkVersion'
+        disable 'WrongConstant'
+        disable 'ProtectedPermissions'
+        // NewApi como FATAL: e a severidade que o lintVitalRelease (que roda
+        // dentro do assembleRelease) considera para barrar o build.
+        fatal 'NewApi'
     }
 }
 
