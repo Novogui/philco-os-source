@@ -1553,6 +1553,18 @@ private final List<Track> tracks = new ArrayList<Track>();
      if (lastTab != null) {
          lastTab.setNextFocusRightId(searchButton.getId());
          searchButton.setNextFocusLeftId(lastTab.getId());
+          // [flaw] UP a partir das abas nao ia a lugar nenhum. O botao de busca esta a
+          // apenas 5 px acima das abas (y=19 vs y=24) e tem 46 dp de altura, entao o FUNDO
+          // dele fica abaixo do topo da aba: por geometria o FocusFinder nao acha
+          // candidato "acima" e o foco morre. Reproduzido na TV: 4 UPs seguidos a partir
+          // de "Biblioteca" nao moviam nada. Ponteiro explicito vence a geometria.
+          for (int ti = 0; ti < tabBar.getChildCount(); ti++) {
+              View tab = tabBar.getChildAt(ti);
+              if (tab != null && tab.isFocusable()) tab.setNextFocusUpId(searchButton.getId());
+          }
+          // e a busca, apertando DOWN, cai na primeira aba (antes so existia LEFT/RIGHT).
+          View firstTab = tabBar.getChildCount() > 0 ? tabBar.getChildAt(0) : null;
+          if (firstTab != null) searchButton.setNextFocusDownId(firstTab.getId());
      }
      searchButton.setOnFocusChangeListener((v, focused) -> {
          searchButton.setBackground(roundRect(focused ? 0xffffd572 : 0xcc3a3020,
