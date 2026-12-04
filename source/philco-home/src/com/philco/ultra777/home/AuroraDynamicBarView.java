@@ -265,7 +265,17 @@ class AuroraDynamicBarView extends LinearLayout {
 
     /** Tween da largura do pill: 396 <-> 468 dp (--w / --w-open do esboco). */
     private final Tween widthT = new Tween();
+    /** Tween do preenchimento do volume (140 ms, styles.css .vs b). */
+    private Tween volT;
+    private Runnable volTickRunnable;
+    private android.view.animation.Interpolator volumeInterpolator;
     private boolean widthInit;
+
+    {
+        // mesma curva do esboco (--ease). Corre no inicializador de instancia porque
+        // volumeInterpolator inicializado no campo ficaria null no primeiro uso.
+        volumeInterpolator = com.philco.ultra777.home.ui.CubicBezier.APPLE;
+    }
     private final android.view.ViewTreeObserver.OnGlobalFocusChangeListener globalFocus =
             new android.view.ViewTreeObserver.OnGlobalFocusChangeListener() {
                 @Override public void onGlobalFocusChanged(View oldFocus, View newFocus) {
@@ -1439,6 +1449,36 @@ class AuroraDynamicBarView extends LinearLayout {
             return;
         }
         int target = (int) (height * Math.max(0, Math.min(100, percent)) / 100f);
+        // [motion] O preenchimento do volume saltava de um valor para o outro: 0 -> 50%
+        // era um corte seco. O esboco anima a barra de volume em 140 ms
+        // (styles.css --dur-*.vs b). Mesma ideia do Tween da largura: imune a escala do
+        // framework, que provou zerar ValueAnimator nesta TV.
+        final int to = target;
+        final int from = fill.getHeight();
+        if (volT == null || from <= 0 || Math.abs(to - from) < dp(2)) {
+            applySliderNow(fill, thumb, height, to);
+            return;
+        }
+        final View f = fill, th = thumb;
+        final int h = height;
+        volT = new Tween();
+        volT.go(to, 140, 0, volumeInterpolator, SystemClock.uptimeMillis());
+        volTickRunnable = new Runnable() {
+            @Override public void run() {
+                boolean running = volT.step(SystemClock.uptimeMillis());
+                applySliderNow(f, th, h, Math.round(volT.cur));
+                if (running) {
+                    if (!post(volTickRunnable)) return;
+                } else {
+                    volTickRunnable = null;
+                }
+            }
+        };
+        if (!post(volTickRunnable)) applySliderNow(fill, thumb, height, to);
+    }
+
+    /** Sem alocação por quadro: só mexe nos LayoutParams existentes. */
+    private void applySliderNow(View fill, View thumb, int height, int target) {
         android.view.ViewGroup.LayoutParams fp = fill.getLayoutParams();
         if (fp.height != target) { fp.height = target; fill.setLayoutParams(fp); }
         if (thumb != null) {
