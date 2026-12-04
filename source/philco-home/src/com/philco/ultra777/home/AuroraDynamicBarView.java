@@ -227,6 +227,8 @@ class AuroraDynamicBarView extends LinearLayout {
     private static final int SHEET_W_DP = 468;
     /** [hybrid] a folha: irma do pill, com as zonas como cards. */
     private LinearLayout zonesPanel;
+    /** [motion] animador do morph de largura (520 ms). */
+    private android.animation.ValueAnimator morphAnim;
     private final android.view.ViewTreeObserver.OnGlobalFocusChangeListener globalFocus =
             new android.view.ViewTreeObserver.OnGlobalFocusChangeListener() {
                 @Override public void onGlobalFocusChanged(View oldFocus, View newFocus) {
@@ -770,6 +772,48 @@ class AuroraDynamicBarView extends LinearLayout {
     private void setSheetVisible(boolean visible) {
         if (zonesPanel != null) zonesPanel.setVisibility(visible ? VISIBLE : GONE);
         submenuPanel.setVisibility(visible ? VISIBLE : GONE);
+        morphPillWidth(visible);
+    }
+
+    /**
+     * [motion] Morph de largura do porte do esboço (--dur-morph 520 ms). O pill é uma
+     * View real com LayoutParams, então o morph traduz-se em animar a largura com
+     * requestLayout por quadro — o demo faz o mesmo por desenho (W animado no onDraw).
+     * Custo a MEDIR: 520 ms de passadas de layout podem pesar no SGX544; a baseline
+     * medida eh CPU 9,6% / PSS 26,9 MB com musica. Se passar de ~15%, reprovo e volto
+     * a arquitetura (view Canvas unica, como o demo).
+     */
+    private void morphPillWidth(boolean expanded) {
+        if (pill == null) return;
+        final int to = dp(expanded ? SHEET_W_DP : PILL_W_DP);
+        final int from = pill.getWidth();
+        if (from == to) return;
+        if (morphAnim != null) morphAnim.cancel();
+        // [reduced-motion] equivalente do prefers-reduced-motion do CSS.
+        float scale = android.provider.Settings.System.getFloat(
+                getContext().getContentResolver(),
+                android.provider.Settings.System.ANIMATOR_DURATION_SCALE, 1f);
+        if (scale <= 0f) {
+            setPillWidth(to);
+            return;
+        }
+        morphAnim = android.animation.ValueAnimator.ofInt(from, to);
+        morphAnim.setDuration((long) (520 * scale));
+        morphAnim.setInterpolator(entranceInterpolator);
+        morphAnim.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                setPillWidth((Integer) a.getAnimatedValue());
+            }
+        });
+        morphAnim.start();
+    }
+
+    /** Sem alocação por quadro: só mexe no LayoutParams existente. */
+    private void setPillWidth(int w) {
+        android.view.ViewGroup.LayoutParams lp = pill.getLayoutParams();
+        if (lp == null || lp.width == w) return;
+        lp.width = w;
+        pill.setLayoutParams(lp);
     }
 
     /**
@@ -794,6 +838,10 @@ class AuroraDynamicBarView extends LinearLayout {
         // então pill.getWidth() ainda era 0 lá e o material nunca era construído.
         // [review] E também por geometria obsoleta: quando o pill mudava de altura
         // (manchete em 2 linhas, relógio 20sp), o vidro continuava com a medida velha.
+        // [motion] matches() agora tambem cobre a LARGURA: durante o morph de 520 ms a
+        // largura muda a cada quadro, e sem isto o material so reconstruiria no fim —
+        // o vidro/rim/sombra ficariam 520 ms defasados em relacao a barra que cresce.
+        // Custo real: ~31 reconstrucoes de 2 bitmaps em 520 ms, so durante o morph.
         if (pill != null && !pillMaterial.matches(pill.getWidth(), pill.getHeight())) {
             rebuildPillGeometry();
         }
