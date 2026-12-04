@@ -348,7 +348,7 @@ final class RemoteCommandServer implements Runnable {
      */
     private static boolean pinMatches(String expected, String provided) {
         if (expected == null || provided == null || expected.length() == 0) return false;
-        int diff = (expected == null || provided == null) ? 1 : 0;
+        int diff = expected.length() ^ provided.length(); // [review] comprimentos diferentes ja reprovam
         int n = Math.max(expected == null ? 0 : expected.length(),
                 provided == null ? 0 : provided.length());
         for (int i = 0; i < n; i++) {
@@ -581,18 +581,22 @@ final class RemoteCommandServer implements Runnable {
 
     private JSONObject deleteFiles(Map<String, String> form) throws Exception {
         String[] paths = splitList(form.get("paths"));
-        int deleted = 0;
+        int deleted = 0, skipped = 0;
         for (String path : paths) {
             File file = new File(path);
-            if (!isDeletable(file)) continue;
+            if (!isDeletable(file)) { skipped++; continue; }
             if (file.delete()) {
                 deleted++;
                 removeFromMediaStore(file);
-            }
+            } else skipped++;
         }
         JSONObject out = ok();
         out.put("deleted", deleted);
-        out.put("message", deleted + " arquivo(s) excluido(s)");
+        // [review] antes a negacao era SILENCIOSA ("0 arquivo(s) excluido(s)"): agora o
+        // painel informa quantos ficaram de fora (fora de PhilcoOS/ ou falha de delete).
+        out.put("skipped", skipped);
+        out.put("message", deleted + " arquivo(s) excluido(s)"
+                + (skipped > 0 ? " · " + skipped + " fora da pasta PhilcoOS/ (nao excluido)" : ""));
         return out;
     }
 
