@@ -814,6 +814,28 @@ private final List<Track> tracks = new ArrayList<Track>();
      if (list.getCount() > 0 && list.getSelectedItemPosition() == AdapterView.INVALID_POSITION)
          list.setSelection(0);
      if (searchButton != null) list.setNextFocusUpId(searchButton.getId());
+      // [flaw] A Lista de faixas traga o UP e o DOWN. AbsListView.onKeyDown consome
+      // DPAD_UP/DOWN para mover a SELECAO antes de a busca de foco rodar — no limite
+      // da lista a tecla morre ali e o foco "nao vai a lugar nenhum". Reproduzido na
+      // TV: o no focado era a propria ListView ([592,192][1210,440]) e 4 UPs seguidos
+      // nao moviam nada. Mesmo padrao ja usado no seekBar acima: o OnKeyListener roda
+      // ANTES do onKeyDown, entao quem intercepta e a Activity, nao a lista.
+      list.setOnKeyListener(new View.OnKeyListener() {
+          @Override public boolean onKey(View v, int keyCode, KeyEvent event) {
+              if (keyCode != KeyEvent.KEYCODE_DPAD_UP
+                      && keyCode != KeyEvent.KEYCODE_DPAD_DOWN) return false;
+              if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+              int dir = keyCode == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : View.FOCUS_DOWN;
+              int pos = list.getSelectedItemPosition();
+              int last = Math.max(0, list.getCount() - 1);
+              boolean atEdge = (dir == View.FOCUS_UP && pos <= 0)
+                      || (dir == View.FOCUS_DOWN && pos >= last);
+              if (!atEdge) return false;   // no meio da lista: deixa mover a selecao
+              View next = v.focusSearch(dir);
+              if (next != null && next != v) next.requestFocus();
+              return true;
+          }
+      });
      refreshPlayerTools();
      wireNavigation();
      updateSeekAffordance();
