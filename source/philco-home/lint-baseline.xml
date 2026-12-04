@@ -1,1558 +1,566 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <issues format="6" by="lint 8.7.3" type="baseline" client="gradle" dependencies="false" name="AGP (8.7.3)" variant="all" version="8.7.3">
 
-    <issue
-        id="ResourceType"
-        message="Expected resource of type styleable"
-        errorLine1="            android.content.res.TypedArray a = context.obtainStyledAttributes(attrs, demoAttr);"
-        errorLine2="                                                                                     ~~~~~~~~">
-        <location
-            file="src/debug/java/com/philco/ultra777/home/AuroraDynamicBarPreview.java"
-            line="66"
-            column="86"/>
-    </issue>
-
-    <issue
-        id="ResourceType"
-        message="Expected resource of type styleable"
-        errorLine1="            android.content.res.TypedArray a = context.obtainStyledAttributes(attrs, demoAttr);"
-        errorLine2="                                                                                     ~~~~~~~~">
-        <location
-            file="src/debug/java/com/philco/ultra777/home/AuroraDynamicBarPreview.java"
-            line="66"
-            column="86"/>
-    </issue>
-
-    <issue
-        id="ResourceType"
-        message="Expected resource of type styleable"
-        errorLine1="                android.content.res.TypedArray t = context.obtainStyledAttributes(attrs, toolsDemo);"
-        errorLine2="                                                                                         ~~~~~~~~~">
-        <location
-            file="src/debug/java/com/philco/ultra777/home/AuroraDynamicBarPreview.java"
-            line="70"
-            column="90"/>
-    </issue>
-
-    <issue
-        id="ResourceType"
-        message="Expected resource of type styleable"
-        errorLine1="                android.content.res.TypedArray t = context.obtainStyledAttributes(attrs, toolsDemo);"
-        errorLine2="                                                                                         ~~~~~~~~~">
-        <location
-            file="src/debug/java/com/philco/ultra777/home/AuroraDynamicBarPreview.java"
-            line="70"
-            column="90"/>
-    </issue>
-
-    <issue
-        id="ApplySharedPref"
-        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
-        errorLine1="                        .commit();"
-        errorLine2="                         ~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/ui/DiagnosticsPanel.java"
-            line="342"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="ApplySharedPref"
-        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
-        errorLine1="            prefs.edit().remove(&quot;idle_saver_original_backlight&quot;).commit();"
-        errorLine2="                                                                 ~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/InputRestoreReceiver.java"
-            line="109"
-            column="66"/>
-    </issue>
-
-    <issue
-        id="ApplySharedPref"
-        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
-        errorLine1="                prefs.edit().putBoolean(PREF_MEDIA_MUTE_ACTIVE, false).commit();"
-        errorLine2="                                                                       ~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5745"
-            column="72"/>
-    </issue>
-
-    <issue
-        id="ApplySharedPref"
-        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
-        errorLine1="                     .putBoolean(&quot;media_mute_active&quot;, true).commit();"
-        errorLine2="                                                            ~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="2108"
-            column="61"/>
-    </issue>
-
-    <issue
-        id="ApplySharedPref"
-        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
-        errorLine1="                     .putBoolean(&quot;media_mute_active&quot;, false).remove(&quot;media_mute_previous_volume&quot;).commit();"
-        errorLine2="                                                                                                  ~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="2119"
-            column="99"/>
-    </issue>
-
-    <issue
-        id="ApplySharedPref"
-        message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background"
-        errorLine1="            prefs.edit().putBoolean(&quot;profile_applied&quot;, false).commit();"
-        errorLine2="                                                              ~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/TvTuningProfile.java"
-            line="92"
-            column="63"/>
-    </issue>
-
-    <issue
-        id="DefaultLocale"
-        message="Implicitly using the default locale is a common source of bugs: Use `toLowerCase(Locale)` instead. For strings meant to be internal use `Locale.ROOT`, otherwise `Locale.getDefault()`."
-        errorLine1="        String lower = s.toLowerCase();"
-        errorLine2="                         ~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/NewsRepository.java"
-            line="339"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="WifiManagerPotentialLeak"
-        message="The WIFI_SERVICE must be looked up on the Application context or memory will leak on devices &lt; Android N. Try changing `c` to `c.getApplicationContext()`"
-        errorLine1="        WifiManager wifi = (WifiManager) c.getSystemService(Context.WIFI_SERVICE);"
-        errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/ui/DiagnosticsPanel.java"
-            line="245"
-            column="42"/>
-    </issue>
-
-    <issue
-        id="WifiManagerPotentialLeak"
-        message="The WIFI_SERVICE must be looked up on the Application context or memory will leak on devices &lt; Android N. Try changing `context` to `context.getApplicationContext()`"
-        errorLine1="                    context.getSystemService(Context.WIFI_SERVICE);"
-        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/remote/RemoteCommandServer.java"
-            line="873"
-            column="21"/>
-    </issue>
-
-    <issue
-        id="UnspecifiedRegisterReceiverFlag"
-        message="`remoteStateReceiver` is missing `RECEIVER_EXPORTED` or `RECEIVER_NOT_EXPORTED` flag for unprotected broadcasts registered for com.philco.ultra777.home.remote.STATE"
-        errorLine1="            registerReceiver(remoteStateReceiver, new IntentFilter(RemoteCommandService.ACTION_STATE));"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="4590"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnspecifiedRegisterReceiverFlag"
-        message="`stateReceiver` is missing `RECEIVER_EXPORTED` or `RECEIVER_NOT_EXPORTED` flag for unprotected broadcasts registered for com.philco.ultra777.home.remote.STATE"
-        errorLine1="            registerReceiver(stateReceiver, new IntentFilter(RemoteCommandService.ACTION_STATE));"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="4662"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="DiscouragedApi"
-        message="Should not restrict activity to fixed orientation. This may not be suitable for different form factors, causing the app to be letterboxed."
-        errorLine1="            android:screenOrientation=&quot;landscape&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="AndroidManifest.xml"
-            line="88"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="ChromeOsAbiSupport"
-        message="Missing x86_64 ABI support for ChromeOS"
-        errorLine1="        ndk { abiFilters &apos;armeabi-v7a&apos; }"
-        errorLine2="                         ~~~~~~~~~~~~~">
-        <location
-            file="build.gradle"
-            line="33"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="CustomX509TrustManager"
-        message="Implementing a custom `X509TrustManager` is error-prone and likely to be insecure. It is likely to disable certificate validation altogether, and is non-trivial to implement correctly without calling Android&apos;s default implementation."
-        errorLine1="        return new X509TrustManager() {"
-        errorLine2="                   ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/Tls12SocketFactory.java"
-            line="76"
-            column="20"/>
-    </issue>
-
-    <issue
-        id="StaticFieldLeak"
-        message="This `AsyncTask` class should be static or leaks might occur (anonymous android.os.AsyncTask)"
-        errorLine1="            weatherTask = new AsyncTask&lt;Void, Void, WeatherResult>() {"
-        errorLine2="                          ^">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="3085"
-            column="27"/>
-    </issue>
-
-    <issue
-        id="Overdraw"
-        message="Possible overdraw: Root element paints background `#0A0C11` with a theme that also paints a background (inferred theme is `@style/Theme.PhilcoOS.Home`)"
-        errorLine1="    android:background=&quot;#0A0C11&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/debug/res/layout/preview_aurora_dynamic_bar.xml"
-            line="15"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.drawable.bg_wallpaper_cinematic` appears to be unused"
-        errorLine1="&lt;shape xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot; android:shape=&quot;rectangle&quot;>"
-        errorLine2="^">
-        <location
-            file="res/drawable/bg_wallpaper_cinematic.xml"
-            line="2"
-            column="1"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.bg_midnight_navy` appears to be unused"
-        errorLine1="    &lt;color name=&quot;bg_midnight_navy&quot;>#060B14&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="4"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.bg_deep_navy` appears to be unused"
-        errorLine1="    &lt;color name=&quot;bg_deep_navy&quot;>#0B1220&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="5"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.bg_twilight_gradient_start` appears to be unused"
-        errorLine1="    &lt;color name=&quot;bg_twilight_gradient_start&quot;>#060B14&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="6"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.bg_twilight_gradient_mid` appears to be unused"
-        errorLine1="    &lt;color name=&quot;bg_twilight_gradient_mid&quot;>#0F1B2F&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="7"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.bg_twilight_gradient_end` appears to be unused"
-        errorLine1="    &lt;color name=&quot;bg_twilight_gradient_end&quot;>#141E33&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="8"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.sunset_glow` appears to be unused"
-        errorLine1="    &lt;color name=&quot;sunset_glow&quot;>#4A154B&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="9"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.glass_card_surface` appears to be unused"
-        errorLine1="    &lt;color name=&quot;glass_card_surface&quot;>#18FFFFFF&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="12"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.glass_card_stroke` appears to be unused"
-        errorLine1="    &lt;color name=&quot;glass_card_stroke&quot;>#2EFFFFFF&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="13"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.glass_card_focused_surface` appears to be unused"
-        errorLine1="    &lt;color name=&quot;glass_card_focused_surface&quot;>#3DFFFFFF&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="14"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.glass_dock_surface` appears to be unused"
-        errorLine1="    &lt;color name=&quot;glass_dock_surface&quot;>#220B1220&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="15"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.glass_dock_stroke` appears to be unused"
-        errorLine1="    &lt;color name=&quot;glass_dock_stroke&quot;>#26FFFFFF&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="16"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.glass_panel_surface` appears to be unused"
-        errorLine1="    &lt;color name=&quot;glass_panel_surface&quot;>#E0080E1A&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="17"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.glass_panel_stroke` appears to be unused"
-        errorLine1="    &lt;color name=&quot;glass_panel_stroke&quot;>#33FFFFFF&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="18"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.accent_electric_cyan` appears to be unused"
-        errorLine1="    &lt;color name=&quot;accent_electric_cyan&quot;>#00E5FF&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="21"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.accent_electric_blue` appears to be unused"
-        errorLine1="    &lt;color name=&quot;accent_electric_blue&quot;>#1A73E8&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="22"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.accent_cyan_glow` appears to be unused"
-        errorLine1="    &lt;color name=&quot;accent_cyan_glow&quot;>#6600E5FF&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="23"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.accent_amber_gold` appears to be unused"
-        errorLine1="    &lt;color name=&quot;accent_amber_gold&quot;>#FFB300&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="24"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.text_primary` appears to be unused"
-        errorLine1="    &lt;color name=&quot;text_primary&quot;>#FFFFFF&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="27"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.text_secondary` appears to be unused"
-        errorLine1="    &lt;color name=&quot;text_secondary&quot;>#B0BEC5&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="28"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.text_muted` appears to be unused"
-        errorLine1="    &lt;color name=&quot;text_muted&quot;>#78909C&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="29"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.text_cyan_beacon` appears to be unused"
-        errorLine1="    &lt;color name=&quot;text_cyan_beacon&quot;>#80DEEA&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="30"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.text_focused` appears to be unused"
-        errorLine1="    &lt;color name=&quot;text_focused&quot;>#FFFFFF&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="31"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.status_connected` appears to be unused"
-        errorLine1="    &lt;color name=&quot;status_connected&quot;>#00E676&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="34"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.color.status_disconnected` appears to be unused"
-        errorLine1="    &lt;color name=&quot;status_disconnected&quot;>#FF5252&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/colors.xml"
-            line="35"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.screen_padding_horizontal` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;screen_padding_horizontal&quot;>48dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="4"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.screen_padding_top` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;screen_padding_top&quot;>36dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="5"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.screen_padding_bottom` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;screen_padding_bottom&quot;>32dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="6"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.clock_text_size` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;clock_text_size&quot;>62sp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="9"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.date_text_size` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;date_text_size&quot;>18sp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="10"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.status_icon_size` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;status_icon_size&quot;>20dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="11"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.status_text_size` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;status_text_size&quot;>13sp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="12"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.brand_badge_height` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;brand_badge_height&quot;>28dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="13"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.brand_badge_padding_horizontal` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;brand_badge_padding_horizontal&quot;>12dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="14"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_height` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_height&quot;>132dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="17"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_padding_horizontal` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_padding_horizontal&quot;>20dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="18"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_padding_vertical` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_padding_vertical&quot;>12dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="19"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_corner_radius` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_corner_radius&quot;>32dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="20"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_tile_width` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_tile_width&quot;>110dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="21"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_tile_height` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_tile_height&quot;>104dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="22"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_tile_margin_horizontal` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_tile_margin_horizontal&quot;>8dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="23"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_tile_corner_radius` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_tile_corner_radius&quot;>20dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="24"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_tile_stroke_width` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_tile_stroke_width&quot;>1.5dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="25"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_icon_size` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_icon_size&quot;>40dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="26"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.dock_label_size` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;dock_label_size&quot;>13sp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="27"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.grid_column_width` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;grid_column_width&quot;>140dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="30"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.grid_item_height` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;grid_item_height&quot;>130dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="31"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.grid_spacing` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;grid_spacing&quot;>16dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="32"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.grid_icon_size` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;grid_icon_size&quot;>48dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="33"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.grid_label_size` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;grid_label_size&quot;>13sp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="34"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.quick_settings_width` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;quick_settings_width&quot;>360dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="37"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.quick_settings_corner_radius` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;quick_settings_corner_radius&quot;>24dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="38"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.dimen.quick_settings_item_height` appears to be unused"
-        errorLine1="    &lt;dimen name=&quot;quick_settings_item_height&quot;>52dp&lt;/dimen>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/dimens.xml"
-            line="39"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.drawable.idle_aurora_glow` appears to be unused">
-        <location
-            file="res/drawable-nodpi/idle_aurora_glow.png"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.anim.page_enter_from_left` appears to be unused"
-        errorLine1="&lt;translate xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
-        errorLine2="^">
-        <location
-            file="res/anim/page_enter_from_left.xml"
-            line="1"
-            column="1"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.anim.page_exit_to_right` appears to be unused"
-        errorLine1="&lt;translate xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
-        errorLine2="^">
-        <location
-            file="res/anim/page_exit_to_right.xml"
-            line="1"
-            column="1"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.layout.preview_aurora_dynamic_bar` appears to be unused"
-        errorLine1="&lt;LinearLayout xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
-        errorLine2="^">
-        <location
-            file="src/debug/res/layout/preview_aurora_dynamic_bar.xml"
-            line="11"
-            column="1"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.brand_display` appears to be unused"
-        errorLine1="    &lt;string name=&quot;brand_display&quot;>PHILCO&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/strings.xml"
-            line="4"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.home_smarttube` appears to be unused"
-        errorLine1="    &lt;string name=&quot;home_smarttube&quot;>SmartTube&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/strings.xml"
-            line="5"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.home_inputs` appears to be unused"
-        errorLine1="    &lt;string name=&quot;home_inputs&quot;>Inputs&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/strings.xml"
-            line="6"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.home_live_tv` appears to be unused"
-        errorLine1="    &lt;string name=&quot;home_live_tv&quot;>TV aberta&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/strings.xml"
-            line="7"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.home_settings` appears to be unused"
-        errorLine1="    &lt;string name=&quot;home_settings&quot;>Settings&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/strings.xml"
-            line="8"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.style.Theme_PhilcoOS_Modal` appears to be unused"
-        errorLine1="    &lt;style name=&quot;Theme.PhilcoOS.Modal&quot; parent=&quot;@android:style/Theme.Dialog&quot;>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="res/values/styles.xml"
-            line="13"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.drawable.weather_partly_cloudy_day` appears to be unused">
-        <location
-            file="res/drawable-nodpi/weather_partly_cloudy_day.png"/>
-    </issue>
-
-    <issue
-        id="ViewConstructor"
-        message="Custom view `TvGlyphView` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`"
-        errorLine1="final class TvGlyphView extends View {"
-        errorLine2="            ~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/TvGlyphView.java"
-            line="11"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="        title.setText(&quot;Diagnóstico · PhilcoOS Ultra 777&quot;);"
-        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/ui/DiagnosticsPanel.java"
-            line="87"
-            column="23"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="            stackView.setText(&quot;+&quot; + state.getStackedPersistent());"
-        errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/ui/DynamicBarView.java"
-            line="140"
-            column="31"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                                saverCountdownView.setText(&quot;Standby em &quot; + Math.max(1, (remaining + 999) / 1000) + &quot; s&quot;);"
-        errorLine2="                                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="459"
-            column="60"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                                saverCountdownView.setText(&quot;Standby em &quot; + Math.max(1, (remaining + 999) / 1000) + &quot; s&quot;);"
-        errorLine2="                                                           ~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="459"
-            column="60"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="            saverNowPlayingArtistView.setText(state.track.artist + (state.status == PlaybackState.Status.PLAYING"
-        errorLine2="                                              ^">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="1560"
-            column="47"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                    nowPlayingStatusView.setText(&quot;OK pausa/retoma  \u00B7  \u2190 \u2192 troca  \u00B7  segure OK abre M\u00FAsica&quot;);"
-        errorLine2="                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="2315"
-            column="50"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="            newsHeadlineView.setText(&quot;Notícias · sem cache&quot;);"
-        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="2528"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="        newsHeadlineView.setText(&quot;Notícias · &quot; + newsSnapshot.titles.get(newsIndex));"
-        errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="2535"
-            column="34"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="        newsHeadlineView.setText(&quot;Notícias · &quot; + newsSnapshot.titles.get(newsIndex));"
-        errorLine2="                                 ~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="2535"
-            column="34"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                highLowMaxView.setText(&quot;M\u00E1x &quot; + prefs.getInt(PREF_TEMP_MAX, 0) + &quot;\u00B0&quot;);"
-        errorLine2="                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="2902"
-            column="40"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                highLowMinView.setText(&quot;M\u00EDn &quot; + prefs.getInt(PREF_TEMP_MIN, 0) + &quot;\u00B0&quot;);"
-        errorLine2="                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="2903"
-            column="40"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                        indexLabel.setText((current[0] + 1) + &quot; de &quot; + scenes.length);"
-        errorLine2="                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="3412"
-            column="44"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                        indexLabel.setText((current[0] + 1) + &quot; de &quot; + scenes.length);"
-        errorLine2="                                            ~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="3412"
-            column="45"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                        indexLabel.setText((current[0] + 1) + &quot; de &quot; + scenes.length);"
-        errorLine2="                                                              ~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="3412"
-            column="63"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                                volumeStatusView.setText((muted ? &quot;Mudo · &quot; : &quot;&quot;) + current + &quot; / 100&quot;);"
-        errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="3793"
-            column="58"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                                volumeStatusView.setText((muted ? &quot;Mudo · &quot; : &quot;&quot;) + current + &quot; / 100&quot;);"
-        errorLine2="                                                                                              ~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="3793"
-            column="95"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                                    volumeStatusView.setText(&quot;Áudio indisponível&quot;);"
-        errorLine2="                                                             ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="3817"
-            column="62"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                            info.setText(&quot;Não foi possível iniciar o servidor.\n&quot;"
-        errorLine2="                                         ^">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="4685"
-            column="42"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                                    + &quot;A porta 8766 pode estar em uso; toque em Iniciar de novo.&quot;);"
-        errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="4686"
-            column="39"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                value.setText(progress + &quot;%&quot;);"
-        errorLine2="                              ~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5241"
-            column="31"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                            controls.volumeValue.setText(volume + &quot;%&quot;);"
-        errorLine2="                                                         ~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5280"
-            column="58"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                            controls.brightnessValue.setText(brightness + &quot;%&quot;);"
-        errorLine2="                                                             ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5281"
-            column="62"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                            controls.backlightValue.setText(backlight + &quot;%&quot;);"
-        errorLine2="                                                            ~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5282"
-            column="61"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                            controls.volumeValue.setText(&quot;indisponível&quot;);"
-        errorLine2="                                                         ~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5297"
-            column="58"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                            controls.brightnessValue.setText(&quot;indisponível&quot;);"
-        errorLine2="                                                             ~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5298"
-            column="62"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                            controls.backlightValue.setText(&quot;indisponível&quot;);"
-        errorLine2="                                                            ~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5299"
-            column="61"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                            controls.muteButton.setText(&quot;Áudio da TV indisponível&quot;);"
-        errorLine2="                                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5303"
-            column="57"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                            value.setText(readBack + &quot;%&quot;);"
-        errorLine2="                                          ~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5334"
-            column="43"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                            value.setText(&quot;erro&quot;);"
-        errorLine2="                                          ~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5350"
-            column="43"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="     if (libraryCount != null) libraryCount.setText(visibleTracks.size()"
-        errorLine2="                                                    ^">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="1984"
-            column="53"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="             libraryEmptyState.setText(&quot;Nenhuma música encontrada para a busca.&quot;);"
-        errorLine2="                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="1992"
-            column="40"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="           if (volumeValue != null) volumeValue.setText(percent + &quot;%&quot;);"
-        errorLine2="                                                        ~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="2055"
-            column="57"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="         volumeButton.setText(&quot;Volume &quot; + percent + &quot;%&quot;);"
-        errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="2059"
-            column="31"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="         volumeButton.setText(&quot;Volume &quot; + percent + &quot;%&quot;);"
-        errorLine2="                              ~~~~~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="2059"
-            column="31"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        trackBox.setGravity(Gravity.LEFT);"
-        errorLine2="                                    ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/AuroraDynamicBarView.java"
-            line="358"
-            column="37"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="                timeBlock.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);"
-        errorLine2="                                                                       ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="759"
-            column="72"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="                right.setGravity(Gravity.TOP | Gravity.RIGHT);"
-        errorLine2="                                                       ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="791"
-            column="56"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        controlsParams.gravity = Gravity.RIGHT;"
-        errorLine2="                                         ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="822"
-            column="42"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        weatherParams.gravity = Gravity.RIGHT;"
-        errorLine2="                                        ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="828"
-            column="41"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        nowPlayingParams.gravity = Gravity.RIGHT;"
-        errorLine2="                                           ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="836"
-            column="44"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        statusParams.gravity = Gravity.RIGHT;"
-        errorLine2="                                       ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="846"
-            column="40"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        brandView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);"
-        errorLine2="                                     ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="858"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        brandRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);"
-        errorLine2="                                    ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="861"
-            column="37"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="                Gravity.LEFT | Gravity.BOTTOM);"
-        errorLine2="                        ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="891"
-            column="25"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="                Gravity.TOP | Gravity.RIGHT);"
-        errorLine2="                                      ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="999"
-            column="39"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        FrameLayout.LayoutParams fillParams = new FrameLayout.LayoutParams(0, dp(2), Gravity.LEFT | Gravity.CENTER_VERTICAL);"
-        errorLine2="                                                                                             ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="1042"
-            column="94"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        ClipDrawable clipped = new ClipDrawable(progressFill, Gravity.LEFT, ClipDrawable.HORIZONTAL);"
-        errorLine2="                                                                      ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="2384"
-            column="71"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="        ClipDrawable clipped = new ClipDrawable(fill, Gravity.LEFT, ClipDrawable.HORIZONTAL);"
-        errorLine2="                                                              ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/MainActivity.java"
-            line="5378"
-            column="63"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="     currentTitle.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);"
-        errorLine2="                                     ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="394"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="     currentArtist.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);"
-        errorLine2="                                      ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="399"
-            column="39"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="     elapsed.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);"
-        errorLine2="                                                          ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="585"
-            column="59"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="     totalTime.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);"
-        errorLine2="                                                            ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="586"
-            column="61"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="             Gravity.BOTTOM | Gravity.RIGHT);"
-        errorLine2="                                      ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="688"
-            column="39"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="     right.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);"
-        errorLine2="                                                        ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="1530"
-            column="57"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="     ClipDrawable clipped = new ClipDrawable(progress, Gravity.LEFT, ClipDrawable.HORIZONTAL);"
-        errorLine2="                                                               ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="2218"
-            column="64"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="     ClipDrawable clipped = new ClipDrawable(progress, Gravity.LEFT, ClipDrawable.HORIZONTAL);"
-        errorLine2="                                                               ~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="2236"
-            column="64"/>
-    </issue>
-
-    <issue
-        id="RtlHardcoded"
-        message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales"
-        errorLine1="         length.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);"
-        errorLine2="                                                             ~~~~~">
-        <location
-            file="src/com/philco/ultra777/home/media/MusicActivity.java"
-            line="3119"
-            column="62"/>
+    <issue id="ResourceType" message="Expected resource of type styleable" errorLine1="            android.content.res.TypedArray a = context.obtainStyledAttributes(attrs, demoAttr);" errorLine2="                                                                                     ~~~~~~~~">
+        <location file="src/debug/java/com/philco/ultra777/home/AuroraDynamicBarPreview.java" line="66" column="86" />
+    </issue>
+
+    <issue id="ResourceType" message="Expected resource of type styleable" errorLine1="            android.content.res.TypedArray a = context.obtainStyledAttributes(attrs, demoAttr);" errorLine2="                                                                                     ~~~~~~~~">
+        <location file="src/debug/java/com/philco/ultra777/home/AuroraDynamicBarPreview.java" line="66" column="86" />
+    </issue>
+
+    <issue id="ResourceType" message="Expected resource of type styleable" errorLine1="                android.content.res.TypedArray t = context.obtainStyledAttributes(attrs, toolsDemo);" errorLine2="                                                                                         ~~~~~~~~~">
+        <location file="src/debug/java/com/philco/ultra777/home/AuroraDynamicBarPreview.java" line="70" column="90" />
+    </issue>
+
+    <issue id="ResourceType" message="Expected resource of type styleable" errorLine1="                android.content.res.TypedArray t = context.obtainStyledAttributes(attrs, toolsDemo);" errorLine2="                                                                                         ~~~~~~~~~">
+        <location file="src/debug/java/com/philco/ultra777/home/AuroraDynamicBarPreview.java" line="70" column="90" />
+    </issue>
+
+    <issue id="ApplySharedPref" message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background" errorLine1="                        .commit();" errorLine2="                         ~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/ui/DiagnosticsPanel.java" line="342" column="26" />
+    </issue>
+
+    <issue id="ApplySharedPref" message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background" errorLine1="            prefs.edit().remove(&quot;idle_saver_original_backlight&quot;).commit();" errorLine2="                                                                 ~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/InputRestoreReceiver.java" line="109" column="66" />
+    </issue>
+
+    <issue id="ApplySharedPref" message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background" errorLine1="                prefs.edit().putBoolean(PREF_MEDIA_MUTE_ACTIVE, false).commit();" errorLine2="                                                                       ~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5745" column="72" />
+    </issue>
+
+    <issue id="ApplySharedPref" message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background" errorLine1="                     .putBoolean(&quot;media_mute_active&quot;, true).commit();" errorLine2="                                                            ~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="2108" column="61" />
+    </issue>
+
+    <issue id="ApplySharedPref" message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background" errorLine1="                     .putBoolean(&quot;media_mute_active&quot;, false).remove(&quot;media_mute_previous_volume&quot;).commit();" errorLine2="                                                                                                  ~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="2119" column="99" />
+    </issue>
+
+    <issue id="ApplySharedPref" message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background" errorLine1="            prefs.edit().putBoolean(&quot;profile_applied&quot;, false).commit();" errorLine2="                                                              ~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/media/TvTuningProfile.java" line="92" column="63" />
+    </issue>
+
+    <issue id="DefaultLocale" message="Implicitly using the default locale is a common source of bugs: Use `toLowerCase(Locale)` instead. For strings meant to be internal use `Locale.ROOT`, otherwise `Locale.getDefault()`." errorLine1="        String lower = s.toLowerCase();" errorLine2="                         ~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/NewsRepository.java" line="339" column="26" />
+    </issue>
+
+    
+
+    
+
+    <issue id="UnspecifiedRegisterReceiverFlag" message="`remoteStateReceiver` is missing `RECEIVER_EXPORTED` or `RECEIVER_NOT_EXPORTED` flag for unprotected broadcasts registered for com.philco.ultra777.home.remote.STATE" errorLine1="            registerReceiver(remoteStateReceiver, new IntentFilter(RemoteCommandService.ACTION_STATE));" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="4590" column="13" />
+    </issue>
+
+    <issue id="UnspecifiedRegisterReceiverFlag" message="`stateReceiver` is missing `RECEIVER_EXPORTED` or `RECEIVER_NOT_EXPORTED` flag for unprotected broadcasts registered for com.philco.ultra777.home.remote.STATE" errorLine1="            registerReceiver(stateReceiver, new IntentFilter(RemoteCommandService.ACTION_STATE));" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="4662" column="13" />
+    </issue>
+
+    <issue id="DiscouragedApi" message="Should not restrict activity to fixed orientation. This may not be suitable for different form factors, causing the app to be letterboxed." errorLine1="            android:screenOrientation=&quot;landscape&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="AndroidManifest.xml" line="88" column="13" />
+    </issue>
+
+    <issue id="ChromeOsAbiSupport" message="Missing x86_64 ABI support for ChromeOS" errorLine1="        ndk { abiFilters 'armeabi-v7a' }" errorLine2="                         ~~~~~~~~~~~~~">
+        <location file="build.gradle" line="33" column="26" />
+    </issue>
+
+    <issue id="CustomX509TrustManager" message="Implementing a custom `X509TrustManager` is error-prone and likely to be insecure. It is likely to disable certificate validation altogether, and is non-trivial to implement correctly without calling Android's default implementation." errorLine1="        return new X509TrustManager() {" errorLine2="                   ~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/Tls12SocketFactory.java" line="76" column="20" />
+    </issue>
+
+    
+
+    <issue id="Overdraw" message="Possible overdraw: Root element paints background `#0A0C11` with a theme that also paints a background (inferred theme is `@style/Theme.PhilcoOS.Home`)" errorLine1="    android:background=&quot;#0A0C11&quot;" errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/debug/res/layout/preview_aurora_dynamic_bar.xml" line="15" column="5" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.drawable.bg_wallpaper_cinematic` appears to be unused" errorLine1="&lt;shape xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot; android:shape=&quot;rectangle&quot;&gt;" errorLine2="^">
+        <location file="res/drawable/bg_wallpaper_cinematic.xml" line="2" column="1" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.bg_midnight_navy` appears to be unused" errorLine1="    &lt;color name=&quot;bg_midnight_navy&quot;&gt;#060B14&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="4" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.bg_deep_navy` appears to be unused" errorLine1="    &lt;color name=&quot;bg_deep_navy&quot;&gt;#0B1220&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="5" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.bg_twilight_gradient_start` appears to be unused" errorLine1="    &lt;color name=&quot;bg_twilight_gradient_start&quot;&gt;#060B14&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="6" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.bg_twilight_gradient_mid` appears to be unused" errorLine1="    &lt;color name=&quot;bg_twilight_gradient_mid&quot;&gt;#0F1B2F&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="7" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.bg_twilight_gradient_end` appears to be unused" errorLine1="    &lt;color name=&quot;bg_twilight_gradient_end&quot;&gt;#141E33&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="8" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.sunset_glow` appears to be unused" errorLine1="    &lt;color name=&quot;sunset_glow&quot;&gt;#4A154B&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="9" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.glass_card_surface` appears to be unused" errorLine1="    &lt;color name=&quot;glass_card_surface&quot;&gt;#18FFFFFF&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="12" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.glass_card_stroke` appears to be unused" errorLine1="    &lt;color name=&quot;glass_card_stroke&quot;&gt;#2EFFFFFF&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="13" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.glass_card_focused_surface` appears to be unused" errorLine1="    &lt;color name=&quot;glass_card_focused_surface&quot;&gt;#3DFFFFFF&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="14" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.glass_dock_surface` appears to be unused" errorLine1="    &lt;color name=&quot;glass_dock_surface&quot;&gt;#220B1220&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="15" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.glass_dock_stroke` appears to be unused" errorLine1="    &lt;color name=&quot;glass_dock_stroke&quot;&gt;#26FFFFFF&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="16" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.glass_panel_surface` appears to be unused" errorLine1="    &lt;color name=&quot;glass_panel_surface&quot;&gt;#E0080E1A&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="17" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.glass_panel_stroke` appears to be unused" errorLine1="    &lt;color name=&quot;glass_panel_stroke&quot;&gt;#33FFFFFF&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="18" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.accent_electric_cyan` appears to be unused" errorLine1="    &lt;color name=&quot;accent_electric_cyan&quot;&gt;#00E5FF&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="21" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.accent_electric_blue` appears to be unused" errorLine1="    &lt;color name=&quot;accent_electric_blue&quot;&gt;#1A73E8&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="22" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.accent_cyan_glow` appears to be unused" errorLine1="    &lt;color name=&quot;accent_cyan_glow&quot;&gt;#6600E5FF&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="23" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.accent_amber_gold` appears to be unused" errorLine1="    &lt;color name=&quot;accent_amber_gold&quot;&gt;#FFB300&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="24" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.text_primary` appears to be unused" errorLine1="    &lt;color name=&quot;text_primary&quot;&gt;#FFFFFF&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="27" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.text_secondary` appears to be unused" errorLine1="    &lt;color name=&quot;text_secondary&quot;&gt;#B0BEC5&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="28" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.text_muted` appears to be unused" errorLine1="    &lt;color name=&quot;text_muted&quot;&gt;#78909C&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="29" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.text_cyan_beacon` appears to be unused" errorLine1="    &lt;color name=&quot;text_cyan_beacon&quot;&gt;#80DEEA&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="30" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.text_focused` appears to be unused" errorLine1="    &lt;color name=&quot;text_focused&quot;&gt;#FFFFFF&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="31" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.status_connected` appears to be unused" errorLine1="    &lt;color name=&quot;status_connected&quot;&gt;#00E676&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="34" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.color.status_disconnected` appears to be unused" errorLine1="    &lt;color name=&quot;status_disconnected&quot;&gt;#FF5252&lt;/color&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/colors.xml" line="35" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.screen_padding_horizontal` appears to be unused" errorLine1="    &lt;dimen name=&quot;screen_padding_horizontal&quot;&gt;48dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="4" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.screen_padding_top` appears to be unused" errorLine1="    &lt;dimen name=&quot;screen_padding_top&quot;&gt;36dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="5" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.screen_padding_bottom` appears to be unused" errorLine1="    &lt;dimen name=&quot;screen_padding_bottom&quot;&gt;32dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="6" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.clock_text_size` appears to be unused" errorLine1="    &lt;dimen name=&quot;clock_text_size&quot;&gt;62sp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="9" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.date_text_size` appears to be unused" errorLine1="    &lt;dimen name=&quot;date_text_size&quot;&gt;18sp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="10" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.status_icon_size` appears to be unused" errorLine1="    &lt;dimen name=&quot;status_icon_size&quot;&gt;20dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="11" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.status_text_size` appears to be unused" errorLine1="    &lt;dimen name=&quot;status_text_size&quot;&gt;13sp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="12" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.brand_badge_height` appears to be unused" errorLine1="    &lt;dimen name=&quot;brand_badge_height&quot;&gt;28dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="13" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.brand_badge_padding_horizontal` appears to be unused" errorLine1="    &lt;dimen name=&quot;brand_badge_padding_horizontal&quot;&gt;12dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="14" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_height` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_height&quot;&gt;132dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="17" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_padding_horizontal` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_padding_horizontal&quot;&gt;20dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="18" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_padding_vertical` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_padding_vertical&quot;&gt;12dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="19" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_corner_radius` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_corner_radius&quot;&gt;32dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="20" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_tile_width` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_tile_width&quot;&gt;110dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="21" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_tile_height` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_tile_height&quot;&gt;104dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="22" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_tile_margin_horizontal` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_tile_margin_horizontal&quot;&gt;8dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="23" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_tile_corner_radius` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_tile_corner_radius&quot;&gt;20dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="24" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_tile_stroke_width` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_tile_stroke_width&quot;&gt;1.5dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="25" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_icon_size` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_icon_size&quot;&gt;40dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="26" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.dock_label_size` appears to be unused" errorLine1="    &lt;dimen name=&quot;dock_label_size&quot;&gt;13sp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="27" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.grid_column_width` appears to be unused" errorLine1="    &lt;dimen name=&quot;grid_column_width&quot;&gt;140dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="30" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.grid_item_height` appears to be unused" errorLine1="    &lt;dimen name=&quot;grid_item_height&quot;&gt;130dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="31" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.grid_spacing` appears to be unused" errorLine1="    &lt;dimen name=&quot;grid_spacing&quot;&gt;16dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="32" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.grid_icon_size` appears to be unused" errorLine1="    &lt;dimen name=&quot;grid_icon_size&quot;&gt;48dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="33" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.grid_label_size` appears to be unused" errorLine1="    &lt;dimen name=&quot;grid_label_size&quot;&gt;13sp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="34" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.quick_settings_width` appears to be unused" errorLine1="    &lt;dimen name=&quot;quick_settings_width&quot;&gt;360dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="37" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.quick_settings_corner_radius` appears to be unused" errorLine1="    &lt;dimen name=&quot;quick_settings_corner_radius&quot;&gt;24dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="38" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.dimen.quick_settings_item_height` appears to be unused" errorLine1="    &lt;dimen name=&quot;quick_settings_item_height&quot;&gt;52dp&lt;/dimen&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/dimens.xml" line="39" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.drawable.idle_aurora_glow` appears to be unused">
+        <location file="res/drawable-nodpi/idle_aurora_glow.png" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.anim.page_enter_from_left` appears to be unused" errorLine1="&lt;translate xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;" errorLine2="^">
+        <location file="res/anim/page_enter_from_left.xml" line="1" column="1" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.anim.page_exit_to_right` appears to be unused" errorLine1="&lt;translate xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;" errorLine2="^">
+        <location file="res/anim/page_exit_to_right.xml" line="1" column="1" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.layout.preview_aurora_dynamic_bar` appears to be unused" errorLine1="&lt;LinearLayout xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;" errorLine2="^">
+        <location file="src/debug/res/layout/preview_aurora_dynamic_bar.xml" line="11" column="1" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.string.brand_display` appears to be unused" errorLine1="    &lt;string name=&quot;brand_display&quot;&gt;PHILCO&lt;/string&gt;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/strings.xml" line="4" column="13" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.string.home_smarttube` appears to be unused" errorLine1="    &lt;string name=&quot;home_smarttube&quot;&gt;SmartTube&lt;/string&gt;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/strings.xml" line="5" column="13" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.string.home_inputs` appears to be unused" errorLine1="    &lt;string name=&quot;home_inputs&quot;&gt;Inputs&lt;/string&gt;" errorLine2="            ~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/strings.xml" line="6" column="13" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.string.home_live_tv` appears to be unused" errorLine1="    &lt;string name=&quot;home_live_tv&quot;&gt;TV aberta&lt;/string&gt;" errorLine2="            ~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/strings.xml" line="7" column="13" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.string.home_settings` appears to be unused" errorLine1="    &lt;string name=&quot;home_settings&quot;&gt;Settings&lt;/string&gt;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/strings.xml" line="8" column="13" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.style.Theme_PhilcoOS_Modal` appears to be unused" errorLine1="    &lt;style name=&quot;Theme.PhilcoOS.Modal&quot; parent=&quot;@android:style/Theme.Dialog&quot;&gt;" errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="res/values/styles.xml" line="13" column="12" />
+    </issue>
+
+    <issue id="UnusedResources" message="The resource `R.drawable.weather_partly_cloudy_day` appears to be unused">
+        <location file="res/drawable-nodpi/weather_partly_cloudy_day.png" />
+    </issue>
+
+    <issue id="ViewConstructor" message="Custom view `TvGlyphView` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`" errorLine1="final class TvGlyphView extends View {" errorLine2="            ~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/TvGlyphView.java" line="11" column="13" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        title.setText(&quot;Diagnóstico · PhilcoOS Ultra 777&quot;);" errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/ui/DiagnosticsPanel.java" line="87" column="23" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="            stackView.setText(&quot;+&quot; + state.getStackedPersistent());" errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/ui/DynamicBarView.java" line="140" column="31" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                                saverCountdownView.setText(&quot;Standby em &quot; + Math.max(1, (remaining + 999) / 1000) + &quot; s&quot;);" errorLine2="                                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="459" column="60" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                                saverCountdownView.setText(&quot;Standby em &quot; + Math.max(1, (remaining + 999) / 1000) + &quot; s&quot;);" errorLine2="                                                           ~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="459" column="60" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="            saverNowPlayingArtistView.setText(state.track.artist + (state.status == PlaybackState.Status.PLAYING" errorLine2="                                              ^">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="1560" column="47" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                    nowPlayingStatusView.setText(&quot;OK pausa/retoma  \u00B7  \u2190 \u2192 troca  \u00B7  segure OK abre M\u00FAsica&quot;);" errorLine2="                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="2315" column="50" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="            newsHeadlineView.setText(&quot;Notícias · sem cache&quot;);" errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="2528" column="38" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        newsHeadlineView.setText(&quot;Notícias · &quot; + newsSnapshot.titles.get(newsIndex));" errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="2535" column="34" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        newsHeadlineView.setText(&quot;Notícias · &quot; + newsSnapshot.titles.get(newsIndex));" errorLine2="                                 ~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="2535" column="34" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                highLowMaxView.setText(&quot;M\u00E1x &quot; + prefs.getInt(PREF_TEMP_MAX, 0) + &quot;\u00B0&quot;);" errorLine2="                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="2902" column="40" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                highLowMinView.setText(&quot;M\u00EDn &quot; + prefs.getInt(PREF_TEMP_MIN, 0) + &quot;\u00B0&quot;);" errorLine2="                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="2903" column="40" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                        indexLabel.setText((current[0] + 1) + &quot; de &quot; + scenes.length);" errorLine2="                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="3412" column="44" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                        indexLabel.setText((current[0] + 1) + &quot; de &quot; + scenes.length);" errorLine2="                                            ~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="3412" column="45" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                        indexLabel.setText((current[0] + 1) + &quot; de &quot; + scenes.length);" errorLine2="                                                              ~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="3412" column="63" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                                volumeStatusView.setText((muted ? &quot;Mudo · &quot; : &quot;&quot;) + current + &quot; / 100&quot;);" errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="3793" column="58" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                                volumeStatusView.setText((muted ? &quot;Mudo · &quot; : &quot;&quot;) + current + &quot; / 100&quot;);" errorLine2="                                                                                              ~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="3793" column="95" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                                    volumeStatusView.setText(&quot;Áudio indisponível&quot;);" errorLine2="                                                             ~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="3817" column="62" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                            info.setText(&quot;Não foi possível iniciar o servidor.\n&quot;" errorLine2="                                         ^">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="4685" column="42" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                                    + &quot;A porta 8766 pode estar em uso; toque em Iniciar de novo.&quot;);" errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="4686" column="39" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                value.setText(progress + &quot;%&quot;);" errorLine2="                              ~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5241" column="31" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                            controls.volumeValue.setText(volume + &quot;%&quot;);" errorLine2="                                                         ~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5280" column="58" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                            controls.brightnessValue.setText(brightness + &quot;%&quot;);" errorLine2="                                                             ~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5281" column="62" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                            controls.backlightValue.setText(backlight + &quot;%&quot;);" errorLine2="                                                            ~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5282" column="61" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                            controls.volumeValue.setText(&quot;indisponível&quot;);" errorLine2="                                                         ~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5297" column="58" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                            controls.brightnessValue.setText(&quot;indisponível&quot;);" errorLine2="                                                             ~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5298" column="62" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                            controls.backlightValue.setText(&quot;indisponível&quot;);" errorLine2="                                                            ~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5299" column="61" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                            controls.muteButton.setText(&quot;Áudio da TV indisponível&quot;);" errorLine2="                                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5303" column="57" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                            value.setText(readBack + &quot;%&quot;);" errorLine2="                                          ~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5334" column="43" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                            value.setText(&quot;erro&quot;);" errorLine2="                                          ~~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5350" column="43" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="     if (libraryCount != null) libraryCount.setText(visibleTracks.size()" errorLine2="                                                    ^">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="1984" column="53" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="             libraryEmptyState.setText(&quot;Nenhuma música encontrada para a busca.&quot;);" errorLine2="                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="1992" column="40" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="           if (volumeValue != null) volumeValue.setText(percent + &quot;%&quot;);" errorLine2="                                                        ~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="2055" column="57" />
+    </issue>
+
+    <issue id="SetTextI18n" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="         volumeButton.setText(&quot;Volume &quot; + percent + &quot;%&quot;);" errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="2059" column="31" />
+    </issue>
+
+    <issue id="SetTextI18n" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="         volumeButton.setText(&quot;Volume &quot; + percent + &quot;%&quot;);" errorLine2="                              ~~~~~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="2059" column="31" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        trackBox.setGravity(Gravity.LEFT);" errorLine2="                                    ~~~~">
+        <location file="src/com/philco/ultra777/home/AuroraDynamicBarView.java" line="358" column="37" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="                timeBlock.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);" errorLine2="                                                                       ~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="759" column="72" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="                right.setGravity(Gravity.TOP | Gravity.RIGHT);" errorLine2="                                                       ~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="791" column="56" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        controlsParams.gravity = Gravity.RIGHT;" errorLine2="                                         ~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="822" column="42" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        weatherParams.gravity = Gravity.RIGHT;" errorLine2="                                        ~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="828" column="41" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        nowPlayingParams.gravity = Gravity.RIGHT;" errorLine2="                                           ~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="836" column="44" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        statusParams.gravity = Gravity.RIGHT;" errorLine2="                                       ~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="846" column="40" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        brandView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);" errorLine2="                                     ~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="858" column="38" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        brandRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);" errorLine2="                                    ~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="861" column="37" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="                Gravity.LEFT | Gravity.BOTTOM);" errorLine2="                        ~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="891" column="25" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="                Gravity.TOP | Gravity.RIGHT);" errorLine2="                                      ~~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="999" column="39" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        FrameLayout.LayoutParams fillParams = new FrameLayout.LayoutParams(0, dp(2), Gravity.LEFT | Gravity.CENTER_VERTICAL);" errorLine2="                                                                                             ~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="1042" column="94" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        ClipDrawable clipped = new ClipDrawable(progressFill, Gravity.LEFT, ClipDrawable.HORIZONTAL);" errorLine2="                                                                      ~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="2384" column="71" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="        ClipDrawable clipped = new ClipDrawable(fill, Gravity.LEFT, ClipDrawable.HORIZONTAL);" errorLine2="                                                              ~~~~">
+        <location file="src/com/philco/ultra777/home/MainActivity.java" line="5378" column="63" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="     currentTitle.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);" errorLine2="                                     ~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="394" column="38" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="     currentArtist.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);" errorLine2="                                      ~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="399" column="39" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="     elapsed.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);" errorLine2="                                                          ~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="585" column="59" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="     totalTime.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);" errorLine2="                                                            ~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="586" column="61" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="             Gravity.BOTTOM | Gravity.RIGHT);" errorLine2="                                      ~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="688" column="39" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="     right.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);" errorLine2="                                                        ~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="1530" column="57" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="     ClipDrawable clipped = new ClipDrawable(progress, Gravity.LEFT, ClipDrawable.HORIZONTAL);" errorLine2="                                                               ~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="2218" column="64" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.START`&quot; instead of &quot;`Gravity.LEFT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="     ClipDrawable clipped = new ClipDrawable(progress, Gravity.LEFT, ClipDrawable.HORIZONTAL);" errorLine2="                                                               ~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="2236" column="64" />
+    </issue>
+
+    <issue id="RtlHardcoded" message="Use &quot;`Gravity.END`&quot; instead of &quot;`Gravity.RIGHT`&quot; to ensure correct behavior in right-to-left locales" errorLine1="         length.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);" errorLine2="                                                             ~~~~~">
+        <location file="src/com/philco/ultra777/home/media/MusicActivity.java" line="3119" column="62" />
     </issue>
 
 </issues>

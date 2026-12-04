@@ -636,7 +636,8 @@ final class RemoteCommandServer implements Runnable {
         if ("standby".equals(action)) {
             if (!"STANDBY".equals(confirm)) return jsonError("Confirmacao invalida");
             String method = standby();
-            if (method == null) return jsonError("A TV recusou o standby");
+            if (method == null) { Log.w(TAG, "Central Remota: " + action + " recusado pela TV"); return jsonError("A TV recusou o standby"); }
+            Log.i(TAG, "Central Remota: " + action + " executado via " + method);
             return powerResult(action, method);
         }
         if ("reboot".equals(action)) {
@@ -645,14 +646,17 @@ final class RemoteCommandServer implements Runnable {
             if (method == null && hasDevicePower()) {
                 method = powerManager("reboot") ? "PowerManager" : null;
             }
-            return method == null ? jsonError("Nao foi possivel reiniciar a TV") : powerResult(action, method);
+            if (method == null) { Log.w(TAG, "Central Remota: " + action + " falhou"); return jsonError("Nao foi possivel reiniciar a TV"); }
+            Log.i(TAG, "Central Remota: " + action + " executado via " + method);
+            return powerResult(action, method);
         }
         if ("shutdown".equals(action)) {
             if (!"DESLIGAR".equals(confirm)) return jsonError("Confirmacao invalida");
             String method = shell("reboot -p", 5000L) ? "su" : null;
             if (method == null) method = shell("setprop sys.powerctl shutdown", 5000L) ? "sys.powerctl" : null;
-            return method == null ? jsonError("Desligamento recusado. Use o botao fisico da TV.")
-                    : powerResult(action, method);
+            if (method == null) { Log.w(TAG, "Central Remota: " + action + " recusado"); return jsonError("Desligamento recusado. Use o botao fisico da TV."); }
+            Log.i(TAG, "Central Remota: " + action + " executado via " + method);
+            return powerResult(action, method);
         }
         return jsonError("Acao de energia desconhecida");
     }
