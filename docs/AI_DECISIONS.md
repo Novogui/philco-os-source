@@ -1,3 +1,84 @@
+## 2026-12-03 — D1: Forma da barra é HÍBRIDO (decidido pelo usuário)
+**Decisão:** pílula de 396 px sempre visível + as 6 zonas atuais (volume, Wi-Fi, sistema, clima, relógio) como cards dentro da folha expandida.
+**Motivo:** a barra de produção tem 1176 px (MATCH_PARENT − dp(56) − dp(48)) e 6 zonas sempre visíveis; o esboço é uma pílula de 396×56 com um foco só. O híbrido evita perder as zonas sempre visíveis (opção "manter a barra") e evita exigir um OK para ver volume/Wi-Fi/clima (opção "pílula pura").
+**Consequência:** o `MATCH_PARENT` + margens externas (MainActivity:729-734) e o `R.id.dynamic_bar` (identidade D-pad de toda a barra) vão precisar de re-apontamento.
+**Rejeitado:** "manter a barra" (perde a pílula) e "pílula pura" (esconde volume/Wi-Fi/clima atrás de um OK).
+
+---
+
+## 2026-12-03 — D2: SweepGradient na borda RGB REPROVADO por medição
+**Decisão:** manter o gradiente linear na borda RGB; não adotar SweepGradient.
+**Motivo:** sonda offline `src/debug/.../ui/SweepProbe.java` + `tools/preview/sweep_probe.png`. Variação de matiz ao longo do stroke: linear atual **5,67 ciclos**, sweep **0,43**, sweep+rot **1,42**. Num retângulo 1176×66 o sweep gasta ~96% da verba angular nas retas longas e <4% nos cantos. Custo não era argumento a favor: +0 draw calls, <0,1% da GPU.
+**Consequência:** a borda RGB permanece linear.
+**Rejeitado:** SweepGradient (e sweep+rotação) — reprovado por medição, não por opinião.
+
+---
+
+## 2026-12-03 — D3: Rotação do gradiente RGB em 45° mantida, efeito medido NEUTRO
+**Decisão:** manter `RGB_ANGLE = -18f → 45f` em `AuroraBorder.java`.
+**Motivo:** diff pixel a pixel antes/depois na TV: **419 pixels diferentes de 307.200 amostrados, todos em (1047,47-51)** — o relógio do canto trocando de minuto. O RGB não mudou.
+**Consequência:** mantido por custo zero e favorecido pela análise, sem evidência de melhora.
+**Rejeitado:** reverter para -18f — sem ganho demonstrável em nenhum dos lados.
+
+---
+
+## 2026-12-03 — D4: Letter-tracking abaixo do limiar perceptual mantido (NEUTRO, não removido)
+**Decisão:** manter tracking = -0,027.
+**Motivo:** tracking = -0,027 em = -0,6 px de advance no relógio do canto (22sp). Na TV (42", 1280 px, pixel pitch 0,727 mm), a 2,5 m = **0,60 arcmin** < acuidade humana de 1,0 arcmin. Não é "sutil": é invisível por aritmética.
+**Consequência:** mantido porque custa 0 (drawPosText, 0 alocação) e corresponde ao spec.
+**Rejeitado:** remover — sem efeito perceptível e alinhado ao spec.
+
+---
+
+## 2026-12-03 — D5: `backdrop-filter: blur(30px) saturate(1.7)` é impossível na API 19
+**Decisão:** `PillMaterial.java` (novo) pré-renderiza vidro + especular + rim + sombra num Bitmap em Canvas **de software** (onde o `BlurMaskFilter` funciona) e blita com 1 draw call por frame, zero alocação.
+**Motivo:** RenderEffect = API 29, setBackgroundBlurRadius = API 31, e `BlurMaskFilter` não funciona em Canvas HW (o de produção é HW). Mesmo padrão do `AuroraBorder` já existente.
+**Consequência:** o efeito de vidro é pré-renderizado uma vez e reutilizado; 1 draw call por frame.
+**Rejeitado:** blur em tempo real via `backdrop-filter` — APIs inexistentes na API 19.
+
+---
+
+## 2026-12-03 — D6: Desvios de token conhecidos e aceitos (a calibrar no device)
+**Decisão:** aceitar os desvios de token abaixo, a calibrar no device.
+**Motivo:** tabela de desvios:
+
+| Token | CSS | Código | Motivo |
+|---|---|---|---|
+| acento default | `--cyan #00E5FF` | `0xFF4FD2CYAN` (herdado do AuroraBorder) | a paleta de acento por estado ainda não é ligada (estágio C); trocar agora quebraria o RGB existente |
+| largura do rim | 1 px | `max(1, h·0.018)` = 1,73 px | proporcional à altura; em pílula de 56 px dá ~1 px |
+| blur da sombra | 40 px | 20 px | sob `canvas.scale(RES)` o raio do BlurMaskFilter é device-space; 20 aqui = 20 px full-res, já suficiente |
+| fallback `--glass-solid` | `@supports` | não usado | na TV o vidro é translúcido sobre wallpaper nítido (sem backdrop blur); decisão documentada no javadoc |
+| `tabular-nums` | sim | não | `fontFeatureSettings` é API 21+ |
+
+**Consequência:** os desvios ficam registrados e serão calibrados no device.
+**Rejeitado:** trocar o acento default agora — quebraria o RGB existente antes do estágio C.
+
+---
+
+## 2026-12-03 — D7: Dois BLOQUEIA da revisão, ambos corrigidos
+**Decisão:** (1) `p.setShader(null)` antes do bloco do anel de foco; (2) `matches(w,h)` testado no `onDraw` para reconstruir o material quando o pill muda de altura.
+**Motivo:** (1) o anel de foco herdava o `LinearGradient` 150° do rim: com shader ativo o `setColor` é ignorado e o anel saía em gradiente branco→preto em vez da cor de acento — medido depois `(69,174,210)` no anel = ciano `0,229,255` a ~80%. (2) o material era construído uma única vez e nunca se reconstruía quando o pill mudava de altura (manchete em 2 linhas, relógio 20sp): metade do vidro/rim/sombra ficava deslocada. Ambos foram achados por revisão independente — **não** por inspeção visual.
+**Consequência:** anel de foco na cor de acento correta; material reconstruído quando o tamanho muda.
+**Rejeitado:** confiar na inspeção visual — os dois defeitos não eram visíveis a olho nu.
+
+---
+
+## 2026-12-03 — D8: Um achado de revisão DESCARTADO com aritmética
+**Decisão:** descartar a alegação de que `drawRect(0,0,w,h·sy)` cobria só `h·sy² ≈ 0,36 px` e de que a reflexão radial desaparecia.
+**Motivo:** a conta correta: `sy = ry/rx = 0.9h/1.2w`; `h·sy` em coords escaladas = `h` px reais. O retângulo cobre o pill inteiro.
+**Consequência:** registrado para não redescobrir; nenhuma mudança de código.
+**Rejeitado:** a alegação do revisor — incorreta por aritmética.
+
+---
+
+## DYNBAR-DEMO-01 — demo separado na TV + smoke test visual obrigatório (Vibe, 04/12 02:25)
+- **Decisão:** o porte do Esboço 3 entra na TV como APK demo separado (`com.philco.dynbar`, keystore próprio `dynbar777`, reinstalável livremente) em vez de já substituir a `AuroraDynamicBarView` do launcher. O launcher (assinatura `philco-release.jks`, ciclo PhilcoDeploy) só é tocado na integração, quando o dono aprovar.
+- **Motivo:** validar as peças novas (folha com cards, transporte, hairline, shimmer, pré-blur) sem risco ao launcher em produção e em árvore multi-agente; demo e launcher não compartilham dados nem assinatura.
+- **Lição registrada:** Check JVM 30/30 NÃO pega NPE de classes stub Android — o `Path` null no construtor do ícone só explode dentro do `drawIcon` real. Regra: todo porte novo faz smoke test visual pós-install (screencap + logcat) antes de receber DEVICE_VALIDATED.
+- **Rejeitado:** testar "Enter segurado 600ms" via `input keyevent --longpress` — a injeção não segura a tecla pela janela do `pressStart`/`pressEnd`; esse teste fica para o controle real. Screencap+keyevent cobrem o resto da navegação.
+
+---
+
 ## PREVIEW-ENGINE-01 — preview desktop usa enumValueMap + resolveResValue (stub da API é null) (Vibe, 03/12 13:55)
 - **Decisão técnica:** o render headless via layoutlib exige (1) `Bridge.init` com `enumValueMap` populado a partir de `platforms/android-35/data/res/values/{attrs,attrs_manifest}.xml` (~173 attrs c/ enum/flag) e (2) override de `RenderResources.resolveResValue` na classe de recursos (o layoutlib-api retorna null SEMPRE — stub). Sem os dois, todo attr vira null ("You must supply a layout_width attribute") e o render sai em branco 0×0.
 - **Evidência:** javap de `RenderResources.resolveResValue` (aconst_null/areturn) e `BridgeTypedArray.getLayoutDimension` (compara com String.valueOf(-1/-2)); probe reproduzível `tools/preview/tmp/vibe_probe/MiniRender.java` — árvore (0,0)-(1280,720) + TextViews wrap_content reais e PNG 28.605 B pintado, nos modos texto e binário.

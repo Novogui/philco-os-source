@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [preview] sonda do PillMaterial: fundo preto, duas variantes (normal/focada). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0A0C11"
+    android:padding="60dp">
+
+    <com.philco.ultra777.home.ui.MaterialProbe
+        android:id="@+id/probe"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+</FrameLayout>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [preview] Atributos exclusivos do source set DEBUG (nao entram no APK release).
+     Permitem trocar o estado da AuroraDynamicBarView no preview do Android Studio
+     sem recompilar: app:demo="clock"  ou  tools:demo="clock". -->
+<resources>
+    <attr name="demo" format="string" />
+    <!-- Alias de design: so o Android Studio resolve; nao empacota no APK. -->
+    <attr name="tools_demo" format="string" />
+</resources>

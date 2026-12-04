@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [preview] sonda sem texto: isola se o crash nativo vem da medicacao de texto. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0A0C11"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="24dp">
+
+    <View
+        android:layout_width="200dp"
+        android:layout_height="100dp"
+        android:background="#FF3355" />
+
+</LinearLayout>

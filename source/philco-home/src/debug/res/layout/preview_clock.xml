@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [preview] sonda do relogio com tracking (source set DEBUG). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0A0C11"
+    android:gravity="center_horizontal|top"
+    android:paddingTop="22dp">
+
+    <com.philco.ultra777.home.ClockTrackProbe
+        android:id="@+id/previewBar"
+        android:layout_width="468dp"
+        android:layout_height="wrap_content" />
+
+</LinearLayout>
