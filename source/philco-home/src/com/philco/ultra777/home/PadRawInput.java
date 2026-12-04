@@ -298,16 +298,21 @@ public final class PadRawInput {
         }
         android.util.Log.i(TAG, "Reading axes from " + node.path + " (\"" + node.name + "\")");
         reportAvailability(true);
-        // Se stop() correu entre o open() e o registro, fechar o stream e sair
-        // sem registrar (evita read() bloqueante segurando a thread).
-        if (!running || generation != myGen) {
+        // [review] Registrar sob o MESMO lock que stop() drena, revalidando
+        // running/generation DENTRO do lock: fecha a janela em que stop() esvaziava
+        // openStreams e o leitor fazia add(in) num objeto parado (stream retido).
+        boolean registered = false;
+        synchronized (readerLock) {
+            if (running && generation == myGen) {
+                openStreams.add(in);
+                openedReaders.add(Thread.currentThread());
+                registered = true;
+            }
+        }
+        if (!registered) {
             try { in.close(); } catch (IOException ignored) { }
             removeReader(node.path);
             return;
-        }
-        synchronized (readerLock) {
-            openStreams.add(in);
-            if (running && generation == myGen) openedReaders.add(Thread.currentThread());
         }
         try {
             byte[] buf = new byte[256];
