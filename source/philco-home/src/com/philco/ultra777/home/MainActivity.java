@@ -74,6 +74,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import com.philco.ultra777.home.util.ColorMath;
+import com.philco.ultra777.home.weather.WeatherFormatter;
 import static com.philco.ultra777.home.util.DesignTokens.*;
 import static com.philco.ultra777.home.util.HomeConst.*;
 import com.philco.ultra777.home.media.PlaybackState;
@@ -2881,9 +2882,8 @@ public class MainActivity extends Activity {
     }
 
     private String compactCityName(String city) {
-        if (TextUtils.isEmpty(city)) return DEFAULT_CITY;
-        int separator = city.indexOf(',');
-        return (separator < 0 ? city : city.substring(0, separator)).trim();
+        // [fiscal] decisao pura delegada a WeatherFormatter (Lote 2).
+        return WeatherFormatter.compactCityName(city, DEFAULT_CITY);
     }
 
     private void setWeatherIcon(int code) {
@@ -2900,7 +2900,8 @@ public class MainActivity extends Activity {
     /** Day/night aware icon: swaps sun glyphs for a moon when it is dark outside. */
     private void applyWeatherGlyph(ImageView view, int code, boolean night) {
         if (view == null) return;
-        if (night && (code == 0 || code == 1)) {
+        // [fiscal] decisao "lua x drawable" delegada a WeatherFormatter (Lote 2).
+        if (WeatherFormatter.isMoonGlyph(code, night)) {
             view.setImageDrawable(moonDrawable(view.getWidth() > 0 ? view.getWidth() : dp(26)));
             return;
         }
@@ -2908,26 +2909,27 @@ public class MainActivity extends Activity {
     }
 
     private int nightWeatherDrawableForCode(int code) {
-        if (code == 2) return R.drawable.weather_cloud;
-        if (code == 45 || code == 48) return R.drawable.weather_foggy;
-        if ((code >= 71 && code <= 77) || code == 85 || code == 86)
-            return R.drawable.weather_snowy;
-        if (code >= 95) return R.drawable.weather_thunderstorm;
-        if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82))
-            return R.drawable.weather_rainy;
-        return R.drawable.weather_cloud;
+        // [fiscal] classificacao pura em WeatherFormatter; R.drawable fica aqui.
+        switch (WeatherFormatter.nightGlyph(code)) {
+            case FOGGY: return R.drawable.weather_foggy;
+            case SNOWY: return R.drawable.weather_snowy;
+            case THUNDERSTORM: return R.drawable.weather_thunderstorm;
+            case RAINY: return R.drawable.weather_rainy;
+            default: return R.drawable.weather_cloud;
+        }
     }
 
     private int weatherDrawableForCode(int code) {
-        if (code == 0) return R.drawable.weather_sunny;
-        if (code == 1 || code == 2) return R.drawable.weather_3d_partly;
-        if (code == 45 || code == 48) return R.drawable.weather_foggy;
-        if ((code >= 71 && code <= 77) || code == 85 || code == 86)
-            return R.drawable.weather_snowy;
-        if (code >= 95) return R.drawable.weather_thunderstorm;
-        if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82))
-            return R.drawable.weather_3d_rainy;
-        return R.drawable.weather_3d_cloud;
+        // [fiscal] classificacao pura em WeatherFormatter; R.drawable fica aqui.
+        switch (WeatherFormatter.dayGlyph(code)) {
+            case SUNNY: return R.drawable.weather_sunny;
+            case PARTLY_CLOUDY: return R.drawable.weather_3d_partly;
+            case FOGGY: return R.drawable.weather_foggy;
+            case SNOWY: return R.drawable.weather_snowy;
+            case THUNDERSTORM: return R.drawable.weather_thunderstorm;
+            case RAINY: return R.drawable.weather_3d_rainy;
+            default: return R.drawable.weather_3d_cloud;
+        }
     }
 
     /**
@@ -2936,12 +2938,10 @@ public class MainActivity extends Activity {
      * the flag has never been fetched.
      */
     private boolean isNightNow() {
+        // [fiscal] preferencia lida aqui; decisao pura em WeatherFormatter (Lote 2).
         int flag = preferences().getInt(PREF_IS_DAY, -1);
-        if (flag == 0) return true;
-        if (flag == 1) return false;
         Calendar now = Calendar.getInstance();
-        int hour = now.get(Calendar.HOUR_OF_DAY);
-        return hour < 6 || hour >= 18;
+        return WeatherFormatter.isNight(flag, now.get(Calendar.HOUR_OF_DAY));
     }
 
     /** Cached crescent moon drawn on canvas; used for clear/partly nights. */
@@ -2949,7 +2949,7 @@ public class MainActivity extends Activity {
     private int moonBitmapSize;
 
     private Drawable moonDrawable(int sizePx) {
-        if (sizePx <= 0) sizePx = dp(26);
+        sizePx = WeatherFormatter.moonSizePx(sizePx, dp(26));
         if (moonBitmap == null || moonBitmapSize != sizePx) {
             moonBitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
             moonBitmapSize = sizePx;
@@ -2971,7 +2971,8 @@ public class MainActivity extends Activity {
 
     private void cardDescription(String city, String temperature, String condition) {
         View card = findViewById(R.id.weather_box);
-        if (card != null) card.setContentDescription("Clima em " + city + ": " + temperature + ", " + condition + ". OK atualiza; pressione e segure para trocar a cidade.");
+        if (card != null) card.setContentDescription(
+                WeatherFormatter.cardDescription(city, temperature, condition));
     }
 
     private void askForCity() {
@@ -3184,18 +3185,8 @@ public class MainActivity extends Activity {
     }
 
     private String describeWeather(int code) {
-        if (code == 0) return "Céu limpo";
-        if (code == 1) return "Predomínio de sol";
-        if (code == 2) return "Parcialmente nublado";
-        if (code == 3) return "Nublado";
-        if (code == 45 || code == 48) return "Neblina";
-        if (code >= 51 && code <= 57) return "Garoa";
-        if (code >= 61 && code <= 67) return "Chuva";
-        if (code >= 71 && code <= 77) return "Neve";
-        if (code >= 80 && code <= 82) return "Pancadas de chuva";
-        if (code >= 85 && code <= 86) return "Neve";
-        if (code >= 95) return "Trovoadas";
-        return "Condição variável";
+        // [fiscal] texto pt-BR delegado a WeatherFormatter (Lote 2).
+        return WeatherFormatter.describeWeather(code);
     }
 
     /** Offline trivia shown on the standby bar; rotates once per day of the year. */
