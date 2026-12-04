@@ -80,6 +80,7 @@ import static com.philco.ultra777.home.util.HomeConst.*;
 import com.philco.ultra777.home.media.PlaybackState;
 import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
+import com.philco.ultra777.home.media.PlayerFormatter;
 import com.philco.ultra777.home.remote.RemoteCommandService;
 
 import java.io.BufferedReader;
@@ -1027,16 +1028,13 @@ public class MainActivity extends Activity {
 
     /** mm:ss da Command Bar (sem alocacao por frame: chamado so na atualizacao). */
     private String formatPlaybackTime(long ms) {
-        long totalSeconds = Math.max(0L, ms) / 1000L;
-        long minutes = totalSeconds / 60L;
-        long seconds = totalSeconds % 60L;
-        return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+        // [fiscal] delegado a PlayerFormatter (Java puro, testavel).
+        return PlayerFormatter.time(ms);
     }
 
     private int playbackPercent(PlaybackState state) {
-        if (state == null || state.durationMs <= 0L) return 0;
-        long percent = state.positionMs * 100L / state.durationMs;
-        return (int)Math.max(0L, Math.min(100L, percent));
+        // [fiscal] delegado a PlayerFormatter (Java puro, testavel).
+        return PlayerFormatter.percent(state);
     }
 
     /** [cfg] Auto-ocultar a barra: so entra em acao se o dono ligar a opcao. */
