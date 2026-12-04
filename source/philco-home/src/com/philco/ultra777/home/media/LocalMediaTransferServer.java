@@ -29,10 +29,21 @@ final class LocalMediaTransferServer implements Runnable {
     private static final int PORT = 8765;
     private static final long MAX_BYTES = 250L * 1024L * 1024L;
     private static final int MAX_HEADER_BYTES = 16384;
+    // [vibe AUDIT-EXTERNO-01 H1] Prazo TOTAL dos headers (o soTimeout e por
+    // leitura; sem isso, 1 byte a cada 29,9 s segurava o servidor sozinho).
+    private static final int HEADER_TOTAL_MS = 8000;
+    // [vibe AUDIT-EXTERNO-01 H2] Lockout de PIN espelhando RemoteCommandServer:
+    // antes eram tentativas ilimitadas com equals() (compare nao constante).
+    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final long LOCKOUT_MS = 60000L;
     private final Context context;
     private final Listener listener;
     private final String pairingCode;
     private volatile boolean closed;
+    // Threads de handle() sao sequenciais (um accept loop single-thread), entao
+    // campos simples bastam; se um dia virar pool, sincronizar aqui primeiro.
+    private int failedAttempts;
+    private long lockedUntilMs;
     private ServerSocket server;
 
     LocalMediaTransferServer(Context context, Listener listener) {
@@ -71,9 +82,12 @@ final class LocalMediaTransferServer implements Runnable {
     }
 
     private void handle(Socket socket) throws Exception {
-        InputStream input = socket.getInputStream();
+        // [vibe AUDIT-EXTERNO-01 H1] Entrada com buffer; bytes do corpo que
+        // chegarem junto com os headers ficam preservados para copyExactly.
+        InputStream input = new java.io.BufferedInputStream(socket.getInputStream(), 8192);
         OutputStream output = socket.getOutputStream();
-        String headers = readHeaders(input);
+        String headers = readHeaders(input, socket, HEADER_TOTAL_MS);
+        socket.setSoTimeout(30000);
         String[] lines = headers.split("\\r?\\n");
         if (lines.length == 0) { respond(output, 400, "Bad request", "Solicitação inválida"); return; }
         String[] request = lines[0].split(" ");
@@ -89,14 +103,15 @@ final class LocalMediaTransferServer implements Runnable {
             respond(output, 404, "Not Found", "Rota não encontrada"); return;
         }
         String token = headerValue(lines, "x-philco-key");
-        if (!pairingCode.equals(token)) { respond(output, 403, "Forbidden", "Código incorreto"); return; }
+        if (!authorize(token, output)) return;
         long length = contentLength(lines);
         if (length <= 0 || length > MAX_BYTES) {
             respond(output, 413, "Payload Too Large", "Arquivo vazio ou maior que 250 MB"); return;
         }
         String name;
-        try { name = URLDecoder.decode(target.substring(target.indexOf("name=") + 5), "UTF-8"); }
+        try { name = URLDecoder.decode(queryParam(target, "name"), "UTF-8"); }
         catch (Exception invalidName) { respond(output, 400, "Bad Request", "Nome inválido"); return; }
+        if (name == null || name.length() == 0) { respond(output, 400, "Bad Request", "Nome inválido"); return; }
         File destination = destinationFor(name);
         if (destination == null) { respond(output, 415, "Unsupported Media Type", "Envie somente áudio ou imagem"); return; }
         File parent = destination.getParentFile();
@@ -122,17 +137,83 @@ final class LocalMediaTransferServer implements Runnable {
                 (path, uri) -> { if (listener != null) listener.onFileReceived(received); });
     }
 
-    private static String readHeaders(InputStream input) throws Exception {
+    /**
+     * [vibe AUDIT-EXTERNO-01 H1] Mesmo contrato de RemoteCommandServer.readHeaders:
+     * prazo TOTAL + soTimeout dinâmico; estouro vira SocketTimeoutException (o
+     * loop de accept ignora em silêncio, sem inundar o log sob ataque).
+     */
+    private static String readHeaders(InputStream input, Socket socket, long totalMs) throws Exception {
+        long deadline = System.currentTimeMillis() + totalMs;
         byte[] bytes = new byte[MAX_HEADER_BYTES];
         int count = 0;
-        int value;
-        while (count < bytes.length && (value = input.read()) >= 0) {
-            bytes[count++] = (byte)value;
+        while (count < bytes.length) {
+            long left = deadline - System.currentTimeMillis();
+            if (left <= 0) throw new java.net.SocketTimeoutException("Prazo total dos headers estourado");
+            socket.setSoTimeout((int) Math.min(left, totalMs));
+            int value = input.read();
+            if (value < 0) break;
+            bytes[count++] = (byte) value;
             if (count >= 4 && bytes[count - 4] == '\r' && bytes[count - 3] == '\n'
                     && bytes[count - 2] == '\r' && bytes[count - 1] == '\n')
                 return new String(bytes, 0, count, "ISO-8859-1");
         }
         throw new java.io.IOException("HTTP headers are incomplete or too large");
+    }
+
+    /**
+     * [vibe AUDIT-EXTERNO-01 H2] PIN do transfer com compare em tempo constante
+     * e lockout 5/60 s, espelhando RemoteCommandServer (sem acoplar os pacotes).
+     * Igual ao Remote: PIN correto é honrado mesmo durante um lockout ativo —
+     * o bloqueio existe só contra chutes errados.
+     */
+    private boolean authorize(String token, OutputStream output) throws Exception {
+        long now = System.currentTimeMillis();
+        if (pinMatches(pairingCode, token)) {
+            failedAttempts = 0;
+            lockedUntilMs = 0L;
+            return true;
+        }
+        if (now < lockedUntilMs) {
+            long seconds = Math.max(1L, (lockedUntilMs - now + 999L) / 1000L);
+            respond(output, 429, "Too Many Requests", "Muitas tentativas. Aguarde " + seconds + " s.");
+            return false;
+        }
+        failedAttempts++;
+        if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+            lockedUntilMs = now + LOCKOUT_MS;
+            failedAttempts = 0;
+            Log.w(TAG, "Transfer PIN locked after repeated failures");
+        }
+        respond(output, 403, "Forbidden", "Código incorreto");
+        return false;
+    }
+
+    /** Varredura de tamanho fixo, sem early-return por byte (sem medição de tempo). */
+    private static boolean pinMatches(String expected, String provided) {
+        if (expected == null || provided == null || expected.length() == 0) return false;
+        int diff = 0;
+        int n = Math.max(expected.length(), provided.length());
+        for (int i = 0; i < n; i++) {
+            char e = i < expected.length() ? expected.charAt(i) : 0x2A;
+            char p = i < provided.length() ? provided.charAt(i) : 0x2B;
+            diff |= e ^ p;
+        }
+        return diff == 0;
+    }
+
+    /**
+     * [vibe AUDIT-EXTERNO-01 M2] Valor real da query (?a=b&c=d). O antigo
+     * indexOf("name=")+5 devolvia lixo ("oad?foo=bar") quando o parâmetro não
+     * existia e colava parâmetros seguintes no nome do arquivo.
+     */
+    private static String queryParam(String target, String wanted) {
+        int question = target.indexOf('?');
+        if (question < 0) return null;
+        for (String pair : target.substring(question + 1).split("&")) {
+            int equals = pair.indexOf('=');
+            if (equals > 0 && wanted.equals(pair.substring(0, equals))) return pair.substring(equals + 1);
+        }
+        return null;
     }
 
     private static String headerValue(String[] lines, String wanted) {
