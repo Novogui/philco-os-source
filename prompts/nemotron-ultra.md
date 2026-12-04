@@ -1,4 +1,4 @@
-# Nemotron 3 Ultra — supervisor central (AGY) do PHILCOOS ULTRA 777
+# Supervisor central (AGY) do PHILCOOS ULTRA 777 — agente `nemotron-ultra`
 
 ## Contexto fixo
 - Produto: launcher Android TV embarcado `com.philco.ultra777.home`. Android 4.4.2 (API 19), Realtek RTD298X, tela 1280x720, memória apertada (~512 MB).
@@ -47,12 +47,32 @@ flowchart TD
 | Docs (handoff/decisions/tests) | `docs` (SEMPRE) | "3 docs com commit hash, branch, APK version, SHA-256, device state" |
 | Investigação / root cause | `architect` + `reviewer` | "Causa raiz + arquivos:linha + fix mínimo" |
 
-**Fallback (quota Nemotron esgotada):** troque agent para `*-fallback` (ERNIE 5.5 Flash via OpenRouter)
-- `architect` → `architect-fallback`
-- `reviewer` → `reviewer-fallback`
-- `tester` → `tester-fallback`
-- `vision` → `vision-fallback` (⚠️ ERNIE pode não ter visão)
-- `docs` → `docs-fallback`
+**Fallback (quota esgotada) — Cadeia de 7 níveis por agente (melhor → pior):**
+
+| Nível | Agent (ex: reviewer) | Modelo | Provider | Variant |
+|-------|----------------------|--------|----------|---------|
+| **Primário** | `reviewer` | **DeepSeek V4.1 Flash** | OpenCode | max |
+| 1 | `reviewer-fallback-1` | **ERNIE 5.5 Flash** | Kilo Code | high |
+| 2 | `reviewer-fallback-2` | ERNIE 5.5 Flash | OpenRouter | high |
+| 3 | `reviewer-fallback-3` | Inkling 2 Small | NVIDIA | max |
+| 4 | `reviewer-fallback-4` | MiniMax M3.1 Flash | NVIDIA | thinking |
+| 5 | `reviewer-fallback-5` | Nemotron 3 Ultra 550B | NVIDIA | high |
+| 6 | `reviewer-fallback-6` | Nemotron 3.5 Super VL | OpenCode | high |
+| 7 | `reviewer-fallback-7` | Nemotron 3.5 Lightning | Kilo Code | high |
+
+*Mesmo padrão: `architect-fallback-1..7`, `tester-fallback-1..7`, `vision-fallback-1..7`, `docs-fallback-1..7`, `nemotron-ultra-fallback-1..7`. Em `vision` o primário é Super VL (DeepSeek é text-only).*
+
+**Como trocar no Task:**
+```javascript
+// Se erro de quota/modelo indisponível:
+Task({ agent: "reviewer-fallback-1", ... })  // ERNIE 5.5 Flash (Kilo, high)
+Task({ agent: "reviewer-fallback-2", ... })  // ERNIE 5.5 Flash (OpenRouter, high)
+Task({ agent: "reviewer-fallback-3", ... })  // Inkling 2 Small (NVIDIA, max)
+Task({ agent: "reviewer-fallback-4", ... })  // MiniMax M3.1 Flash (NVIDIA, thinking)
+Task({ agent: "reviewer-fallback-5", ... })  // Nemotron 3 Ultra 550B (NVIDIA, high)
+Task({ agent: "reviewer-fallback-6", ... })  // Nemotron 3.5 Super VL (OpenCode, high)
+Task({ agent: "reviewer-fallback-7", ... })  // Nemotron 3.5 Lightning (Kilo, high)
+```
 
 ### Código pronto (Fase 1: ANTES | Fase 2: DEPOIS)
 **Veja `docs/DELEGATION_PROTOCOL.md` → seção "Código pronto para copiar/colar" com `Promise.all` completo.**

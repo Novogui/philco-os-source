@@ -27,7 +27,7 @@ coordenação de agentes. Material de terceiros em `.toolchain/`, `output/` e
 |---|---|
 | `docs/AI_START_HERE.md` | **Ponto de entrada único** para agentes: comandos, armadilhas já pagas, estado atual, tarefas abertas. |
 | `docs/CURRENT_STATE.md` | Resumo curto do estado atual (APK, validado, tarefas abertas, limitações, comandos). |
-| `AGENTS.md` (raiz) | Contrato de agentes: papéis, regras, segurança, modelo (Nemotron 3 Ultra), critérios de evidência. |
+| `AGENTS.md` (raiz) | Contrato de agentes: papéis, regras, segurança, modelo primário (DeepSeek V4.1 Flash) + cadeia de fallback, critérios de evidência. |
 | `README.md` (raiz) | Visão geral do produto, estrutura, build e assinatura. |
 
 ---

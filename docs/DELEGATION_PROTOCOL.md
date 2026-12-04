@@ -7,20 +7,52 @@
 
 ---
 
-## 🔄 Fallback de modelo (quota esgotada)
+## 🔄 Fallback de modelo (quota esgotada) — Cadeia de 7 níveis
 
-| Agente primário (Kilo/Nemotron) | Fallback (OpenRouter/ERNIE) | Como usar |
-|--------------------------------|------------------------------|-----------|
-| `nemotron-ultra` | `nemotron-ultra-fallback` | Troque o agent no `Task` |
-| `reviewer` | `reviewer-fallback` | Troque o agent no `Task` |
-| `architect` | `architect-fallback` | Troque o agent no `Task` |
-| `tester` | `tester-fallback` | Troque o agent no `Task` |
-| `vision` | `vision-fallback` | ⚠️ ERNIE pode não ter visão |
-| `docs` | `docs-fallback` | Troque o agent no `Task` |
+> Ordem obrigatória: **melhor → pior** (Artificial Analysis Intelligence Index). Primário = DeepSeek.
 
-**Modelo fallback:** `openrouter/baidu/ernie-5.5-flash-preview:free` (gratuito)
+| Nível | Modelo | Provider | ID no OpenCode | Quando usar |
+|-------|--------|----------|----------------|-------------|
+| **Primário** | **DeepSeek V4.1 Flash** | OpenCode | `opencode/deepseek-v4.1-flash-free` (variant: high) | Padrão (melhor índice). `vision` usa Super VL |
+| **Fallback 1** | **ERNIE 5.5 Flash** | Kilo Code | `kilo/baidu/ernie-5.5-flash-preview:free` (variant: high) | Quota DeepSeek esgotada |
+| **Fallback 2** | ERNIE 5.5 Flash | OpenRouter | `openrouter/baidu/ernie-5.5-flash-preview:free` (variant: high) | Quota ERNIE (Kilo) esgotada |
+| **Fallback 3** | Inkling 2 Small | NVIDIA | `nvidia/thinkingmachines/inkling-2-small` (variant: max) | Quota ERNIE esgotada |
+| **Fallback 4** | MiniMax M3.1 Flash | NVIDIA | `nvidia/minimaxai/minimax-m3.1-flash` (variant: thinking) | Quota Inkling esgotada |
+| **Fallback 5** | Nemotron 3 Ultra 550B | NVIDIA | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (variant: high) | Quota MiniMax esgotada |
+| **Fallback 6** | Nemotron 3.5 Super VL | OpenCode | `opencode/nemotron-3.5-super-vl-free` (variant: high) | Quota Nemotron 3 Ultra esgotada |
+| **Fallback 7** | Nemotron 3.5 Lightning | Kilo Code | `kilo/nvidia/nemotron-3.5-lightning:free` (variant: high) | Último recurso |
 
-> **Nota:** OpenCode não tem fallback automático. Se quota esgotar, o supervisor deve trocar manualmente o `agent` no spawn `Task` (ex: `agent: "reviewer-fallback"`).
+### Agentes com cadeia completa (7 fallbacks cada)
+
+| Agente | Primário | FB1 (ERNIE Kilo) | FB2 (ERNIE OpenRouter) | FB3 (Inkling) | FB4 (MiniMax) | FB5 (Nemotron 3 Ultra) | FB6 (Super VL) | FB7 (Lightning) |
+|--------|----------|------------------|------------------------|---------------|---------------|------------------------|----------------|-----------------|
+| `nemotron-ultra` | `nemotron-ultra` | `nemotron-ultra-fallback-1` | `nemotron-ultra-fallback-2` | `nemotron-ultra-fallback-3` | `nemotron-ultra-fallback-4` | `nemotron-ultra-fallback-5` | `nemotron-ultra-fallback-6` | `nemotron-ultra-fallback-7` |
+| `reviewer` | `reviewer` | `reviewer-fallback-1` | `reviewer-fallback-2` | `reviewer-fallback-3` | `reviewer-fallback-4` | `reviewer-fallback-5` | `reviewer-fallback-6` | `reviewer-fallback-7` |
+| `architect` | `architect` | `architect-fallback-1` | `architect-fallback-2` | `architect-fallback-3` | `architect-fallback-4` | `architect-fallback-5` | `architect-fallback-6` | `architect-fallback-7` |
+| `tester` | `tester` | `tester-fallback-1` | `tester-fallback-2` | `tester-fallback-3` | `tester-fallback-4` | `tester-fallback-5` | `tester-fallback-6` | `tester-fallback-7` |
+| `vision` | `vision` | `vision-fallback-1` | `vision-fallback-2` | `vision-fallback-3` | `vision-fallback-4` | `vision-fallback-5` | `vision-fallback-6` | `vision-fallback-7` |
+| `docs` | `docs` | `docs-fallback-1` | `docs-fallback-2` | `docs-fallback-3` | `docs-fallback-4` | `docs-fallback-5` | `docs-fallback-6` | `docs-fallback-7` |
+
+### Como trocar no spawn `Task`
+
+```javascript
+// Se quota esgotar, troque o agent para o próximo nível:
+Task({ agent: "reviewer-fallback-1", ... })  // ERNIE 5.5 Flash (Kilo, high)
+Task({ agent: "reviewer-fallback-2", ... })  // ERNIE 5.5 Flash (OpenRouter, high)
+Task({ agent: "reviewer-fallback-3", ... })  // Inkling 2 Small (NVIDIA, max)
+Task({ agent: "reviewer-fallback-4", ... })  // MiniMax M3.1 Flash (NVIDIA, thinking)
+Task({ agent: "reviewer-fallback-5", ... })  // Nemotron 3 Ultra 550B (NVIDIA, high)
+Task({ agent: "reviewer-fallback-6", ... })  // Nemotron 3.5 Super VL (OpenCode, high)
+Task({ agent: "reviewer-fallback-7", ... })  // Nemotron 3.5 Lightning (Kilo, high)
+
+// Variantes recomendadas:
+// - Supervisor/Tester/Docs: "high"
+// - Arquiteto/Revisor: "max"
+// - ERNIE e Lightning só aceitam até "high"; MiniMax só aceita "thinking"
+// - Vision: "high" (Super VL/Ultra/Lightning têm visão nativa; DeepSeek é text-only)
+```
+
+> **Nota:** o plugin `model-fallback` faz a troca automática em erros recuperáveis (quota, 429, 5xx). O supervisor só precisa trocar o `agent` no spawn `Task` se quiser forçar um nível específico.
 
 ---
 

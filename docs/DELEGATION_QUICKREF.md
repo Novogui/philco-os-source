@@ -23,7 +23,19 @@ Tarefa trivial? (1 arquivo, 1 linha, sem device/UI/docs)
 | Atualizar AI_HANDOFF / DECISIONS / TEST_RESULTS | `docs` |
 | Investigar / root cause / performance | `architect` + `reviewer` |
 
-**Fallback (quota esgotado):** troque para `*-fallback` (ex: `reviewer-fallback` = ERNIE 5.5 via OpenRouter)
+**Fallback (quota esgotado) — Cadeia de 7 níveis por agente (melhor → pior):**
+| Nível | Agente (ex: reviewer) | Modelo | Provider | Variant |
+|-------|----------------------|--------|----------|---------|
+| **Primário** | `reviewer` | **DeepSeek V4.1 Flash** | OpenCode | max |
+| 1 | `reviewer-fallback-1` | **ERNIE 5.5 Flash** | Kilo Code | high |
+| 2 | `reviewer-fallback-2` | ERNIE 5.5 Flash | OpenRouter | high |
+| 3 | `reviewer-fallback-3` | Inkling 2 Small | NVIDIA | max |
+| 4 | `reviewer-fallback-4` | MiniMax M3.1 Flash | NVIDIA | thinking |
+| 5 | `reviewer-fallback-5` | Nemotron 3 Ultra 550B | NVIDIA | high |
+| 6 | `reviewer-fallback-6` | Nemotron 3.5 Super VL | OpenCode | high |
+| 7 | `reviewer-fallback-7` | Nemotron 3.5 Lightning | Kilo Code | high |
+
+*Mesmo padrão para: architect, tester, vision, docs, nemotron-ultra (em `vision` o primário é Super VL, por causa da visão)*
 
 ---
 
