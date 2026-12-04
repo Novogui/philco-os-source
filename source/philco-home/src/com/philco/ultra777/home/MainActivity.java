@@ -78,6 +78,7 @@ import com.philco.ultra777.home.weather.WeatherFormatter;
 import static com.philco.ultra777.home.util.DesignTokens.*;
 import static com.philco.ultra777.home.util.HomeConst.*;
 import com.philco.ultra777.home.media.PlaybackState;
+import com.philco.ultra777.home.media.VolumeMath;
 import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
 import com.philco.ultra777.home.news.NewsNavigator;
@@ -1081,7 +1082,7 @@ public class MainActivity extends Activity {
 
     /** [cfg] Passo do volume escolhido pelo dono (1..5, padrao 2). */
     private int volumeStepValue() {
-        return Math.max(1, Math.min(5, preferences().getInt(PREF_VOLUME_STEP, 2)));
+        return VolumeMath.clampStep(preferences().getInt(PREF_VOLUME_STEP, 2));
     }
 
     /** [dyncfg] Existe algum estado P0 de sistema para mostrar (senao o modo Sistema
@@ -4825,7 +4826,7 @@ public class MainActivity extends Activity {
                     AudioManager audio = (AudioManager)getSystemService(Context.AUDIO_SERVICE);
                     if (audio == null) throw new IllegalStateException("AudioManager unavailable");
                     int current = getMediaVolumePercent(audio);
-                    int requested = Math.max(0, Math.min(100, current + deltaPercent));
+                    int requested = VolumeMath.clampPercent(current + deltaPercent);
                     setRealtekVolume(tvManager, audio, requested);
                     final int readBack = getMediaVolumePercent(audio);
                     Log.i(TAG, "Bar volume adjust: current=" + current + ", requested="
@@ -5796,7 +5797,7 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
     private int getMediaVolumePercent(AudioManager audio) throws Exception {
         int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         if (max <= 0) throw new IllegalStateException("Invalid STREAM_MUSIC maximum volume");
-        return Math.max(0, Math.min(100, Math.round(getMediaVolumeIndex(audio) * 100f / max)));
+        return VolumeMath.indexToPercent(getMediaVolumeIndex(audio), max);
     }
 
     private int readRealtekValue(Object tvManager, String methodName) throws Exception {
@@ -5881,7 +5882,7 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
         if (preferences().getBoolean(PREF_MEDIA_MUTE_ACTIVE, false))
             setRealtekMute(tvManager, audio, false, getRealtekSourceType(tvManager));
         int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        int index = Math.max(0, Math.min(max, Math.round(volume * max / 100f)));
+        int index = VolumeMath.percentToIndex(volume, max);
         setMediaVolumeIndex(audio, index);
         int actual = getMediaVolumePercent(audio);
         if (Math.abs(actual - volume) > Math.max(1, Math.round(100f / max)))
