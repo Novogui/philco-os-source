@@ -70,6 +70,12 @@ final class LocalMediaTransferServer implements Runnable {
             Socket socket = null;
             try {
                 socket = server.accept();
+                // [review] LAN-only: rejeita peer fora da rede privada (escuta segue em
+                // 0.0.0.0, entao o alcance nas interfaces da TV fica preservado).
+                if (socket != null && !isLanPeer(socket)) {
+                    Log.w(TAG, "Peer fora da LAN rejeitado: " + socket.getInetAddress());
+                    continue;
+                }
                 socket.setSoTimeout(30000);
                 handle(socket);
             } catch (java.net.SocketTimeoutException ignored) {
@@ -79,6 +85,12 @@ final class LocalMediaTransferServer implements Runnable {
                 if (socket != null) try { socket.close(); } catch (Exception ignored) { }
             }
         }
+    }
+
+    /** [review] LAN-only: so peers na rede privada (site-local). */
+    private static boolean isLanPeer(Socket socket) {
+        InetAddress peer = socket.getInetAddress();
+        return peer != null && peer.isSiteLocalAddress();
     }
 
     private void handle(Socket socket) throws Exception {
