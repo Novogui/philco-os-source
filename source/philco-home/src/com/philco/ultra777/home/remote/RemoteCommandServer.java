@@ -630,6 +630,9 @@ final class RemoteCommandServer implements Runnable {
     private JSONObject power(Map<String, String> form) throws Exception {
         String action = form.get("action");
         String confirm = form.get("confirm");
+        // [fiscal] Trilha de auditoria: toda acao de energia (maior poder destrutivo,
+        // executada via su/reinicio) fica registrada para diagnostico pos-evento.
+        Log.w(TAG, "Central Remota requisitou acao de energia: " + action + " (confirm=" + confirm + ")");
         if ("standby".equals(action)) {
             if (!"STANDBY".equals(confirm)) return jsonError("Confirmacao invalida");
             String method = standby();
@@ -795,7 +798,7 @@ final class RemoteCommandServer implements Runnable {
             context.getContentResolver().delete(
                     MediaStore.Files.getContentUri("external"),
                     MediaStore.MediaColumns.DATA + "=?", new String[]{file.getAbsolutePath()});
-        } catch (Throwable ignored) { }
+        } catch (Throwable t) { Log.w(TAG, "removeFromMediaStore falhou para " + file, t); }
     }
 
     private static File[] transferRoots() {
@@ -852,11 +855,14 @@ final class RemoteCommandServer implements Runnable {
         try {
             if (!file.isFile() || !isAllowedMedia(file)) return false;
             String canonical = file.getCanonicalPath();
-            String base = Environment.getExternalStorageDirectory().getCanonicalPath();
-            String[] folders = {"Music", "Pictures", "Download", "Downloads", "Movies"};
-            for (String folder : folders) {
-                String allowed = new File(base, folder).getCanonicalPath();
-                if (canonical.startsWith(allowed + File.separator)) return true;
+            // [fiscal AUDIT-EXTERNO-01] Escopo restrito a subpasta PhilcoOS de cada
+            // pasta publica: o mesmo conjunto que transferRoots()/files() mostram na
+            // pagina. Antes bastava estar sob Music/Pictures/Downloads/Movies, entao
+            // /api/delete e /api/move podiam apagar/mover qualquer midia do usuario nao
+            // gerenciada pelo app. Caminhos comparados de forma canonica (sem ..).
+            for (File root : transferRoots()) {
+                String allowed = root.getCanonicalPath() + File.separator;
+                if (canonical.startsWith(allowed)) return true;
             }
             return false;
         } catch (Exception error) {
@@ -881,7 +887,7 @@ final class RemoteCommandServer implements Runnable {
     private String wifiName() {
         try {
             android.net.wifi.WifiManager wifi = (android.net.wifi.WifiManager)
-                    context.getSystemService(Context.WIFI_SERVICE);
+                    context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             if (wifi == null) return "indisponivel";
             android.net.wifi.WifiInfo info = wifi.getConnectionInfo();
             return info == null || info.getSSID() == null ? "offline" : info.getSSID();
@@ -902,7 +908,7 @@ final class RemoteCommandServer implements Runnable {
                     if (address instanceof Inet4Address && !address.isLoopbackAddress()) return address.getHostAddress();
                 }
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable t) { Log.w(TAG, "localAddress nao pode enumerar interfaces de rede", t); }
         return "0.0.0.0";
     }
 

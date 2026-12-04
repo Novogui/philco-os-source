@@ -242,7 +242,7 @@ public final class DiagnosticsPanel {
 
         s.append("Temperatura: ").append(readTemperature()).append('\n');
 
-        WifiManager wifi = (WifiManager) c.getSystemService(Context.WIFI_SERVICE);
+        WifiManager wifi = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         WifiInfo connection = wifi == null ? null : wifi.getConnectionInfo();
         if (connection != null) {
             int rssi = connection.getRssi();

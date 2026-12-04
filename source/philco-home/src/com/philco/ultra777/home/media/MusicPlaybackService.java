@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Random;
 
 public final class MusicPlaybackService extends Service implements AudioManager.OnAudioFocusChangeListener {
+    private static final String TAG = "PhilcoMusic";
     public final class LocalBinder extends Binder { public MusicPlaybackService getService() { return MusicPlaybackService.this; } }
     private final IBinder binder = new LocalBinder();
     private final PlayerStateRepository repo = PlayerStateRepository.get();
@@ -53,7 +54,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
             // publicar IDLE/erro (evita apagar o que a tela Musica usa em restoreLastSelection).
             if (track != null && track.uri != null) edit.putString("last_uri", track.uri.toString());
             edit.apply();
-        } catch (Throwable ignored) { }
+        } catch (Throwable t) { Log.w(TAG, "persistPlaybackSnapshot falhou", t); }
     }
 
     /** [audio-reboot] Retoma a ultima trilha persistida, caso o boot tenha ocorrido com playback ativo.
@@ -74,7 +75,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
                         if (t.uri != null && lastUri.equals(t.uri.toString())) { target = t; break; }
                     }
                     if (target != null) play(target);
-                } catch (Throwable t) { }
+                } catch (Throwable t) { Log.w(TAG, "restorePersistedPlayback falhou", t); }
             }
         }, "PhilcoPlaybackRestore").start();
     }
@@ -326,7 +327,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
                 pos = player.getCurrentPosition();
                 dur = player.getDuration();
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) { Log.w(TAG, "snapshotState nao pode posicao/duracao", e); }
         return new PlaybackState(status, track, pos, dur);
     }
     public PlaybackState getState() { return snapshotState(); }
