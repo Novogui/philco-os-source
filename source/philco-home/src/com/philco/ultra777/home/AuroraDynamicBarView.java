@@ -342,7 +342,7 @@ class AuroraDynamicBarView extends LinearLayout {
         // agora é WRAP_CONTENT, e o pill é o que define a largura recolhida. A folha
         // mede 468 e o root cresce para ela quando abre.
         pill.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        addView(pill, new LayoutParams(PILL_W_DP, -2));
+        addView(pill, new LayoutParams(dp(PILL_W_DP), -2));
 
         // [hybrid] folha com as ZONAS como cards (volume, wi-fi, clima, relogio).
         // Irma do pill, nao dentro: sobrepor de verdade exigiria re-parent + z-order e
@@ -350,7 +350,7 @@ class AuroraDynamicBarView extends LinearLayout {
         zonesPanel = new LinearLayout(getContext());
         zonesPanel.setOrientation(VERTICAL);
         zonesPanel.setVisibility(GONE);
-        addView(zonesPanel, new LayoutParams(SHEET_W_DP, -2));
+        addView(zonesPanel, new LayoutParams(dp(SHEET_W_DP), -2));
 
         // 1) Volume: glifo + "VOL n%" + slider vertical focavel.
         //    [beam] OK abre o submenu (ajuste direto); long-press silencia.
@@ -450,7 +450,11 @@ class AuroraDynamicBarView extends LinearLayout {
                 return true;
             }
         });
-        LayoutParams centerParams = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+        // [hybrid] peso 1f aqui era para dividir o espaco com as 5 zonas que moravam no pill.
+    // Sobrando o centro sozinho, o peso colapsava: o pill media 323 px de altura em vez
+    // de 96 e o texto empilhava. Sem peso, o centro pega o que sobra dos 396 - padding
+    // - transporte (~248 px), que eh onde o esboco poe o titulo.
+    LayoutParams centerParams = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         centerParams.gravity = Gravity.CENTER_VERTICAL;
         pill.addView(centerBtn, centerParams);
 
@@ -525,7 +529,7 @@ class AuroraDynamicBarView extends LinearLayout {
         submenuPanel.setPadding(dp(14), dp(2), dp(14), dp(10));
         submenuPanel.setBackgroundDrawable(sheetBackground);
         submenuPanel.setVisibility(GONE);
-        addView(submenuPanel, new LayoutParams(SHEET_W_DP, -2));
+        addView(submenuPanel, new LayoutParams(dp(SHEET_W_DP), -2));
 
         updateClock();
     }
@@ -750,7 +754,8 @@ class AuroraDynamicBarView extends LinearLayout {
 
     /** [hybrid] (Re)constrói contorno e vidro com a geometria do PILL. */
     private void rebuildPillGeometry() {
-        if (pill == null || pill.getWidth() <= 0 || pill.getHeight() <= 0) return;
+        if (pill == null) return;
+        if (pill.getWidth() <= 0 || pill.getHeight() <= 0) return;
         float radius = Math.min(dp(48), pill.getHeight() / 2f);
         auroraBorder.rebuild(pill.getWidth(), pill.getHeight(), radius);
         pillMaterial.rebuild(pill.getWidth(), pill.getHeight(), radius);
