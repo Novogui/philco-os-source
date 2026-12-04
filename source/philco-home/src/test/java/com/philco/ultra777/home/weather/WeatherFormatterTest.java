@@ -2,6 +2,7 @@ package com.philco.ultra777.home.weather;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -95,5 +96,26 @@ public class WeatherFormatterTest {
         assertEquals(26, WeatherFormatter.moonSizePx(0, 26));  // <=0 usa fallback
         assertEquals(26, WeatherFormatter.moonSizePx(-4, 26));
         assertEquals(40, WeatherFormatter.moonSizePx(40, 26));
+    }
+
+    @Test public void invariantesParaTodaFaixaDeCodigos() {
+        // Nenhum codigo WMO pode devolver null/vazio (travaria o painel). Espelha os
+        // 787 checks de equivalencia do arquiteto, agora como rede de regressao.
+        for (int code = -10; code <= 130; code++) {
+            String desc = WeatherFormatter.describeWeather(code);
+            assertNotNull("describeWeather " + code, desc);
+            assertTrue("describeWeather nao-vazio " + code, desc.length() > 0);
+            assertNotNull("dayGlyph " + code, WeatherFormatter.dayGlyph(code));
+            assertNotNull("nightGlyph " + code, WeatherFormatter.nightGlyph(code));
+        }
+        // Lua so a noite e so em ceu limpo/parcial: de dia nunca.
+        for (int code = -10; code <= 130; code++) {
+            assertFalse("sem lua de dia " + code, WeatherFormatter.isMoonGlyph(code, false));
+        }
+        // Flag is_day do provedor ignora a hora local inteiramente.
+        for (int h = 0; h < 24; h++) {
+            assertTrue("is_day=0 -> noite h=" + h, WeatherFormatter.isNight(0, h));
+            assertFalse("is_day=1 -> dia h=" + h, WeatherFormatter.isNight(1, h));
+        }
     }
 }
