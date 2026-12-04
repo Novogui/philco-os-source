@@ -1,6 +1,5 @@
 {
   "$schema": "https://opencode.ai/config.json",
-
   "permission": {
     "doom_loop": "allow",
     "external_directory": "allow",
@@ -36,113 +35,550 @@
       "adb shell rm -rf /system*": "deny"
     }
   },
-
   "agent": {
     "nemotron-ultra": {
       "mode": "primary",
       "description": "Supervisor central (AGY): raciocínio máximo, autonomia total, orquestra os demais agentes",
-      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "variant": "high",
+      "color": "accent",
+      "prompt": "{file:./prompts/nemotron-ultra.md}"
+    },
+    "nemotron-ultra-fallback-1": {
+      "mode": "primary",
+      "description": "Supervisor FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "accent",
+      "prompt": "{file:./prompts/nemotron-ultra.md}"
+    },
+    "nemotron-ultra-fallback-2": {
+      "mode": "primary",
+      "description": "Supervisor FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "accent",
+      "prompt": "{file:./prompts/nemotron-ultra.md}"
+    },
+    "nemotron-ultra-fallback-3": {
+      "mode": "primary",
+      "description": "Supervisor FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "model": "nvidia/thinkingmachines/inkling-2-small",
       "variant": "max",
       "color": "accent",
       "prompt": "{file:./prompts/nemotron-ultra.md}"
     },
-    "nemotron-ultra-fallback": {
+    "nemotron-ultra-fallback-4": {
       "mode": "primary",
-      "description": "Supervisor FALLBACK (ERNIE 5.5 Flash via OpenRouter): use se quota Nemotron esgotar",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
-      "variant": "max",
+      "description": "Supervisor FALLBACK 4 (MiniMax M3.1 Flash via NVIDIA, variant thinking): use se o anterior esgotar",
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "variant": "thinking",
+      "color": "accent",
+      "prompt": "{file:./prompts/nemotron-ultra.md}"
+    },
+    "nemotron-ultra-fallback-5": {
+      "mode": "primary",
+      "description": "Supervisor FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "variant": "high",
+      "color": "accent",
+      "prompt": "{file:./prompts/nemotron-ultra.md}"
+    },
+    "nemotron-ultra-fallback-6": {
+      "mode": "primary",
+      "description": "Supervisor FALLBACK 6 (Nemotron 3.5 Super VL via OpenCode, variant high): use se o anterior esgotar",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "variant": "high",
+      "color": "accent",
+      "prompt": "{file:./prompts/nemotron-ultra.md}"
+    },
+    "nemotron-ultra-fallback-7": {
+      "mode": "primary",
+      "description": "Supervisor FALLBACK 7 (Nemotron 3.5 Lightning via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3.5-lightning:free",
+      "variant": "high",
       "color": "accent",
       "prompt": "{file:./prompts/nemotron-ultra.md}"
     },
     "reviewer": {
       "mode": "all",
       "description": "Revisor independente e cético: regressões, conflitos, API 19, leaks, null safety",
-      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
-      "variant": "xhigh",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "variant": "max",
       "color": "warning",
       "prompt": "{file:./prompts/reviewer.md}",
-      "permission": { "edit": "deny", "write": "deny" }
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
     },
-    "reviewer-fallback": {
+    "reviewer-fallback-1": {
       "mode": "all",
-      "description": "Revisor FALLBACK (ERNIE 5.5 Flash via OpenRouter)",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
-      "variant": "xhigh",
+      "description": "Revisor FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
       "color": "warning",
       "prompt": "{file:./prompts/reviewer.md}",
-      "permission": { "edit": "deny", "write": "deny" }
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "reviewer-fallback-2": {
+      "mode": "all",
+      "description": "Revisor FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "warning",
+      "prompt": "{file:./prompts/reviewer.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "reviewer-fallback-3": {
+      "mode": "all",
+      "description": "Revisor FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "model": "nvidia/thinkingmachines/inkling-2-small",
+      "variant": "max",
+      "color": "warning",
+      "prompt": "{file:./prompts/reviewer.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "reviewer-fallback-4": {
+      "mode": "all",
+      "description": "Revisor FALLBACK 4 (MiniMax M3.1 Flash via NVIDIA, variant thinking): use se o anterior esgotar",
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "variant": "thinking",
+      "color": "warning",
+      "prompt": "{file:./prompts/reviewer.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "reviewer-fallback-5": {
+      "mode": "all",
+      "description": "Revisor FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "variant": "high",
+      "color": "warning",
+      "prompt": "{file:./prompts/reviewer.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "reviewer-fallback-6": {
+      "mode": "all",
+      "description": "Revisor FALLBACK 6 (Nemotron 3.5 Super VL via OpenCode, variant high): use se o anterior esgotar",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "variant": "high",
+      "color": "warning",
+      "prompt": "{file:./prompts/reviewer.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "reviewer-fallback-7": {
+      "mode": "all",
+      "description": "Revisor FALLBACK 7 (Nemotron 3.5 Lightning via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3.5-lightning:free",
+      "variant": "high",
+      "color": "warning",
+      "prompt": "{file:./prompts/reviewer.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
     },
     "architect": {
       "mode": "all",
       "description": "Arquiteto: estrutura, dependências, acoplamento e impacto de mudanças (só analisa)",
-      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
-      "variant": "xhigh",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "variant": "max",
       "color": "info",
       "prompt": "{file:./prompts/architect.md}",
-      "permission": { "edit": "deny", "write": "deny" }
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
     },
-    "architect-fallback": {
+    "architect-fallback-1": {
       "mode": "all",
-      "description": "Arquiteto FALLBACK (ERNIE 5.5 Flash via OpenRouter)",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
-      "variant": "xhigh",
+      "description": "Arquiteto FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
       "color": "info",
       "prompt": "{file:./prompts/architect.md}",
-      "permission": { "edit": "deny", "write": "deny" }
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "architect-fallback-2": {
+      "mode": "all",
+      "description": "Arquiteto FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "info",
+      "prompt": "{file:./prompts/architect.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "architect-fallback-3": {
+      "mode": "all",
+      "description": "Arquiteto FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "model": "nvidia/thinkingmachines/inkling-2-small",
+      "variant": "max",
+      "color": "info",
+      "prompt": "{file:./prompts/architect.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "architect-fallback-4": {
+      "mode": "all",
+      "description": "Arquiteto FALLBACK 4 (MiniMax M3.1 Flash via NVIDIA, variant thinking): use se o anterior esgotar",
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "variant": "thinking",
+      "color": "info",
+      "prompt": "{file:./prompts/architect.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "architect-fallback-5": {
+      "mode": "all",
+      "description": "Arquiteto FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "variant": "high",
+      "color": "info",
+      "prompt": "{file:./prompts/architect.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "architect-fallback-6": {
+      "mode": "all",
+      "description": "Arquiteto FALLBACK 6 (Nemotron 3.5 Super VL via OpenCode, variant high): use se o anterior esgotar",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "variant": "high",
+      "color": "info",
+      "prompt": "{file:./prompts/architect.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "architect-fallback-7": {
+      "mode": "all",
+      "description": "Arquiteto FALLBACK 7 (Nemotron 3.5 Lightning via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3.5-lightning:free",
+      "variant": "high",
+      "color": "info",
+      "prompt": "{file:./prompts/architect.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
     },
     "tester": {
       "mode": "all",
       "description": "Validador: compila, instala no device, coleta evidências em texto (logcat, uiautomator, dumpsys)",
-      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "model": "opencode/deepseek-v4.1-flash-free",
       "variant": "high",
       "color": "success",
       "prompt": "{file:./prompts/tester.md}",
-      "permission": { "edit": "deny", "write": "deny" }
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
     },
-    "tester-fallback": {
+    "tester-fallback-1": {
       "mode": "all",
-      "description": "Tester FALLBACK (ERNIE 5.5 Flash via OpenRouter)",
+      "description": "Tester FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "success",
+      "prompt": "{file:./prompts/tester.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "tester-fallback-2": {
+      "mode": "all",
+      "description": "Tester FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
       "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
       "variant": "high",
       "color": "success",
       "prompt": "{file:./prompts/tester.md}",
-      "permission": { "edit": "deny", "write": "deny" }
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "tester-fallback-3": {
+      "mode": "all",
+      "description": "Tester FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "model": "nvidia/thinkingmachines/inkling-2-small",
+      "variant": "max",
+      "color": "success",
+      "prompt": "{file:./prompts/tester.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "tester-fallback-4": {
+      "mode": "all",
+      "description": "Tester FALLBACK 4 (MiniMax M3.1 Flash via NVIDIA, variant thinking): use se o anterior esgotar",
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "variant": "thinking",
+      "color": "success",
+      "prompt": "{file:./prompts/tester.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "tester-fallback-5": {
+      "mode": "all",
+      "description": "Tester FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "variant": "high",
+      "color": "success",
+      "prompt": "{file:./prompts/tester.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "tester-fallback-6": {
+      "mode": "all",
+      "description": "Tester FALLBACK 6 (Nemotron 3.5 Super VL via OpenCode, variant high): use se o anterior esgotar",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "variant": "high",
+      "color": "success",
+      "prompt": "{file:./prompts/tester.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
+    },
+    "tester-fallback-7": {
+      "mode": "all",
+      "description": "Tester FALLBACK 7 (Nemotron 3.5 Lightning via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3.5-lightning:free",
+      "variant": "high",
+      "color": "success",
+      "prompt": "{file:./prompts/tester.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny"
+      }
     },
     "vision": {
       "mode": "all",
       "description": "Olhos do time: analisa screenshots e mockups. Somente leitura",
-      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "model": "kilo/nvidia/nemotron-3.5-super-vl:free",
       "variant": "high",
       "color": "secondary",
       "prompt": "{file:./prompts/vision.md}",
-      "permission": { "edit": "deny", "write": "deny", "bash": "deny" }
+      "permission": {
+        "edit": "deny",
+        "write": "deny",
+        "bash": "deny"
+      }
     },
-    "vision-fallback": {
+    "vision-fallback-1": {
       "mode": "all",
-      "description": "Vision FALLBACK (ERNIE 5.5 Flash via OpenRouter) — NOTA: ERNIE pode não ter visão; use só se Nemotron VL indisponível",
+      "description": "Vision FALLBACK 1 (Nemotron 3 Ultra 550B via NVIDIA, visão nativa, variant high): use se o anterior esgotar",
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "variant": "high",
+      "color": "secondary",
+      "prompt": "{file:./prompts/vision.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny",
+        "bash": "deny"
+      }
+    },
+    "vision-fallback-2": {
+      "mode": "all",
+      "description": "Vision FALLBACK 2 (Nemotron 3.5 Lightning via Kilo, VL, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3.5-lightning:free",
+      "variant": "high",
+      "color": "secondary",
+      "prompt": "{file:./prompts/vision.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny",
+        "bash": "deny"
+      }
+    },
+    "vision-fallback-3": {
+      "mode": "all",
+      "description": "Vision FALLBACK 3 (Nemotron 3.5 Super VL via OpenCode, VL, variant high): use se o anterior esgotar",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "variant": "high",
+      "color": "secondary",
+      "prompt": "{file:./prompts/vision.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny",
+        "bash": "deny"
+      }
+    },
+    "vision-fallback-4": {
+      "mode": "all",
+      "description": "Vision FALLBACK 4 (ERNIE 5.5 Flash via Kilo, text-only, variant high): use se o anterior esgotar",
+      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "secondary",
+      "prompt": "{file:./prompts/vision.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny",
+        "bash": "deny"
+      }
+    },
+    "vision-fallback-5": {
+      "mode": "all",
+      "description": "Vision FALLBACK 5 (ERNIE 5.5 Flash via OpenRouter, text-only, variant high): use se o anterior esgotar",
       "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
       "variant": "high",
       "color": "secondary",
       "prompt": "{file:./prompts/vision.md}",
-      "permission": { "edit": "deny", "write": "deny", "bash": "deny" }
+      "permission": {
+        "edit": "deny",
+        "write": "deny",
+        "bash": "deny"
+      }
+    },
+    "vision-fallback-6": {
+      "mode": "all",
+      "description": "Vision FALLBACK 6 (Inkling 2 Small via NVIDIA, text-only, variant max): use se o anterior esgotar",
+      "model": "nvidia/thinkingmachines/inkling-2-small",
+      "variant": "max",
+      "color": "secondary",
+      "prompt": "{file:./prompts/vision.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny",
+        "bash": "deny"
+      }
+    },
+    "vision-fallback-7": {
+      "mode": "all",
+      "description": "Vision FALLBACK 7 (MiniMax M3.1 Flash via NVIDIA, text-only, variant thinking): use se o anterior esgotar",
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "variant": "thinking",
+      "color": "secondary",
+      "prompt": "{file:./prompts/vision.md}",
+      "permission": {
+        "edit": "deny",
+        "write": "deny",
+        "bash": "deny"
+      }
     },
     "docs": {
       "mode": "all",
       "description": "Documentador conciso: AI_HANDOFF.md, AI_DECISIONS.md, AI_TEST_RESULTS.md",
-      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
-      "variant": "medium",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "variant": "high",
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
-      "permission": { "bash": "deny" }
+      "permission": {
+        "bash": "deny"
+      }
     },
-    "docs-fallback": {
+    "docs-fallback-1": {
       "mode": "all",
-      "description": "Docs FALLBACK (ERNIE 5.5 Flash via OpenRouter)",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
-      "variant": "medium",
+      "description": "Docs FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
-      "permission": { "bash": "deny" }
+      "permission": {
+        "bash": "deny"
+      }
+    },
+    "docs-fallback-2": {
+      "mode": "all",
+      "description": "Docs FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/docs.md}",
+      "permission": {
+        "bash": "deny"
+      }
+    },
+    "docs-fallback-3": {
+      "mode": "all",
+      "description": "Docs FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "model": "nvidia/thinkingmachines/inkling-2-small",
+      "variant": "max",
+      "color": "primary",
+      "prompt": "{file:./prompts/docs.md}",
+      "permission": {
+        "bash": "deny"
+      }
+    },
+    "docs-fallback-4": {
+      "mode": "all",
+      "description": "Docs FALLBACK 4 (MiniMax M3.1 Flash via NVIDIA, variant thinking): use se o anterior esgotar",
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "variant": "thinking",
+      "color": "primary",
+      "prompt": "{file:./prompts/docs.md}",
+      "permission": {
+        "bash": "deny"
+      }
+    },
+    "docs-fallback-5": {
+      "mode": "all",
+      "description": "Docs FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
+      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/docs.md}",
+      "permission": {
+        "bash": "deny"
+      }
+    },
+    "docs-fallback-6": {
+      "mode": "all",
+      "description": "Docs FALLBACK 6 (Nemotron 3.5 Super VL via OpenCode, variant high): use se o anterior esgotar",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/docs.md}",
+      "permission": {
+        "bash": "deny"
+      }
+    },
+    "docs-fallback-7": {
+      "mode": "all",
+      "description": "Docs FALLBACK 7 (Nemotron 3.5 Lightning via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3.5-lightning:free",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/docs.md}",
+      "permission": {
+        "bash": "deny"
+      }
     }
   }
 }

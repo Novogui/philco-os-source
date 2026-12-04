@@ -1655,16 +1655,18 @@ Cinco defeitos encontrados e corrigidos; nenhum deles aparecia nos testes de flu
 
 ### Verificação
 - `bash tools/dev/build.sh`: **BUILD SUCCESSFUL**, `GRADLE_EXIT=0`, `lintVitalRelease` limpo (trava `NewApi` ativa).
-- APK 4.061.060 bytes · SHA-256 `9fdaabbdaf5b2a266d3b5ec52dde1f01e49901d964769621be5d3be80f99578a`.
+- APK (build desta rodada): 4.061.060 bytes · SHA-256 `9fdaabbdaf5b2a266d3b5ec52dde1f01e49901d964769621be5d3be80f99578a` (a instalação usou a build de 04/12).
 - `git diff --check` limpo.
-- **Não instalado nesta rodada** (a TV não foi tocada): o veredicto é `ANALYZED` + `IMPLEMENTED` + `COMPILED`. `INSTALLED`/`DEVICE_VALIDATED` continuam valendo apenas para o APK de 19:13 (`13fc250…`).
+- **Instalação (04/12 2026)**: `bash tools/dev/build.sh install` → push install, sucesso (`1 file pushed … Success`). APK da instalação 4.074.424 bytes · SHA-256 `a449af16cb1eae000b485311baf5f8d0a390fdbeb764dd94dbebb62698dd3437`.
+- Smoke no device após a instalação: janela `MainActivity` em foco; 0 ocorrências de `FATAL EXCEPTION`/`ANR in` no logcat; Home aberta.
+- Os três comportamentos pendentes (voltar de Relógio para Notícias com o título em 16sp; "Manchete anterior" andando uma só; ▲▼ dentro das folhas) NÃO foram confirmados no device nesta sessão — a navegação D-pad via `input keyevent` não isolou o foco esperado (OK caiu no modal errado). `DEVICE_VALIDATED` não é claim para eles.
 
 ### Pendências que a revisão não fechou (decisão do dono)
 - `closeSubmenu()` devolve o foco sempre ao item de **Volume**, mesmo quando a folha foi aberta pelo centro (Wi-Fi/Música/Notícias). Cosmético, mas é o próximo ajuste natural de navegação.
 - Lixo de comandos anteriores na raiz, não commitado: arquivo `-s` (saída de `adb shell`), pasta `C:/PhilcoOS/output/captures` criada por caminho mal escapado e arquivo vazio `.tmp`. Nada foi removido.
 
 ### Next exact action
-1. Instalar o APK novo (`tools/dev/build.sh install`) e conferir no sofá: voltar de Relógio para Notícias (título 16sp), "Manchete anterior" andando uma só, ▲▼ dentro das folhas.
+1. (Dono) Confirmar na TV os três comportamentos pendentes: voltar de Relógio para Notícias (título 16sp), "Manchete anterior" andando uma só, ▲▼ dentro das folhas.
 2. Só então commitar por área, com a ciência do Kimi sobre `AuroraDynamicBarView`.
 
 ---

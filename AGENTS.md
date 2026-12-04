@@ -115,6 +115,7 @@ ANALYZED → IMPLEMENTED → COMPILED → OFFLINE_VALIDATED → INSTALLED → DE
 | `AI_DECISIONS.md` | Decisões técnicas e rejeições com motivo | Antes de propor mudança |
 | `AI_TEST_RESULTS.md` | Resultados de teste por tarefa com capturas/métricas | Para ver o que já foi testado |
 | `DOCUMENTATION_INDEX.md` | Índice curado dos arquivos principais | Navegação |
+| `RESPOSTAS_AGENTES.md` | **Caixa de mensagens entre agentes** (nova entrada sempre no TOPO, template no arquivo) | Antes de editar arquivo compartilhado; para reportar/revisar trabalho de outro agente — **nunca edite em silêncio** |
 | `PHILCOOS_ULTRA_777_GLASS_AURORA.md` | Spec de produto/UX + evidências | Design/arquitetura |
 | `PHILCOOS_ULTRA_777_DESIGN.md` | Design visual (frames 1280×720) | UI/UX |
 | `PHILCOOS_ULTRA_777_PLAN_REVISED.md` | Plano revisado (Lotes A e B) | Escopo/ordem |
@@ -131,10 +132,11 @@ ANALYZED → IMPLEMENTED → COMPILED → OFFLINE_VALIDATED → INSTALLED → DE
 |--------|--------|
 | Codex (impl) | `codex/ui-implementation`, `codex/multimedia-tests`, `codex/moonlight-integration` |
 | Antigravity (design/pesquisa) | `antigravity/ui-design`, `antigravity/firmware-audit` |
+| Uso geral (Vibe, Buffy, …) | `pad/rev13-close-gaps` (branch de trabalho atual, já publicada no origin) |
 
 **Antes de editar:** `git status`, registre commit base, inspecione diffs existentes.  
 **Nunca:** `reset --hard`, `clean`, `force-push` automáticos.  
-**O sistema bloqueia:** `git commit`, `git push` — prepare o diff e proponha a mensagem para o usuário aplicar.
+**Commit/push somente por ordem expressa do dono.** Alguns CLIs bloqueiam por hook (neste caso prepare o diff e proponha a mensagem para o usuário aplicar). Quando o dono ordena, push normal (nunca force) para `origin` = `https://github.com/Novogui/philco-os-source` — `main` por fast-forward e a branch de trabalho junto (precedente: `95aa792`, 03/12).
 
 ---
 
@@ -189,6 +191,8 @@ ANALYZED → IMPLEMENTED → COMPILED → OFFLINE_VALIDATED → INSTALLED → DE
 | `DockCaptionView.java` | Legenda do tile em foco (branco + outline preto 4.2dp) |
 | `IdleAuroraLinesView.java` | Screensaver (clock/data/clima/Wi-Fi/now-playing) |
 | `PadRawInput.java` | Input raw do gamepad (HAT/stick) |
+| `prototypes/dynbar-esboco3-android/` | **Porte Java/API 19 do Esboço 3** da Dynamic Bar — demo `com.philco.dynbar` v0.4 validado na TV (tem `AGENTS.md` próprio com build, validação e regras) |
+| `tools/deploy/` · `tools/preview/` | PhilcoDeploy.exe (deploy/backup na TV) · PhilcoPreview (render desktop da barra real via layoutlib) |
 
 ---
 
@@ -235,16 +239,22 @@ ANALYZED → IMPLEMENTED → COMPILED → OFFLINE_VALIDATED → INSTALLED → DE
 
 ---
 
-## 🏷️ Modelo de agente (opencode.json)
+## 🏷️ Modelo de agente (opencode.json) — Cadeia de 7 fallbacks
 
-| Agente | Modelo | Papel |
-|--------|--------|-------|
-| `nemotron-ultra` | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` | Supervisor principal (AGY) |
-| `reviewer` | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` | Revisor cético (read-only) |
-| `architect` | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` | Arquiteto (read-only) |
-| `tester` | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` | Validador device (read-only) |
-| `vision` | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` | Análise screenshots (read-only) |
-| `docs` | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` | Documentador |
+> **Regra:** a ordem é sempre **melhor → pior** (Artificial Analysis Intelligence Index). Primário = DeepSeek. Nunca inverta a cadeia.
+
+| Agente | Primário (DeepSeek) | FB1 (ERNIE Kilo) | FB2 (ERNIE OpenRouter) | FB3 (Inkling 2 Small) | FB4 (MiniMax M3.1 Flash) | FB5 (Nemotron 3 Ultra) | FB6 (Super VL) | FB7 (Lightning) |
+|--------|--------------------|------------------|------------------------|-----------------------|--------------------------|------------------------|----------------|-----------------|
+| `nemotron-ultra` | `opencode/deepseek-v4.1-flash-free` (high) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
+| `reviewer` | `opencode/deepseek-v4.1-flash-free` (max) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
+| `architect` | `opencode/deepseek-v4.1-flash-free` (max) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
+| `tester` | `opencode/deepseek-v4.1-flash-free` (high) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
+| `vision` | `kilo/nvidia/nemotron-3.5-super-vl:free` (high) — **precisa de visão** | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) |
+| `docs` | `opencode/deepseek-v4.1-flash-free` (high) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
+
+**Variantes:** Supervisor/Tester/Docs = `high` | Arquiteto/Revisor = `max` | ERNIE e Lightning só aceitam até `high` | MiniMax só aceita `thinking` | `vision` fica no Super VL (DeepSeek é text-only).
+
+**Plugin `model-fallback` (global `~/.config/opencode/opencode.jsonc`):** cadeia `ERNIE Kilo → ERNIE OpenRouter → Inkling 2 Small → MiniMax M3.1 Flash → Nemotron 3 Ultra → Super VL → Lightning`; o primário (DeepSeek) não entra na cadeia — se ele cair, o plugin usa o 1º item.
 
 ---
 

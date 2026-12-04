@@ -1156,6 +1156,15 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
                 if (!musicRowShown()) return super.onKeyDown(keyCode, e);
                 tpMove(e.isShiftPressed() ? -1 : 1);
                 return true;
+            // [kimi] GAMEPAD-DEMO-01: ombros pedidos pelo dono para circular pelos 12 modos.
+            case KeyEvent.KEYCODE_BUTTON_L1:
+                tpFocus = -1;
+                model.setMode(mod(model.mode - 1, MODE_COUNT));
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_R2:
+                tpFocus = -1;
+                model.setMode(mod(model.mode + 1, MODE_COUNT));
+                return true;
             case KeyEvent.KEYCODE_M:
                 tpFocus = -1;
                 if (model.mode == MODE_MUTE) vol(model.vol); else model.setMode(MODE_MUTE);

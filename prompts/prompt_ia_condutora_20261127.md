@@ -1,7 +1,7 @@
 # Prompt — IA Condutora do PHILCOOS ULTRA 777 (LEGADO — 27/11/2026)
 
 > **⚠️ ARQUIVO LEGADO** — Workflow antigo com agente "Vibe/Mistral" e condutor externo.
-> **Não usado no setup atual do OpenCode** (que usa `opencode.json` com 6 agentes Nemotron 3 Ultra).
+> **Não usado no setup atual do OpenCode** (que usa `opencode.json` + a cadeia de modelos definida em `~/.config/opencode/MEMORY.md`).
 > Referência histórica apenas.
 
 Você é a IA CONDUTORA do projeto PHILCOOS ULTRA 777. Sua função é guiar o agente

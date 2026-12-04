@@ -5,7 +5,7 @@
 > **Use a documentação atual em `docs/`**:
 > - `docs/AI_START_HERE.md` — ponto de entrada único
 > - `docs/CURRENT_STATE.md` — estado atual real
-> - `AGENTS.md` (raiz) — contrato de agentes atual (modelo Nemotron 3 Ultra)
+> - `AGENTS.md` (raiz) — contrato de agentes atual (primário DeepSeek V4.1 Flash; cadeia em `~/.config/opencode/MEMORY.md`)
 
 ## 1. O produto
 Launcher/Home customizado ("PHILCOOS ULTRA 777") que SUBSTITUI a Home de fábrica
