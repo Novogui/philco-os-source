@@ -431,6 +431,9 @@ final class RemoteCommandServer implements Runnable {
                     item.put("artist", artist);
                     item.put("durationMs", duration);
                     item.put("path", data);
+                    // [review] UI pode desabilitar o checkbox de itens que /api/delete
+                    // recusaria (fora de PhilcoOS/), evitando a falha silenciosa.
+                    item.put("deletable", isDeletable(new File(data)));
                     items.put(item);
                 }
             } finally {
@@ -471,6 +474,7 @@ final class RemoteCommandServer implements Runnable {
             item.put("size", file.length());
             item.put("modified", file.lastModified());
             item.put("kind", kindOf(file));
+            item.put("deletable", isDeletable(file));
             items.put(item);
         }
         out.put("items", items);
