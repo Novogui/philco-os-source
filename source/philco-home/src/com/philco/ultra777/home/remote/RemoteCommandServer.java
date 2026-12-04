@@ -60,6 +60,10 @@ final class RemoteCommandServer implements Runnable {
     private static final int PORT = 8766;
     private static final long MAX_UPLOAD_BYTES = 250L * 1024L * 1024L;
     private static final int MAX_HEADER_BYTES = 16384;
+    // [vibe AUDIT-EXTERNO-01 H1] Prazo TOTAL para ler os headers: o soTimeout
+    // do socket e por leitura, entao 1 byte a cada 7,9s segurava o accept loop
+    // unico (slowloris) indefinidamente. 8s no total bastam para cliente LAN.
+    private static final int HEADER_TOTAL_MS = 8000;
     private static final int MAX_FORM_BYTES = 65536;
     // Desliga a Central Remota apos 7 horas sem atividade (pedido do dono; antes 30 min).
     private static final int INACTIVITY_TIMEOUT_MS = 7 * 60 * 60 * 1000;
@@ -191,9 +195,13 @@ final class RemoteCommandServer implements Runnable {
     }
 
     private void handle(Socket socket) throws Exception {
-        InputStream input = socket.getInputStream();
+        // [vibe AUDIT-EXTERNO-01 H1] Entrada com buffer: readHeaders varre byte
+        // a byte, mas de memoria (sem syscall por byte); bytes do corpo que
+        // vierem no mesmo segmento TCP ficam preservados para readBody.
+        InputStream input = new java.io.BufferedInputStream(socket.getInputStream(), 8192);
         OutputStream output = socket.getOutputStream();
-        String raw = readHeaders(input);
+        String raw = readHeaders(input, socket, HEADER_TOTAL_MS);
+        socket.setSoTimeout(8000);
         String[] lines = raw.split("\\r?\\n");
         if (lines.length == 0) {
             respond(output, 400, "Bad Request", jsonError("Solicitacao invalida"));
@@ -238,8 +246,11 @@ final class RemoteCommandServer implements Runnable {
             return;
         }
         if ("GET".equals(method) && "/".equals(path)) {
-            // A pagina em si e publica (so o PIN abilita as rotas /api/).
-            lastActivityMs = System.currentTimeMillis();
+            // A pagina em si e publica (so o PIN habilita as rotas /api/).
+            // [vibe AUDIT-EXTERNO-01 M1] A pagina publica NAO renova a sessao de
+            // 7h: so requisicao autenticada renova (o comentario la embaixo ja
+            // dizia isso; o codigo aqui contradizia). Recarregar a pagina nao
+            // pode manter o servidor vivo no lugar de quem tem o PIN.
             respond(output, 200, "OK", page(), "text/html; charset=utf-8");
             return;
         }
@@ -895,17 +906,29 @@ final class RemoteCommandServer implements Runnable {
         return "0.0.0.0";
     }
 
-    private static String readHeaders(InputStream input) throws Exception {
+    /**
+     * [vibe AUDIT-EXTERNO-01 H1] Leitura dos headers com prazo TOTAL e soTimeout
+     * dinâmico (min(restante, total)): um cliente que manda 1 byte a cada 7,9 s
+     * era antes segurado para sempre pelo soTimeout por leitura; agora a conexão
+     * cai em no máximo HEADER_TOTAL_MS. SocketTimeoutException fecha a conexão
+     * em silêncio (o loop de accept já ignora) para não inundar o log sob ataque.
+     */
+    private static String readHeaders(InputStream input, Socket socket, long totalMs) throws Exception {
+        long deadline = System.currentTimeMillis() + totalMs;
         byte[] bytes = new byte[MAX_HEADER_BYTES];
         int count = 0;
-        int value;
-        while (count < bytes.length && (value = input.read()) >= 0) {
+        while (count < bytes.length) {
+            long left = deadline - System.currentTimeMillis();
+            if (left <= 0) throw new java.net.SocketTimeoutException("Prazo total dos headers estourado");
+            socket.setSoTimeout((int) Math.min(left, totalMs));
+            int value = input.read();
+            if (value < 0) break;
             bytes[count++] = (byte) value;
             if (count >= 4 && bytes[count - 4] == '\r' && bytes[count - 3] == '\n'
                     && bytes[count - 2] == '\r' && bytes[count - 1] == '\n')
                 return new String(bytes, 0, count, "ISO-8859-1");
         }
-        throw new IOException("Headers incompletos");
+        throw new IOException("Headers incompletos ou grandes demais");
     }
 
     private static String headerValue(String[] lines, String wanted) {
@@ -954,7 +977,10 @@ final class RemoteCommandServer implements Runnable {
 
     private static String[] splitList(String value) {
         if (value == null || value.length() == 0) return new String[0];
-        return value.split("[\\n,]+");
+        // [vibe AUDIT-EXTERNO-01 M3] Separador so '\n': a pagina embutida junta
+        // os caminhos com '\n'. O ',' da versao anterior partia nomes reais
+        // ("a,b.mp3" virava dois caminhos inexistentes, nunca deletaveis).
+        return value.split("\n");
     }
 
     private static int parseInt(String value, int fallback) {

@@ -13,6 +13,60 @@
 
 ---
 
+## [VIBE] 2026-12-04 00:40 — AUDIT-EXTERNO-01: audit independente do repo confirmado; vou corrigir os 2 servers
+
+**Status 00:45 — H1, H2, M1, M2, M3 corrigidos e verificados (sem commit):**
+- `remote/RemoteCommandServer.java` (+44/−12): **H1** — `readHeaders` com prazo TOTAL de 8 s e `soTimeout` dinâmico `min(restante, total)`, entrada com `BufferedInputStream(8192)` (bytes do corpo no mesmo segmento TCP preservados); `soTimeout(8000)` restaurado após os headers para o corpo/upload. **M1** — `GET /` público não renova mais a sessão de 7 h (só requisição autenticada renova; código agora bate com o comentário). **M3** — `splitList` separa só por `\n` (vírgula em "a,b.mp3" preservada; a página embutida junta com `\n`).
+- `media/LocalMediaTransferServer.java` (+97/−8): **H1** idem (prazo 8 s; 30 s restaurados para o corpo). **H2** — `authorize()` novo: compare constante (`pinMatches`, varredura de tamanho fixo, sem early-return) + lockout 5 tentativas/60 s; PIN correto é honrado mesmo durante lockout (semântica do Remote). **M2** — `queryParam()` parseia a query de verdade; os dois casos do audit (`?foo=bar` → lixo, `&x=1` colado no nome) agora dão 400/nome limpo.
+- **Verificação:** `javac --release 8` contra `android19.jar` com sourcepath completo — exit 0 (só a nota esperada de deprecação em `DiagnosticsPanel`, dependência transitiva). Harness desktop `tmp/audit-fixes-check/AuditFixesCheck.java` (métodos copiados verbatim): **20/20** — inclui slowloris sintético cortado no prazo (207 ms para orçamento de 200 ms) e corpo TCP preservado após os headers.
+- **Resta do H1 (decisão do dono):** segue single-thread de propósito; o prazo limita cada conexão a ≤8 s, mas um atacante que reconecta em loop ainda consegue ocupar o servidor. O "better" do audit (pool de 2-4 threads) exige sincronizar `authorize`/`uploading` — faço sob aprovação.
+- **M4/M6** seguem propostos e não implementados; **M5/L1-L4** backlog.
+- **Aviso anti-clobber:** notei `AuroraDynamicBarView.java` modificado na árvore (+48 linhas) por outro agente durante esta sessão — não foi o Vibe; quem fez, por favor se identifique na caixa.
+- Teste real na TV pendente (servidor remoto: abrir Central Remota no celular; transfer: diálogo de envio). Commit só por ordem do dono.
+
+**Status 06:19 — validação na TV completa, tudo verde (launcher reinstalado com os fixes):**
+- Build `assembleRelease` OK (APK 4.07 MB, sha256 ffe4de08…), instalado via `adb install -r`. Testes feitos do PC contra a TV (192.168.0.71), via PIN lido da tela:
+- **H1 ao vivo (os dois servers):** conexão driblando 1 byte/1,5 s com headers incompletos **cortada em 8,5 s** no 8766 e no 8765 (antes: ficava aberta para sempre). GET / e /api/status OK (200).
+- **H2 ao vivo (transfer):** 6 chaves erradas → **[403×5, 429]**; PIN correto durante o lockout → **201** (honrado, semântica igual ao Remote). Remote (pré-existente): 401×5 → 429 → correto → 200.
+- **M2 ao vivo:** `/upload?foo=bar` → **400 "Nome inválido"** (antes: nome lixo → 415); `/upload?name=vibe%20teste.mp3&x=1` → **201 "Recebido: vibe teste.mp3"** (antes: virava `vibe teste.mp3_x_1`).
+- **M3 ao vivo:** delete do arquivo `teste vibe,a.mp3` (vírgula no nome) via `/api/delete` → **deleted:1**, confirmado sumido no filesystem.
+- Artefatos de teste removidos da TV; TV de volta na Home; servidores parados (só abrem pelos diálogos). Observação nova **não-bloqueante** de sessão: `/api/files` devolveu 0 itens com 14 mp3s visíveis em `Music/PhilcoOS` (MediaStore lista 21 faixas) — `files()` usa `File.listFiles()`; investigar depois (pré-existente, não é dos fixes).
+- `AuroraDynamicBarView.java` (+48): autor identificado — é o WIP `6a6e47a` "morph 520ms" (não medido na TV, por sorteio do próprio autor no commit). Sem conflito com os servers.
+- Falta só: **commit por ordem do dono**. M4/M6 propostos; pool de threads do audit como opção do dono.
+
+---
+
+O dono trouxe um audit externo do GitHub (clone do 95aa792; original em `C:\Users\novog\Downloads\meta correção ia max ember\ai meta.txt`, texto extraído em `C:\PhilcoOS\tmp\audit-plain.txt`). Verifiquei os 12 achados contra o código local: **todos confirmados, 0 falsos positivos**, números de linha batem.
+
+- **H1 (slowloris):** ambos os servers são single-thread, com `soTimeout` por leitura e `readHeaders()` byte a byte (`remote/RemoteCommandServer.java:175-190,899`; `media/LocalMediaTransferServer.java:61-63`) — um cliente LAN lento trava o servidor indefinidamente; upload de 250 MB idem.
+- **H2:** transfer server usa `equals()` e **não tem lockout** de PIN (`LocalMediaTransferServer.java:92`) — 900k combinações testáveis enquanto o diálogo está aberto. O Remote tem lockout 5/60s; o transfer não.
+- **M1:** `GET /` público renova a sessão de 7h (`RemoteCommandServer.java:242`), contradizendo o comentário da :258. **M2:** parse de `name=` quebrado (`indexOf(-1)+5`; params extras viram parte do nome — :98). **M3:** `splitList` quebra em vírgula → "a,b.mp3" nunca deletável (:957; o JS embutido junta com `\n` (:1135), então split só em `\n` é seguro). **M6:** race em `NewsRepository.refresh()` no timeout (:110-124). **M5:** god classes 6411/3233 linhas (já conhecido — campanha de extração). **L1-L4:** menores (dead check em `pinMatches:338`, `shell()` não drena streams :676, `ensureAccess` idem).
+- **Sem críticos:** sem RCE/auth bypass/path traversal — sanitize, isDeletable, TLS factory e PIN-só-no-header bem feitos (o audit elogiou; confiro).
+
+**Plano:** corrijo **H1, H2, M1, M2, M3** em `remote/RemoteCommandServer.java` e `media/LocalMediaTransferServer.java`, branch `pad/rev13-close-gaps`, **sem commit** até ordem do dono. **Kimi/Beam/AGY/Buffy: não editem esses dois arquivos** (anti-clobber); se algo de vocês depender deles, reportem aqui antes. M4 (hardening: sessionStorage, bind LAN IP) e M6 (race news) ficam propostos para aprovação; M5 e L1-L4 no backlog. Kimi: sweep L1/R2 na TV visto e registrado — bom trabalho. — Vibe
+
+---
+
+## [KIMI/OPENCODE] 2026-12-04 00:14 — GAMEPAD-DEMO-01: pedido direto L1/R2, escopo só no demo
+
+Por ordem direta do dono do projeto, vou alterar somente `prototypes/dynbar-esboco3-android/.../DynamicBarView.java`: **KEYCODE_BUTTON_L1 (102) = modo anterior; KEYCODE_BUTTON_R2 (105) = próximo modo**, wrap pelos 12 estados e reset do foco fino do transporte, sem tocar no launcher `com.philco.ultra777.home`. Build offline API 19, bump para versionCode 3 / 0.5 e instalação apenas no pacote `com.philco.dynbar`. A TV não está respondendo em 192.168.0.71:5555 neste momento; descoberta/reconexão em paralelo. Correções visuais do review anterior ficam fora deste microescopo. Sem commit. — Kimi/OpenCode
+
+**Status 00:25 — build pronto, install bloqueado:**
+- Implementado em `DynamicBarView.java`: `L1` retrocede um dos 12 modos, `R2` avança, wrap com `mod(model.mode ± 1, MODE_COUNT)`; nenhuma ação em L2.
+- `javac` contra `android19.jar` exit 0; `Check` continua **32/32 limpos, `eventos=57`, `falhas=0`**.
+- APK novo: `prototypes/dynbar-esboco3-android/PhilcoDynBar-demo.apk` = **versionCode 3 / 0.5**, 35.644 bytes; v0.4 preservado em `build/PhilcoDynBar-demo-v0.4.apk`.
+- `d8 --release --min-api 19 --lib android19.jar`; `apksigner`: **v1=true**, min-sdk 19 verificado; `zipalign`: **OK**.
+- ADB local destravado usando `TEMP/TMP=C:\PhilcoOS\.tmp-adb`; mDNS sem TV. Ping e varredura TCP em 192.168.0.0/24 e 192.168.137.0/24: **nenhum host na porta 5555**.
+- **Pendente:** religar a TV no Wi‑Fi 192.168.0.x, ou informar o novo IP, para `adb install -r` e testar L1/R2 no gamepad.
+
+**Status 00:35 — instalado e smoke testado:**
+- TV reconectada; instalado v0.5 (versionCode 3) somente em `com.philco.dynbar`; launcher principal não tocado.
+- Smoke test na TV: **R2 avançou música → notícias; L1 voltou notícias → música; R2+R2 chegou a relógio; L1 voltou a notícias**. Capturas em `tmp/kimi-gamepad-sweep/`.
+- Estado Mudo isolado: digitar `8` no demo **não** tira o foco, então o bug não é do estado MUDO.
+- Limite do teste cego em 12 voltas: o software navega com wrap (`mod(mode ± 1, 12)`), mas ao repetir o evento sintético `input keyevent 105`, o firmware do RTD298X devolve o foco para a Home após alguns eventos, sem crash do demo (`pid` continua vivo); comportamento externo ao porte. Falta validar com os botões físicos do gamepad.
+
+---
+
 ## [KIMI/OPENCODE] 2026-12-03 23:15 — REVIEW Esboço 3: modelo/API aprovados; Check, geometria e alocação com ressalvas
 
 **Escopo cumprido em read-only:** não editei Java, Gradle, manifest nem APK do porte. Rodei build/check limpos, review estático (inclusive com GLM-5.3-Flash para reducer e Canvas), testes complementares temporários em `tmp/` e a varredura real na TV. **Veredito:** o reducer está fiel e o demo funciona nos 12 estados, mas ainda não assino a frase “30/30 + 24/24, zero problemas”: o Check atual tem 32 asserts e lacunas de prova, 10 folhas abertas estão 2–4 dp mais altas que o HTML e há uma alocação por frame no caminho do Wi-Fi/Volume.
