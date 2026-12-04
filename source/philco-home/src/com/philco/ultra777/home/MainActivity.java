@@ -162,18 +162,17 @@ public class MainActivity extends Activity {
     private LinearLayout newsStrip;
     private TextView newsHeadlineView;
     private TextView newsMetaView;
-    private NewsRepository.Snapshot newsSnapshot;
-    private int newsIndex;
+    private final NewsController news = new NewsController();
     private long dynP1NewsExpireMs = 0;
     private boolean newsRefreshing;
     private final Runnable newsCycleRunnable = new Runnable() {
         @Override public void run() {
             if (!homeActive || isIdleScreensaverVisible()) { scheduleNewsCycle(); return; }
             if (newsStrip != null && newsStrip.hasFocus()) { scheduleNewsCycle(); return; }
-            if (newsSnapshot != null && newsSnapshot.hasTitles()) {
-                int n = newsSnapshot.titles.size();
+            if (news.hasTitles()) {
+                int n = news.count();
                 if (n > 1) {
-                    newsIndex = NewsNavigator.next(newsIndex, n);
+                    news.advance();
                     renderNews();
                     updateDynamicBar();
                 }
@@ -1012,17 +1011,17 @@ public class MainActivity extends Activity {
     /** OK na barra: controla a musica; sem musica, gira manchetes; senao abre detalhes. */
     private void dynBarPrimaryAction() {
         if (dynHasTrack()) { toggleHomePlayback(); return; }
-        if (newsSnapshot != null && newsSnapshot.hasTitles()) {
+        if (news.hasTitles()) {
             cycleNewsManually(true);
             return;
         }
     }
 
     private void cycleNewsManually(boolean next) {
-        if (newsSnapshot == null || !newsSnapshot.hasTitles()) return;
-        int n = newsSnapshot.titles.size();
+        if (!news.hasTitles()) return;
+        int n = news.count();
         if (n <= 1) { updateDynamicBar(); return; }
-        newsIndex = next ? NewsNavigator.next(newsIndex, n) : NewsNavigator.prev(newsIndex, n);
+        if (next) news.advance(); else news.retreat();
         renderNews();
         updateDynamicBar();
     }
@@ -1211,10 +1210,10 @@ public class MainActivity extends Activity {
                     "OK nos tiles do dock para trocar");
             centerSummary = "Fonte: " + (name == null ? "desconhecida" : name);
         } else if (centerMode == AuroraDynamicBarView.MODE_NEWS
-                && newsSnapshot != null && newsSnapshot.hasTitles()) {
-            int total = newsSnapshot.titles.size();
-            int idx = NewsNavigator.wrap(newsIndex, total);
-            String headline = newsSnapshot.titles.get(idx);
+                && news.hasTitles()) {
+            int total = news.count();
+            int idx = news.displayIndex();
+            String headline = news.titleAt(idx);
             auroraDynamicBar.setNews(headline, idx, total);
             centerSummary = "Notícias: " + headline;
         } else if (hasTrack) {
@@ -1248,10 +1247,10 @@ public class MainActivity extends Activity {
             }
             auroraDynamicBar.setStatus(glyph, accent, label, title, subtitle);
             centerSummary = title;
-        } else if (newsSnapshot != null && newsSnapshot.hasTitles()) {
-            int total = newsSnapshot.titles.size();
-            int idx = NewsNavigator.wrap(newsIndex, total);
-            String headline = newsSnapshot.titles.get(idx);
+        } else if (news.hasTitles()) {
+            int total = news.count();
+            int idx = news.displayIndex();
+            String headline = news.titleAt(idx);
             auroraDynamicBar.setNews(headline, idx, total);
             centerSummary = "Notícias: " + headline;
         } else {
@@ -2431,15 +2430,15 @@ public class MainActivity extends Activity {
         strip.setOnKeyListener(new View.OnKeyListener() {
             @Override public boolean onKey(View v, int keyCode, KeyEvent event) {
                 if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-                if (newsSnapshot == null || !newsSnapshot.hasTitles()) return false;
-                int n = newsSnapshot.titles.size();
+                if (!news.hasTitles()) return false;
+                int n = news.count();
                 if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    newsIndex = NewsNavigator.prev(newsIndex, n);
+                    news.retreat();
                     renderNews();
                     return true;
                 }
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    newsIndex = NewsNavigator.next(newsIndex, n);
+                    news.advance();
                     renderNews();
                     return true;
                 }
@@ -2460,8 +2459,7 @@ public class MainActivity extends Activity {
         strip.addView(newsMetaView, new LinearLayout.LayoutParams(-1, -2));
 
         // Carrega cache inicial sem rede.
-        newsSnapshot = NewsRepository.loadCached(this);
-        newsIndex = 0;
+        news.loadCached(this);
         renderNews();
         // music_card esta GONE: alvo explicito focavel (barra Aurora).
         strip.setNextFocusUpId(auroraBarFocusTargetId());
@@ -2472,21 +2470,21 @@ public class MainActivity extends Activity {
     private void renderNews() {
         if (newsHeadlineView == null) return;
         if (newsMetaView == null) return;
-        if (newsSnapshot == null || !newsSnapshot.hasTitles()) {
+        if (!news.hasTitles()) {
             newsHeadlineView.setText("Notícias · sem cache");
-            newsMetaView.setText(newsSnapshot != null && newsSnapshot.error != null
-                    ? newsSnapshot.error : "OK para atualizar");
+            newsMetaView.setText(news.snapshot() != null && news.snapshot().error != null
+                    ? news.snapshot().error : "OK para atualizar");
             return;
         }
-        int n = newsSnapshot.titles.size();
-        newsIndex = NewsNavigator.clampZero(newsIndex, n);
-        newsHeadlineView.setText("Notícias · " + newsSnapshot.titles.get(newsIndex));
-        String time = newsSnapshot.updatedAt > 0
+        int n = news.count();
+        news.clamp();
+        newsHeadlineView.setText("Notícias · " + news.titleAt(news.index()));
+        String time = news.snapshot().updatedAt > 0
                 ? new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-                        .format(new java.util.Date(newsSnapshot.updatedAt))
+                        .format(new java.util.Date(news.snapshot().updatedAt))
                 : "--:--";
-        String meta = newsSnapshot.source + " · atualizado " + time;
-        if (newsSnapshot.fromCache) meta += " · cache";
+        String meta = news.snapshot().source + " · atualizado " + time;
+        if (news.snapshot().fromCache) meta += " · cache";
         newsMetaView.setText(meta);
     }
 
@@ -2504,8 +2502,7 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         newsRefreshing = false;
                         if (isFinishing()) return;
-                        newsSnapshot = snap;
-                        newsIndex = 0;
+                        news.set(snap);
                         renderNews();
                         updateDynamicBar();
                         if (snap.error != null) Log.w(TAG, "News refresh: " + snap.error);
