@@ -80,6 +80,7 @@ import static com.philco.ultra777.home.util.HomeConst.*;
 import com.philco.ultra777.home.media.PlaybackState;
 import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
+import com.philco.ultra777.home.news.NewsNavigator;
 import com.philco.ultra777.home.media.PlayerFormatter;
 import com.philco.ultra777.home.remote.RemoteCommandService;
 
@@ -172,7 +173,7 @@ public class MainActivity extends Activity {
             if (newsSnapshot != null && newsSnapshot.hasTitles()) {
                 int n = newsSnapshot.titles.size();
                 if (n > 1) {
-                    newsIndex = (newsIndex + 1) % n;
+                    newsIndex = NewsNavigator.next(newsIndex, n);
                     renderNews();
                     updateDynamicBar();
                 }
@@ -1021,7 +1022,7 @@ public class MainActivity extends Activity {
         if (newsSnapshot == null || !newsSnapshot.hasTitles()) return;
         int n = newsSnapshot.titles.size();
         if (n <= 1) { updateDynamicBar(); return; }
-        newsIndex = next ? (newsIndex + 1) % n : (newsIndex - 1 + n) % n;
+        newsIndex = next ? NewsNavigator.next(newsIndex, n) : NewsNavigator.prev(newsIndex, n);
         renderNews();
         updateDynamicBar();
     }
@@ -1212,7 +1213,7 @@ public class MainActivity extends Activity {
         } else if (centerMode == AuroraDynamicBarView.MODE_NEWS
                 && newsSnapshot != null && newsSnapshot.hasTitles()) {
             int total = newsSnapshot.titles.size();
-            int idx = newsIndex < 0 ? 0 : (newsIndex % total);
+            int idx = NewsNavigator.wrap(newsIndex, total);
             String headline = newsSnapshot.titles.get(idx);
             auroraDynamicBar.setNews(headline, idx, total);
             centerSummary = "Notícias: " + headline;
@@ -1249,7 +1250,7 @@ public class MainActivity extends Activity {
             centerSummary = title;
         } else if (newsSnapshot != null && newsSnapshot.hasTitles()) {
             int total = newsSnapshot.titles.size();
-            int idx = newsIndex < 0 ? 0 : (newsIndex % total);
+            int idx = NewsNavigator.wrap(newsIndex, total);
             String headline = newsSnapshot.titles.get(idx);
             auroraDynamicBar.setNews(headline, idx, total);
             centerSummary = "Notícias: " + headline;
@@ -2433,12 +2434,12 @@ public class MainActivity extends Activity {
                 if (newsSnapshot == null || !newsSnapshot.hasTitles()) return false;
                 int n = newsSnapshot.titles.size();
                 if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    newsIndex = (newsIndex - 1 + n) % n;
+                    newsIndex = NewsNavigator.prev(newsIndex, n);
                     renderNews();
                     return true;
                 }
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    newsIndex = (newsIndex + 1) % n;
+                    newsIndex = NewsNavigator.next(newsIndex, n);
                     renderNews();
                     return true;
                 }
@@ -2478,7 +2479,7 @@ public class MainActivity extends Activity {
             return;
         }
         int n = newsSnapshot.titles.size();
-        if (newsIndex < 0 || newsIndex >= n) newsIndex = 0;
+        newsIndex = NewsNavigator.clampZero(newsIndex, n);
         newsHeadlineView.setText("Notícias · " + newsSnapshot.titles.get(newsIndex));
         String time = newsSnapshot.updatedAt > 0
                 ? new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
