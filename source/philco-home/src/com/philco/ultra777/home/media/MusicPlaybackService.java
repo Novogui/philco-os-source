@@ -22,6 +22,18 @@ public final class MusicPlaybackService extends Service implements AudioManager.
     /** [audio-reboot] Garante uma unica tentativa de retomada por ciclo de vida do servico. */
     private final java.util.concurrent.atomic.AtomicBoolean restoreAttempted =
             new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /**
+     * [fiscal PLAYER_RACE_FIX] Monitor unico. Toda leitura/escrita de
+     * {@code player/prepared/status/track/queue} passa por ele — fecha a race
+     * multi-thread apontada pelo reviewer (threads: binder, foco de audio,
+     * callbacks de Media/Visualizer, e o restore em background). publish/prefs
+     * (I/O) e abandonAudioFocus (binder) rodam FORA do lock. Monitores Java sao
+     * reentrantes, entao chamadas aninhadas entre metodos guardados nao travam.
+     * VERIFICAR NA TV: ausencia de ANR sob giro rapido de faixa (device-gated).
+     */
+    private final Object lock = new Object();
+
     private AudioManager audio;
     private MediaPlayer player;
     private Track track;
@@ -57,6 +69,9 @@ public final class MusicPlaybackService extends Service implements AudioManager.
         } catch (Throwable t) { Log.w(TAG, "persistPlaybackSnapshot falhou", t); }
     }
 
+    /** Repo + prefs FORA do lock (I/O nao pode rodar sob monitor). */
+    private void publishAfter() { repo.publish(snapshotState()); persistPlaybackSnapshot(); }
+
     /** [audio-reboot] Retoma a ultima trilha persistida, caso o boot tenha ocorrido com playback ativo.
      *  Roda em thread de fundo: a query do MediaStore nao pode bloquear a main thread (risco de ANR
      *  em bibliotecas grandes). Uma unica tentativa por ciclo de vida do servico. */
@@ -81,48 +96,92 @@ public final class MusicPlaybackService extends Service implements AudioManager.
     }
 
     public void play(Track item) {
-        if (item == null) { fail(); return; }
-        previousRestartPending = false;
-        release(); track = item; status = PlaybackState.Status.PREPARING; publish();
-        player = new MediaPlayer(); final MediaPlayer target = player;
-        attachVisualizer(target);
-        try {
-            target.setAudioStreamType(AudioManager.STREAM_MUSIC);
-            target.setOnPreparedListener(mp -> { if (mp != player) return; prepared = true;
-                if (audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-                        == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) start(); else fail(); });
-            target.setOnCompletionListener(mp -> {
-                if (mp != player) return;
-                if (playbackQueue.repeatMode() == PlaybackQueue.REPEAT_TRACK
-                        && playbackQueue.current() >= 0) {
-                    playQueueIndex(playbackQueue.current(), false);
-                    return;
-                }
-                if (skipNext()) return;
-                status = PlaybackState.Status.COMPLETED;
-                publish();
-                audio.abandonAudioFocus(this);
-            });
-            target.setOnErrorListener((mp, what, extra) -> {
-                if (mp != player) return true;
-                fail();
-                return true;
-            });
-            target.setDataSource(this, item.uri); target.prepareAsync();
-        } catch (Exception e) { fail(); }
-    }
-    public void pause() { if (player != null && prepared && player.isPlaying()) { player.pause(); status=PlaybackState.Status.PAUSED; publish(); } }
-    public void resume() {
-        if (!prepared || player == null) return;
-        if (audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-                == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            resumeOnGain = false;
-            player.setVolume(1f, 1f); // clear any transient duck before an explicit resume
-            if (!player.isPlaying()) start();
+        synchronized (lock) {
+            if (item == null) { failLocked(); }
+            else {
+                previousRestartPending = false;
+                releaseLocked();
+                track = item;
+                status = PlaybackState.Status.PREPARING;
+                player = new MediaPlayer();
+                final MediaPlayer target = player;
+                attachVisualizer(target);
+                try {
+                    target.setAudioStreamType(AudioManager.STREAM_MUSIC);
+                    target.setOnPreparedListener(mp -> { synchronized (lock) {
+                            if (mp != player) return;
+                            prepared = true;
+                            if (audio.requestAudioFocus(MusicPlaybackService.this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+                                    == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) startLocked();
+                            else failLocked();
+                    } publishAfter(); });
+                    target.setOnCompletionListener(mp -> {
+                        // Decide SOB o lock; age FORA dele (playQueueIndex->play faz I/O de prefs).
+                        int repeatIdx = -1, nextIdx = -1;
+                        synchronized (lock) {
+                            if (mp != player) return;
+                            if (playbackQueue.repeatMode() == PlaybackQueue.REPEAT_TRACK && playbackQueue.current() >= 0) {
+                                repeatIdx = playbackQueue.current();
+                            } else {
+                                int nx = playbackQueue.nextIndex();
+                                if (nx >= 0) nextIdx = nx;
+                                else status = PlaybackState.Status.COMPLETED;
+                            }
+                        }
+                        if (repeatIdx >= 0) { playQueueIndex(repeatIdx, false); return; }
+                        if (nextIdx >= 0) { playQueueIndex(nextIdx, true); return; }
+                        publishAfter();
+                        audio.abandonAudioFocus(this);
+                    });
+                    target.setOnErrorListener((mp, what, extra) -> {
+                        synchronized (lock) { if (mp != player) return true; failLocked(); }
+                        publishAfter();
+                        return true;
+                    });
+                    target.setDataSource(this, item.uri);
+                    target.prepareAsync();
+                } catch (Exception e) { failLocked(); }
+            }
         }
+        // Sempre publica FORA do lock (PREPARING/ERROR); nunca I/O sob monitor.
+        publishAfter();
     }
-    public void stop() { release(); status=PlaybackState.Status.STOPPED; publish(); audio.abandonAudioFocus(this); stopSelf(); }
-    public void seekTo(int ms) { if (prepared) { previousRestartPending=false; player.seekTo(Math.max(0, Math.min(ms, player.getDuration()))); publish(); } }
+    public void pause() {
+        boolean changed = false;
+        synchronized (lock) {
+            if (player != null && prepared && player.isPlaying()) { player.pause(); status = PlaybackState.Status.PAUSED; changed = true; }
+        }
+        if (changed) publishAfter();
+    }
+    public void resume() {
+        boolean startIt = false;
+        synchronized (lock) {
+            if (prepared && player != null
+                    && audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                resumeOnGain = false;
+                player.setVolume(1f, 1f); // clear any transient duck before an explicit resume
+                if (!player.isPlaying()) { startLocked(); startIt = true; }
+            }
+        }
+        if (startIt) publishAfter();
+    }
+    public void stop() {
+        synchronized (lock) { releaseLocked(); status = PlaybackState.Status.STOPPED; }
+        publishAfter();
+        audio.abandonAudioFocus(this);
+        stopSelf();
+    }
+    public void seekTo(int ms) {
+        boolean moved = false;
+        synchronized (lock) {
+            if (prepared && player != null) {
+                previousRestartPending = false;
+                player.seekTo(Math.max(0, Math.min(ms, player.getDuration())));
+                moved = true;
+            }
+        }
+        if (moved) publishAfter();
+    }
 
     // ---------------------------------------------------------- equalizador/visualizador [eq]
 
@@ -319,67 +378,111 @@ public final class MusicPlaybackService extends Service implements AudioManager.
             eq = null;
         }
     }
-    public boolean isPlaying() { return player != null && prepared && player.isPlaying(); }
+    public boolean isPlaying() {
+        synchronized (lock) { return player != null && prepared && player.isPlaying(); }
+    }
     public PlaybackState snapshotState() {
-        int pos = 0, dur = 0;
-        try {
-            if (prepared && player != null) {
-                pos = player.getCurrentPosition();
-                dur = player.getDuration();
-            }
-        } catch (Exception e) { Log.w(TAG, "snapshotState nao pode posicao/duracao", e); }
-        return new PlaybackState(status, track, pos, dur);
+        synchronized (lock) {
+            int pos = 0, dur = 0;
+            try {
+                if (prepared && player != null) {
+                    pos = player.getCurrentPosition();
+                    dur = player.getDuration();
+                }
+            } catch (Exception e) { Log.w(TAG, "snapshotState nao pode posicao/duracao", e); }
+            return new PlaybackState(status, track, pos, dur);
+        }
     }
     public PlaybackState getState() { return snapshotState(); }
-    private void start() { try { if (prepared && player != null) { player.setVolume(1f,1f); player.start(); status=PlaybackState.Status.PLAYING; publish(); } } catch (IllegalStateException e) { fail(); } }
-    private void fail() { release(); status=PlaybackState.Status.ERROR; publish(); if (audio != null) audio.abandonAudioFocus(this); }
-    private void publish() { repo.publish(snapshotState()); persistPlaybackSnapshot(); }
-    private void release() { prepared=false; if(player!=null){player.release();player=null;} releaseVisualizer(); MusicLevels.clear(); }
+
+    // ---- internos: ASSUMEM o lock ja adquirido (reentrantes entre si) ----
+    private void startLocked() {
+        try {
+            if (prepared && player != null) {
+                player.setVolume(1f, 1f);
+                player.start();
+                status = PlaybackState.Status.PLAYING;
+            }
+        } catch (IllegalStateException e) { failLocked(); }
+    }
+    private void failLocked() { releaseLocked(); status = PlaybackState.Status.ERROR; }
+    private void releaseLocked() {
+        prepared = false;
+        if (player != null) { player.release(); player = null; }
+        releaseVisualizer();
+        MusicLevels.clear();
+    }
 
     public void setQueue(List<Track> items, boolean shuffle, int repeat) {
-        queue.clear();
-        if (items != null) queue.addAll(items);
-        ArrayList<String> uris = new ArrayList<String>(queue.size());
-        for (Track item : queue) uris.add(item.uri.toString());
-        playbackQueue.set(uris, shuffle, repeat, track == null ? null : track.uri.toString());
+        synchronized (lock) {
+            queue.clear();
+            if (items != null) queue.addAll(items);
+            ArrayList<String> uris = new ArrayList<String>(queue.size());
+            for (Track item : queue) uris.add(item.uri.toString());
+            playbackQueue.set(uris, shuffle, repeat, track == null ? null : track.uri.toString());
+        }
     }
 
     public void playQueueIndex(int index, boolean rememberCurrent) {
-        if (index < 0 || index >= queue.size()) return;
-        Track next = queue.get(index);
-        playbackQueue.moveTo(index,
-                rememberCurrent && track != null ? track.uri.toString() : null);
-        previousRestartPending = false;
-        play(next);
+        Track toPlay = null;
+        synchronized (lock) {
+            if (index < 0 || index >= queue.size()) return;
+            Track next = queue.get(index);
+            playbackQueue.moveTo(index,
+                    rememberCurrent && track != null ? track.uri.toString() : null);
+            previousRestartPending = false;
+            toPlay = next;
+        }
+        if (toPlay != null) play(toPlay); // fora do lock: play() republica seu proprio
     }
 
     public boolean skipNext() {
-        int next = playbackQueue.nextIndex();
+        int next;
+        synchronized (lock) { next = playbackQueue.nextIndex(); }
         if (next < 0) return false;
         playQueueIndex(next, true);
         return true;
     }
 
     public boolean skipPrevious() {
-        if (playbackQueue.isEmpty()) return false;
-        PlaybackState state = getState();
-        if (state.track == null) return skipNext();
-        if (state.positionMs >= 45000 && !previousRestartPending) {
-            seekTo(0);
-            previousRestartPending = true;
-            return true;
+        boolean seekToZero = false, doSkip = false;
+        int previous = -1;
+        synchronized (lock) {
+            if (playbackQueue.isEmpty()) return false;
+            PlaybackState state = snapshotState();
+            if (state.track == null) { doSkip = true; } // fallback: adianta
+            else if (state.positionMs >= 45000 && !previousRestartPending) { seekToZero = true; previousRestartPending = true; }
+            else { previousRestartPending = false; previous = playbackQueue.previousIndex(); }
         }
-        previousRestartPending = false;
-        int previous = playbackQueue.previousIndex();
+        if (seekToZero) { seekTo(0); return true; }
+        if (doSkip) { skipNext(); return true; }
         if (previous < 0) return false;
         playQueueIndex(previous, false);
         return true;
     }
     @Override public void onAudioFocusChange(int change) {
-        if(change==AudioManager.AUDIOFOCUS_GAIN){ if(resumeOnGain)start(); resumeOnGain=false; if(player!=null)player.setVolume(1f,1f); }
-        else if(change==AudioManager.AUDIOFOCUS_LOSS){resumeOnGain=false;pause();}
-        else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){resumeOnGain=isPlaying();pause();}
-        else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK&&player!=null)player.setVolume(.2f,.2f);
+        boolean startIt = false, duck = false, pause = false;
+        synchronized (lock) {
+            if (change == AudioManager.AUDIOFOCUS_GAIN) {
+                if (resumeOnGain) { startLocked(); startIt = true; }
+                resumeOnGain = false;
+                if (player != null) player.setVolume(1f, 1f);
+            } else if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                resumeOnGain = false;
+                if (player != null && prepared && player.isPlaying()) { player.pause(); status = PlaybackState.Status.PAUSED; pause = true; }
+            } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                resumeOnGain = isPlaying();
+                pause = player != null && prepared && player.isPlaying();
+                if (pause) { player.pause(); status = PlaybackState.Status.PAUSED; }
+            } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && player != null) {
+                player.setVolume(.2f, .2f);
+            }
+        }
+        if (startIt || pause) publishAfter();
     }
-    @Override public void onDestroy(){release();if(audio!=null)audio.abandonAudioFocus(this);super.onDestroy();}
+    @Override public void onDestroy() {
+        synchronized (lock) { releaseLocked(); }
+        if (audio != null) audio.abandonAudioFocus(this);
+        super.onDestroy();
+    }
 }
