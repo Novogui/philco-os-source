@@ -1,3 +1,49 @@
+## 2026-12-04 03:10 — DYNBAR-GLASS-A v1: material de vidro do Esboço 3 na Dynamic Bar (estágio A, 1ª implementação) (OpenCode)
+- **Contexto:** branch `pad/rev13-close-gaps`, commit `5b923a5` ("feat(bar): material de vidro do esboco 3 na Dynamic Bar (estagio A)"). TV `192.168.0.71:5555`, API 19, pacote `com.philco.ultra777.home`, versionCode 7778 / versionName 1.0.0-ultra777. Objetivo: portar o material (vidro/especular/rim/sombra/anel de foco) do protótipo `prototypes/dynbar-esboco3/styles.css` para a view de produção, sem `backdrop-filter` (impossível na API 19).
+- **Status:** `PASS (com ressalva visual não feita)`.
+- **COMPILED:** build release OK em 19 s; APK 4.069.538 B; SHA-256 `73184CF00BCC06DDBF18F9F3E92335EB9CC553C0A099E31DD5CBF55437E5E2F2`.
+- **INSTALLED:** install → Success; zero FATAL/ANR.
+- **DEVICE_VALIDATED (foco D-pad):** nó focado `tile_smarttube` `[877,553][959,631]`; grupos volume (`VOL 48%`), relógio (`22:37`), centro (`PHILCO / ULTRA 777`) presentes. Após ↓ ↓ OK o foco mudou para SmartTube.
+- **DEVICE_VALIDATED (submenu de volume):** abre; foco na linha `Ajustar volume. Esquerda e direita mudam o volume da TV` `[74,121][1222,165]`.
+- **PSS:** 18.219 kB.
+- **Evidência:** screenshots `tools/deploy/shots/stageA.png`, `stageA-sheet.png`; dumps `uiA*.xml`.
+- **Ressalva:** confirmação visual (`VISUALLY_CONFIRMED`) NÃO feita nesta rodada.
+
+## 2026-12-04 03:25 — DYNBAR-GLASS-A v2: correções da revisão (estágio A) (OpenCode)
+- **Status:** `PASS`.
+- **COMPILED:** build release OK em 11 s; APK 4.070.085 B; SHA-256 `ebb7a363d432600c8fa012ab865b1686ed34025b3242b31e364e4dd3d2daf4dd`.
+- **INSTALLED:** install Success; versionCode 7778 confirmado; zero FATAL/ANR.
+- **DEVICE_VALIDATED (navegação por 4 alturas diferentes do pill):** home → folha de volume → ajuste → fechar → notícias com manchete em 2 linhas; foco devolvido corretamente ao item de volume ao fechar a folha (sem foco preso). Nós: volume `[71,35][195,111]`; notícias `[351,36][1050,111]`.
+- **PENDENTE:** modo RELÓGIO não exercitado — sem gatilho acessível pelo menu de centro (`dynamic_bar` não é focável e não há tile de relógio no dump).
+- **PSS:** 22.819 kB (v1: 18.219 kB). **NÃO validado como regressão:** a navegação passou por 4 alturas, cada uma disparando rebuild de 2 bitmaps — que é justamente a correção que faltava em v1. Requer medição em repouso para fechar.
+- **Evidência:** screenshots `tools/deploy/shots/v2-00-home.png`, `v2-01-volume-sheet.png`, `v2-02-volume-change.png`, `v2-03-after-close.png`, `v2-04-news.png`, `v2-05-news2.png`; dumps `uiV2.xml`, `uiVol.xml`, `uiNews.xml`, `uiAfter.xml`, `uiFocus.xml`.
+- **Medição de pixel na TV** (`v2-00-home.png`): gradiente 150° confirmado — lum 125 (sup-esq) → 113 → 93 → 54 (inf-dir); vidro escuro lum 70–90 sobre wallpaper dourado lum 121–132; borda esquerda rosa `214,99,147` (= glow RGB do AuroraBorder, que fica por cima do rim — decisão do usuário).
+
+## 2026-12-04 03:30 — BEZIER-SOLVER: teste offline do solver cúbico (registro retrospectivo) (OpenCode)
+- **Status:** `PASS`.
+- **OFFLINE_VALIDATED:** `tools/preview/tmp/bezier/BezierTest.java`, 12/12 checks, erro máx 2,91e-07.
+- **Valor:** o teste pegou um bug real (y1 passado onde deveria ir x2) ANTES do install.
+
+## 2026-12-04 03:35 — LETTER-TRACKING: medição no preview (registro retrospectivo) (OpenCode)
+- **Status:** `PASS`.
+- **Medição:** largura do "21:47": baseline 247,2 px → −1,2 px de tracking 242,5 px → +0,72 px 251,0 px.
+- **Nota:** a medição pegou texto desenhado preto em fundo escuro (paint sem setColor).
+- **Conclusão registrada:** o tracking mede −0,027 em = −0,6 px de advance; na TV (42", 1280 px, pitch 0,727 mm) a 2,5 m dá **0,60 arcmin**, abaixo da acuidade humana de 1,0 arcmin. Invisível por aritmética — mantido por custo zero.
+
+## 2026-12-04 03:40 — SWEEP-GRADIENT: sonda (reprovado) (registro retrospectivo) (OpenCode)
+- **Status:** `PASS (a sonda) / REPROVADO (a feature)`.
+- **Evidência:** `tools/preview/sweep_probe.png`. Variação de matiz ao longo do stroke: linear atual **5,67 ciclos**, sweep **0,43**, sweep+rot **1,42**.
+- **Decisão:** não portar.
+
+## 2026-12-04 02:25 — DYNBAR-DEMO-01: 6 estados do Esboço 3 validados na TV (Vibe)
+- **DEVICE_VALIDATED:** APK demo `com.philco.dynbar` (API 19, TV 192.168.0.71). Screencaps em `output/`: `dynbar_tv3_collapsed.png` (pill 56px + hairline dourada), `dynbar_tv4_volume30.png` (trilho vertical 30% + cards), `dynbar_tv5_news.png` (3/8, ellipsis + folha StaticLayout), `dynbar_tv6_remote.png` (PIN espaçado + scale .94 + shimmer), `dynbar_tv7_mute.png` (acento rosa), `dynbar_tv8_tpfocus.png` (anel Tab no ⏮; posição 3:30/3:34 = tick rodando em tempo real). Cópias em `C:/Users/novog/Downloads/philco_dynbar_tv*.png`.
+- **ESTÁVEL:** processo vivo a sessão inteira (PSS ~38 MB), 0 FATAL / 0 ANR no logcat (linhas D/AndroidRuntime são o próprio binário `input`, nível Debug).
+- **Fix de crash:** 1º install morreu com NPE (`drawIcon` com stroke null em ícones fill-only); corrigido no `SvgIcons.Icon` (Path vazio nunca null); 2º install rodou limpo.
+- **NÃO VERIFICADO no aparelho:** Enter segurado 600ms (refresh de notícias — adb não segura tecla; lógica validada no Check JVM 30/30), tecla N (sem Wi-Fi), stick analógico.
+- **FIX v0.4 (versionCode 2, 22:20):** 1º install da sessão do usuário revelou que BACK fechava o demo direto (usuário caiu no launcher sem crash — confirmado no AM log: HOME/BACK + `app died, no saved state` só do force-stop). Corrigido: BACK recolhe a barra; se já recolhida, sai. DEVICE_VALIDATED via keyevent 4: 1º BACK → barra recolhida e `mFocusedActivity` segue `com.philco.dynbar` (print `output/dynbar_fix_back1.png`); 2º BACK → launcher. 0 FATAL.
+- **Achado de firmware:** VOLUME_UP/DOWN do controle NÃO chegam ao app nesta TV — o policy do firmware (`com.tsb.tv`) consome antes e mostra OSD do sistema (print `dynbar_fix_volume.png`, volume 48 da TV). Handler de volume existe no demo para dispositivos que despacham a tecla, mas nesta TV o modo Volume do demo é dirigido por ◀▶, +/− e M. Mesmo comportamento do launcher de produção (barra de produção reflete via broadcast).
+- **Gotcha de build:** aapt2 link sem `--version-code/--version-name` gera versionCode 0 → `INSTALL_FAILED_VERSION_DOWNGRADE` contra o v1 instalado. Pipeline do demo agora usa `--version-code N --version-name 0.x` explícitos.
+
 ## 2026-12-02 21:44 — Matriz local AVC no player nativo (OpenCode/Codex)
 - **ANALYZED:** `output/device/local_decoder_matrix_20261202.md` + logs em `output/device/local_decoder_matrix/`.
 - Arquivos testados no `MediaBrowser/RTMediaPlayer` com `/REC/`: 640×360/30, 720p/30 Baseline, 720p/30 High, 720p/24, 720p/60, 1080p/30 e 320×240/24 sem áudio.
