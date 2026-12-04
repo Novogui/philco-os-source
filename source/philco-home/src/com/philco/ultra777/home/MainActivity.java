@@ -1,6 +1,8 @@
 package com.philco.ultra777.home;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ActivityManager.RunningAppProcessInfo;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.annotation.SuppressLint;
@@ -3086,53 +3088,81 @@ public class MainActivity extends Activity {
             if (reportFailure || TextUtils.isEmpty(prefs.getString(PREF_WEATHER, "")))
                 updateWeatherDisplay("Atualizando previsão…");
             Log.i(TAG, "Weather refresh started (manual=" + reportFailure + ")");
-            weatherTask = new AsyncTask<Void, Void, WeatherResult>() {
-                @Override protected WeatherResult doInBackground(Void... ignored) {
-                    try { return fetchWeather(city, prefs); }
-                    catch (Throwable t) { Log.w(TAG, "Weather request failed; using cached value", t); return WeatherResult.error("NETWORK"); }
-                }
-                @Override protected void onPostExecute(WeatherResult result) {
-                    weatherTask = null;
-                    try {
-                        if (isFinishing()) return;
-                        if (!city.equalsIgnoreCase(prefs.getString(PREF_CITY, DEFAULT_CITY))) {
-                            refreshWeather(true, reportFailure);
-                            return;
-                        }
-                        if (result != null && result.ok) {
-                            Log.i(TAG, "Weather refresh succeeded; updating cached conditions");
-                            SharedPreferences.Editor weatherEditor = prefs.edit()
-                                    .putString(PREF_TEMP, result.temperature + "°C")
-                                    .putString(PREF_DESC, result.description).putInt(PREF_CODE, result.code)
-                                    .putInt(PREF_IS_DAY, result.isDay ? 1 : 0)
-                                    .putString(PREF_WEATHER, result.temperature + "°C · " + result.description)
-                                    .putBoolean(PREF_DAILY_FETCHED, true)
-                                    .putLong(PREF_TIME, System.currentTimeMillis());
-                            if (result.hasDailyRange) {
-                                weatherEditor.putInt(PREF_TEMP_MAX, result.temperatureMax)
-                                        .putInt(PREF_TEMP_MIN, result.temperatureMin);
-                            } else {
-                                weatherEditor.remove(PREF_TEMP_MAX).remove(PREF_TEMP_MIN);
-                            }
-                            weatherEditor.apply();
-                            updateWeatherDisplay(null);
-                        } else {
-                            Log.w(TAG, "Weather refresh returned no usable data (" + (result == null ? "null" : result.error) + ")");
-                            String cached = prefs.getString(PREF_WEATHER, "");
-                            updateWeatherDisplay(TextUtils.isEmpty(cached)
-                                    ? (result != null && "CITY_NOT_FOUND".equals(result.error) ? "Cidade não encontrada" : "Sem dados · toque para tentar")
-                                    : "Último dado salvo · offline");
-                            if (reportFailure) toast("Previsão indisponível. O último dado salvo foi mantido.");
-                        }
-                        schedulePeriodicWeatherRefresh();
-                    } catch (Throwable t) { Log.e(TAG, "Weather display update failed", t); }
-                }
-                @Override protected void onCancelled(WeatherResult result) {
-                    weatherTask = null;
-                    schedulePeriodicWeatherRefresh();
-                }
-            }.execute();
+            weatherTask = new WeatherRefreshTask(this, city, prefs, reportFailure).execute();
         } catch (Throwable t) { weatherTask = null; Log.e(TAG, "Could not start weather refresh", t); if (reportFailure) toast("Previsão indisponível."); }
+    }
+
+    /**
+     * [fiscal] AsyncTask estatico + WeakReference: a versao anonima mantinha
+     * referencia implicita a MainActivity e vazava a tela em recreate/rotacao
+     * (lint StaticFieldLeak). Toda atualizacao de UI passa por get() com
+     * checagem de null/isFinishing, no padrao AsyncTask/WeakReference.
+     */
+    private static final class WeatherRefreshTask extends AsyncTask<Void, Void, WeatherResult> {
+        private final java.lang.ref.WeakReference<MainActivity> ref;
+        private final String city;
+        private final SharedPreferences prefs;
+        private final boolean reportFailure;
+
+        WeatherRefreshTask(MainActivity activity, String city, SharedPreferences prefs, boolean reportFailure) {
+            this.ref = new java.lang.ref.WeakReference<MainActivity>(activity);
+            this.city = city;
+            this.prefs = prefs;
+            this.reportFailure = reportFailure;
+        }
+
+        @Override protected WeatherResult doInBackground(Void... ignored) {
+            MainActivity activity = ref.get();
+            if (activity == null) return null;
+            try { return activity.fetchWeather(city, prefs); }
+            catch (Throwable t) { Log.w(TAG, "Weather request failed; using cached value", t); return WeatherResult.error("NETWORK"); }
+        }
+
+        @Override protected void onPostExecute(WeatherResult result) {
+            MainActivity activity = ref.get();
+            if (activity == null) return;
+            activity.weatherTask = null;
+            try {
+                if (activity.isFinishing()) return;
+                if (!city.equalsIgnoreCase(prefs.getString(PREF_CITY, DEFAULT_CITY))) {
+                    activity.refreshWeather(true, reportFailure);
+                    return;
+                }
+                if (result != null && result.ok) {
+                    Log.i(TAG, "Weather refresh succeeded; updating cached conditions");
+                    SharedPreferences.Editor weatherEditor = prefs.edit()
+                            .putString(PREF_TEMP, result.temperature + "°C")
+                            .putString(PREF_DESC, result.description).putInt(PREF_CODE, result.code)
+                            .putInt(PREF_IS_DAY, result.isDay ? 1 : 0)
+                            .putString(PREF_WEATHER, result.temperature + "°C · " + result.description)
+                            .putBoolean(PREF_DAILY_FETCHED, true)
+                            .putLong(PREF_TIME, System.currentTimeMillis());
+                    if (result.hasDailyRange) {
+                        weatherEditor.putInt(PREF_TEMP_MAX, result.temperatureMax)
+                                .putInt(PREF_TEMP_MIN, result.temperatureMin);
+                    } else {
+                        weatherEditor.remove(PREF_TEMP_MAX).remove(PREF_TEMP_MIN);
+                    }
+                    weatherEditor.apply();
+                    activity.updateWeatherDisplay(null);
+                } else {
+                    Log.w(TAG, "Weather refresh returned no usable data (" + (result == null ? "null" : result.error) + ")");
+                    String cached = prefs.getString(PREF_WEATHER, "");
+                    activity.updateWeatherDisplay(TextUtils.isEmpty(cached)
+                            ? (result != null && "CITY_NOT_FOUND".equals(result.error) ? "Cidade não encontrada" : "Sem dados · toque para tentar")
+                            : "Último dado salvo · offline");
+                    if (reportFailure) activity.toast("Previsão indisponível. O último dado salvo foi mantido.");
+                }
+                activity.schedulePeriodicWeatherRefresh();
+            } catch (Throwable t) { Log.e(TAG, "Weather display update failed", t); }
+        }
+
+        @Override protected void onCancelled(WeatherResult result) {
+            MainActivity activity = ref.get();
+            if (activity == null) return;
+            activity.weatherTask = null;
+            activity.schedulePeriodicWeatherRefresh();
+        }
     }
 
     private WeatherResult fetchWeather(String city, SharedPreferences prefs) throws Exception {
@@ -4186,10 +4216,152 @@ public class MainActivity extends Activity {
 
     private void launchSmartTube() {
         try {
+            // [kimi] SmartTube e o mini-player do launcher nao podem disputar RAM/audio
+            // num hardware de 512 MB. Pausa antes de abrir, sem tocar no player da TV.
+            pauseHomeMusicForExternalPlayback();
+            // [kimi] 720p no SmartTube morria por OOM neste hardware de 456 MB;
+            // limpa processos em background antes de abrir (sem root, so sob pressao de RAM).
+            freeRamForExternalPlayback();
             PackageManager pm = getPackageManager();
             Intent intent = pm.getLaunchIntentForPackage("org.smarttube.stable");
             startExternal(intent, "SmartTube não encontrado. Instale uma versão compatível.");
-        } catch (Throwable t) { Log.e(TAG, "SmartTube launch failed", t); toast("Não foi possível abrir o SmartTube."); }
+        } catch (Throwable t) { Log.e(TAG, "SmartTube launch failed", t); toast("Não foi possível abrir a SmartTube."); }
+    }
+
+    /** [kimi] Pausa somente o mini-player local, se ele estiver realmente tocando. */
+    private void pauseHomeMusicForExternalPlayback() {
+        try {
+            if (homeMusicService != null && homeMusicService.isPlaying()) {
+                homeMusicService.pause();
+                updateNowPlaying(homeMusicService.getState());
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "SmartTube launch: could not pause home mini-player", t);
+        }
+    }
+
+    /** [kimi] Unicos pacotes que PODEM ser parados sob pressao de RAM.
+     *  Pesquisa externa (AOSP 4.4.4 + notas em tmp/kimi-oom-research): matar adj 9-15
+     *  preventivamente e liquido NEGATIVO — tira o pool de vitimas do LMK e o SIGKILL
+     *  passa a cair no player em foreground. A excecao segura sao helpers realmente
+     *  mortos no dia a dia desta TV (instalador, keychain, TTS, dialogos, wallpapers).
+     *  Regra: o que nao esta aqui e protegido. */
+    private static final String[] RAM_KILL_JUNK_PREFIXES = {
+        "com.android.defcontainer",
+        "com.android.keychain",
+        "com.android.packageinstaller",
+        "com.android.backupconfirm",
+        "com.android.certinstaller",
+        "com.android.vpndialogs",
+        "com.android.proxyhandler",
+        "com.android.sharedstoragebackup",
+        "com.android.smspush",
+        "com.android.dreams.",
+        "com.android.galaxy4",
+        "com.android.noisefield",
+        "com.android.documentsui",
+        "com.android.htmlviewer",
+        "com.android.pacprocessor",
+        "com.android.speechrecorder",
+        "com.android.wallpapercropper",
+        "com.android.wallpaper.livepicker",
+        "com.android.development",
+        "com.svox.pico",
+    };
+
+    /** [kimi] true se o pacote e um helper morto, liberavel sob pressao de RAM. */
+    private boolean isRamKillJunk(String pkg) {
+        for (String prefix : RAM_KILL_JUNK_PREFIXES) {
+            if (pkg.equals(prefix) || pkg.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** [kimi] intervalo minimo entre duas limpezas (evita martelar se o dono insiste no tile). */
+    private static final long RAM_KILL_COOLDOWN_MS = 60L * 1000L;
+    /** [kimi] no mata mais que isto por vez: cada kill custa reinicio do app. */
+    private static final int RAM_KILL_MAX_PER_CALL = 3;
+    private long mLastRamKillAt = 0L;
+
+    /**
+     * [kimi] Libera RAM antes de abrir app externo, sem root.
+     * Pela API publica {@link ActivityManager#killBackgroundProcesses(String)}
+     * (permissao normal KILL_BACKGROUND_PROCESSES). Semantica verificada no AOSP 4.4.4:
+     * mata servicos (adj 5) home/previous (6-7), cache (9-15) e nunca o foreground —
+     * "the same as the kernel killing those processes... system will restart them as needed".
+     * Portanto: so sob pressao real de memoria, com cooldown, com teto de kills,
+     * sem processos compartilhados (pkgList com mais de um pacote), sem provider/service
+     * em uso, sem foreground/visivel e somente para helpers mortos (ver {@link #RAM_KILL_JUNK_PREFIXES}).
+     */
+    private void freeRamForExternalPlayback() {
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) {
+                return;
+            }
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            // Gatilho conservador: lowMemory oficial do sistema, ou folga abaixo do
+            // maior valor entre o proprio limite do sistema e 48 MB (nesta TV de
+            // 456 MB, 48 MB livres ja eh pressao real para o decoder de video).
+            long limit = Math.max(mi.threshold, 48L << 20);
+            if (!(mi.lowMemory || mi.availMem < limit)) {
+                Log.i(TAG, "freeRamForExternalPlayback: memoria folgada, nada feito (avail="
+                        + (mi.availMem >> 20) + "MB limit=" + (limit >> 20) + "MB)");
+                return;
+            }
+            long now = SystemClock.elapsedRealtime();
+            if (now - mLastRamKillAt < RAM_KILL_COOLDOWN_MS) {
+                Log.i(TAG, "freeRamForExternalPlayback: cooldown ativo, nada feito");
+                return;
+            }
+            List<RunningAppProcessInfo> procs = am.getRunningAppProcesses();
+            if (procs == null) {
+                return;
+            }
+            int killed = 0;
+            int skipped = 0;
+            for (RunningAppProcessInfo p : procs) {
+                if (killed >= RAM_KILL_MAX_PER_CALL) {
+                    break;
+                }
+                if (p == null || p.pkgList == null || p.pkgList.length != 1) {
+                    continue; // processo compartilhado: matar afeta varios pacotes
+                }
+                // IMPORTANCE_BACKGROUND (400) e o minimo seguro na API 19:
+                // nao existem IMPORTANCE_CACHE/CANT_SAVE_STATE/FOREGROUND_SERVICE nesta API.
+                if (p.importance < RunningAppProcessInfo.IMPORTANCE_BACKGROUND) {
+                    continue;
+                }
+                // Nao matar quem tem provider ou servico em uso.
+                if (p.importanceReasonCode == RunningAppProcessInfo.REASON_PROVIDER_IN_USE
+                        || p.importanceReasonCode == RunningAppProcessInfo.REASON_SERVICE_IN_USE) {
+                    continue;
+                }
+                String pkg = p.pkgList[0];
+                if (pkg == null || getPackageName().equals(pkg) || !isRamKillJunk(pkg)) {
+                    skipped++;
+                    continue;
+                }
+                try {
+                    am.killBackgroundProcesses(pkg);
+                    killed++;
+                    Log.i(TAG, "freeRamForExternalPlayback: parando " + pkg
+                            + " (adj=" + p.importance + ")");
+                } catch (Throwable t) {
+                    Log.w(TAG, "freeRamForExternalPlayback: falha ao parar " + pkg, t);
+                }
+            }
+            if (killed > 0) {
+                mLastRamKillAt = now;
+            }
+            Log.i(TAG, "freeRamForExternalPlayback: memoria apertada (avail=" + (mi.availMem >> 20)
+                    + "MB low=" + mi.lowMemory + ") parados=" + killed + " protegidos=" + skipped);
+        } catch (Throwable t) {
+            Log.w(TAG, "freeRamForExternalPlayback falhou", t);
+        }
     }
 
     private void launchMoonlight() { startGamingMode(); }
