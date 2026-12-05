@@ -148,6 +148,10 @@ public final class HomeSheetView extends FrameLayout {
     public void close(final boolean restoreFocus) {
         if (!open) return;
         open = false;
+        // [review] Se o foco está DENTRO da folha, devolve-lo mesmo com
+        // restoreFocus=false: o onDestroy remove o focused view e sem isso o
+        // D-pad real fica morto na janela (review independente, 05/12).
+        final boolean focusInside = findFocus() != null;
         // Avisa ANTES de esconder/devolver o foco: a Home usa este gancho para
         // desbloquear o foco dos filhos (o restore abaixo precisa disso).
         if (onClosed != null) onClosed.onSheetClosed();
@@ -161,7 +165,7 @@ public final class HomeSheetView extends FrameLayout {
                 panel.setTranslationY(0f);
                 final View target = opener;
                 opener = null;
-                if (restoreFocus && target != null && target.getWindowToken() != null
+                if ((restoreFocus || focusInside) && target != null && target.getWindowToken() != null
                         && target.getVisibility() == VISIBLE) {
                     target.requestFocus();
                 }
