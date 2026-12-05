@@ -1,29 +1,34 @@
 # DBAR-VOLTWEEN-01 — auditoria do supervisor + patch aplicado (04/12 22:1x-22:3x)
 
 ## Current state
-- Branch `pad/rev13-close-gaps`, **HEAD `d4a8e54`** (`d4a8e5482b494921af6481ecdd6de4606487afd2`, lido em `.git/refs/heads/pad/rev13-close-gaps`).
-- **Patch do `volTickRunnable` APLICADO (nao commitado)** em `AuroraDynamicBarView.java` — ver Completed work.
-- APK versionCode **7778** / versionName `1.0.0-ultra777`; o unico APK release em disco e **PRÉ-patch**: 4.079.192 bytes, SHA-256 `62b4ae673022f9737f2b9ce7a01425554cfa9329e999b98620c79d243f13b344`, mtime 22:06 (build `d4a8e54`, 44/45 UP-TO-DATE). **Nenhum APK novo** — build pos-patch BLOCKED.
-- Device: TV `192.168.0.71:5555` **fora do adb** (`adb devices` mostra so `emulator-5562 offline`) e em uso pelo dono. Nada instalado, nenhuma tecla injetada, nenhuma captura nova.
+- Branch `pad/rev13-close-gaps`, **HEAD `65694de`** (`65694de5418d2854b237ed95a2eec85986d58f0a`, "SourceMapper cobre glyph->fonte", 22:36 — um commit a frente de `d4a8e54`; lido em `.git/refs/heads/pad/rev13-close-gaps`).
+- **Patch FINAL do `volTickRunnable` APLICADO (nao commitado)** em `AuroraDynamicBarView.java` — 3 pontos (`:1478-1485` cancel antes de qualquer return, `:1512-1517` `volT.set(to)` no caminho direto, `:968-969` cancel no detach). Ver Completed work.
+- APK versionCode **7778** / versionName `1.0.0-ultra777`; o unico APK release em disco e **PRÉ-patch**: 4.079.192 bytes, SHA-256 `62b4ae673022f9737f2b9ce7a01425554cfa9329e999b98620c79d243f13b344`, mtime 22:06 (build `d4a8e54`, 44/45 UP-TO-DATE). **Nenhum APK novo** — build do projeto FAIL por WIP de terceiro.
+- **Rotulo maximo desta rodada: `IMPLEMENTED`** (compila isolado + bytecode conferido). Nunca COMPILED/INSTALLED/DEVICE_VALIDATED/VISUALLY_CONFIRMED.
+- Device: TV `192.168.0.71:5555` **voltou ao adb** (`adb devices` -> `192.168.0.71:5555 device`), mas **INTOCADA**: nenhum install, nenhuma tecla, nenhum screenshot. TV em uso pelo dono.
 
 ## Completed work
-- Auditoria independente do relatorio da sessao Vibe (DBAR-VOLTWEEN-01): fix `1a2e428` confirmado no fonte (`volT.set(from)` no 1o uso + limiar removido), `git diff` do arquivo vs HEAD vazio, `Log.d("VOLDIAG")` = 0 chamadas (so nota historica :1492-1497).
-- **Causa raiz retificada:** `git show 640e3fc` mostra que o guard testava `volT == null` ANTES de criar o Tween (`volT = new Tween()` vinha depois do `return`) — o ramo animado era inalcancavel em 100% dos casos; o limiar de 2 dp era bloqueio secundario (curto-circuito). O texto do commit `1a2e428` ("o limiar 2dp o tornava dead code") esta errado na atribuicao; o fix continua correto e e mantido.
-- 1 defeito novo (MEDIA) achado e **CORRIGIDO**: `volTickRunnable` reatribuido sem `removeCallbacks` — patch aplicado no working tree (`:1517` `removeCallbacks` antes de recriar; `:969` cancelamento em `onDetachedFromWindow`); comentario da causa raiz retificado (`:1494-1502`). Nao commitado.
-- **ARVORE VERMELHA por WIP de terceiro (22:26):** `src/source/SourceMapper.java` com `package .source;` (invalido) + teste idem + `MainActivity:109` importando pacote que sumiu -> `compileReleaseJavaWithJavac` FAILED (3 erros) e `compileDebugJavaWithJavac` FAILED -> build/test/lint bloqueados (`output/logs/patch-vol-build*.log`, `patch-vol-test-rerun.log`, `patch-vol-lint.log`). Nao corrigido por mim (migracao de outra sessao). **Estado atual divergiu:** SourceMapper voltou ao pacote canonico com `package com.philco.ultra777.home.source;` e `MainActivity` importa na `:108` — build/test seguem NAO verificados.
-- Build/test/lint de `d4a8e54` (pre-patch) conferidos nos logs.
+- Auditoria independente do relatorio da sessao Vibe (DBAR-VOLTWEEN-01): fix `1a2e428` confirmado no fonte (`volT.set(from)` no 1o uso + limiar removido), `git diff` do arquivo vs HEAD vazio, `Log.d("VOLDIAG")` = 0 chamadas (so nota historica :1502-1511).
+- **Causa raiz retificada:** `git show 640e3fc` mostra que o guard testava `volT == null` ANTES de criar o Tween (`volT = new Tween()` vinha depois do `return`) — o ramo animado era inalcancavel em 100% dos casos; o limiar de 2 dp (= 2 px, maior que os passos medidos de 1-3 pontos) era bloqueio secundario por curto-circuito. O texto do commit `1a2e428` ("o limiar 2dp o tornava dead code") esta errado na atribuicao; o fix continua correto e e mantido. Comentario do codigo ja retificado.
+- **Patch FINAL (nao commitado) — 3 pontos:** (1) `applySlider` cancela a cadeia ANTES de qualquer return (`if (volTickRunnable != null) { removeCallbacks(volTickRunnable); volTickRunnable = null; }` apos o guard `parent == null`); (2) caminho direto faz `if (volT != null) volT.set(to);` antes de `applySliderNow(...)`; (3) `onDetachedFromWindow` cancela + zera o campo.
+- **Prova antes/depois sem TV:** harness JVM `output/tmp/volchain/VolChainHarness2.java` -> `output/logs/volchain-harness-v2.log`: SEM FIX = 5/5 ticks por frame e o valor direto e sobrescrito (cen3); COM FIX = 1/1 e sem sobrescrita. v1 em `output/logs/volchain-harness.log` (fila 5 -> 1).
+- **Revisao independente: APROVADO COM RESSALVAS** (as ressalvas geraram o patch final). Revisor conferiu: `1a2e428` aceito, API 19 OK (`post`/`removeCallbacks` sao API 1), zero alocacao por frame, sem tocar em tokens/12 modos/hairline/shimmer/backdrop, foco/D-pad intactos.
+- **ARVORE VERMELHA por WIP de terceiro (persistente):** `assembleRelease` FAIL com **23 erros, 0 no meu arquivo** — 20 em `MainActivity.java` (WIP de menus: `showQuickControls(View)`, `quickControlsDialog`, `homeSheet()`, `appDrawerGrid`, blocos `dialog` orfaos), 1 em `HomeSheetView.java:61`, 2 em `AppsSheetPage.java:262/264`. Nao corrigido por mim (outra sessao).
 
 ## Files modified
-- `docs/`: `docs/RESPOSTAS_AGENTES.md` (posts AGY 22:1x e 22:3x), `docs/AI_TEST_RESULTS.md` (entrada DBAR-VOLTWEEN-01/RACE-CLOSED), `docs/AI_HANDOFF.md` (esta entrada).
-- Codigo (patch, **nao commitado**): `source/philco-home/src/com/philco/ultra777/home/AuroraDynamicBarView.java` — 3 pontos (`:969`, `:1494-1502`, `:1517`).
+- `docs/`: `docs/RESPOSTAS_AGENTES.md` (posts AGY 22:1x, 22:3x e 22:4x), `docs/AI_TEST_RESULTS.md` (entrada DBAR-VOLTWEEN-01/RACE-CLOSED), `docs/AI_HANDOFF.md` (esta entrada).
+- Codigo (patch, **nao commitado**): `source/philco-home/src/com/philco/ultra777/home/AuroraDynamicBarView.java` — 3 pontos (`:1478-1485`, `:1512-1517`, `:968-969`).
+- Artefatos de prova (fora do git): `output/tmp/volchain/VolChainHarness2.java`, `output/logs/volchain-harness*.log`, `output/logs/patch-vol3-*`.
 
 ## Tests executed
-- `tools/dev/build.sh` em `d4a8e54` -> `BUILD SUCCESSFUL in 3s`, APK 4.079.192 bytes, SHA-256 `62b4ae67...` (`output/logs/build-d4a8e54.log`). **Pre-patch, mtime 22:06 (stale).**
-- `lintDebug` em `d4a8e54` (pre-patch) -> `BUILD SUCCESSFUL in 11s`, 0 `NewApi`/`error` (`output/logs/lint-d4a8e54.log`); `testDebugUnitTest` rerun -> `BUILD SUCCESSFUL in 11s` (`output/logs/test-rerun-d4a8e54.log`).
-- **Pos-patch (arvore vermelha):** `output/logs/patch-vol-build.log` -> `BUILD FAILED in 4s` (`compileReleaseJavaWithJavac FAILED`, 3 erros de `MainActivity` :109/:1074/:2083); `output/logs/patch-vol-build-after-move.log` -> `BUILD FAILED` (`src/source/SourceMapper.java:1: error: <identifier> expected`); `output/logs/patch-vol-test-rerun.log` -> `BUILD FAILED`; `output/logs/patch-vol-lint.log` -> `BUILD FAILED`. Existe tambem `output/logs/patch-vol-lint-xcompile.log` com `BUILD SUCCESSFUL in 10s` (ordem nao comprovada).
-- **Compilacao isolada do arquivo patcheado:** `javac` do toolchain vs `android-35/android.jar` + R.jar, sourcepath `src` -> `EXIT=0`, 30 `.class` (`output/logs/patch-vol-javac-isolated.log`, binario/UTF-16). SHA-256 do arquivo testado: `b01e39d6a1a5a77274450b2d12fb49bed1c04491bd48a0d8e9c796f79d1a2623` (reportado; nao recalculado sem shell).
-- **128 testes / 17 suites / 0 failures / 0 errors / 0 skipped — CONFIRMADO** lendo os 17 XML em `source/philco-home/build/test-results/testDebugUnitTest/` (timestamps `2026-12-05T01:10:09/10Z` = 22:10 local; vale para a arvore PRE-patch, nao para o patch das 22:2x).
-- Nenhum teste de device nesta rodada.
+- `tools/dev/build.sh` em `d4a8e54` (PRE-patch, HEAD anterior) -> `BUILD SUCCESSFUL in 3s`, APK 4.079.192 bytes, SHA-256 `62b4ae67...` (`output/logs/build-d4a8e54.log`), mtime 22:06 — **stale, nao usar**.
+- `lintDebug`/`testDebugUnitTest` em `d4a8e54` (pre-patch) -> `BUILD SUCCESSFUL` (`output/logs/lint-d4a8e54.log`, `output/logs/test-rerun-d4a8e54.log`).
+- **Harness JVM (antes/depois, sem TV):** `output/logs/volchain-harness-v2.log` — SEM FIX `cen1 = 5 | cen2 = 5 | cen3 -> CADEIA ANTIGA SOBRESCREVEU`; COM FIX `cen1 = 1 | cen2 = 1 | cen3 -> sem sobrescrita`. v1 em `volchain-harness.log` (fila 5 -> 1).
+- **Build pos-patch:** `assembleRelease` -> `BUILD FAILED in 5s`, **23 erros, 0 no meu arquivo** (`output/logs/patch-vol3-build.log`). `testDebugUnitTest` e `lintDebug` NAO rodaram (dependem da compilacao).
+- **Compilacao ISOLADA do arquivo patcheado: PASS** — `javac` vs `android-35/android.jar` + R.jar, source set release sem os arquivos quebrados de terceiro -> `EXIT=0`, **142 `.class`** (`output/logs/patch-vol3-javac-isolated.log`); `AuroraDynamicBarView.class` 40.209 B, sha256 `404b4fdb100747b9891fef9565f9f6126ca81a7c2b16f94af3da94c825aae46e` (artefato em `output/logs/patch-vol3-artifacts/`; sha/size reportados, nao recalculados sem shell).
+- **Bytecode conferido:** `javap -c` (`output/logs/patch-vol3-javap.log`) mostra `removeCallbacks`+`putfield null` antes de todos os returns de `applySlider`, `Tween.set` no caminho direto e `removeCallbacks`+`putfield null` em `onDetachedFromWindow`.
+- **128 testes / 17 suites / 0 failures / 0 errors / 0 skipped** — confirmado nos 17 XML de 22:10 (`build/test-results/testDebugUnitTest/`), arvore **pre-patch**.
+- Nenhum teste de device nesta rodada (TV online mas intocada).
 
 ## Results
 - **Build pos-patch: BLOCKED (4 PASS / 1 FAIL / 2 BLOCKED):**
@@ -3214,3 +3219,13 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 - VERIFICACAO: worktree LIMPA do HEAD + este lote => assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL, 130 testes, 0 falhas. Testes do SourceMapper tambem rodados isolados via javac+JUnitCore (4/4 OK).
 - A arvore de trabalho esta VERMELHA por WIP de outro agente (`AppsSheetPage.java` e `HomeSheetView.java`, untracked, nao compilam) — nao tocados, nao commitados. Gate da arvore só fecha quando o Vibe fechar o WIP.
 - TV (192.168.0.71:5555) OFFLINE (ping sem rota) — install/validacao do device bloqueada; APK preparado a partir do HEAD+lote assim que a TV voltar.
+
+---
+
+# AGY-PORTAR-LAUNCHER-01 - APK do HEAD+lote INSTALADO E VALIDADO NA TV (supervisor, 04/12)
+
+- APK release 4.078.229 bytes, SHA-256 97a36c04ca21d0290a549859c843f7efa3fccd707433df073fa9bc307a27112f, instalado via 	ools/dev/build.sh install (worktree limpa do HEAD 65694de + junction para .toolchain).
+- TV (192.168.0.71:5555, voltou a rede): m start do launcher -> mCurrentFocus=com.philco.utra777.home/.MainActivity; D-pad 3xRIGHT + 2xDOWN exercitando o dock (sourceForGlyph/isActiveDockTile) e a pill; 0 FATAL EXCEPTION, 0 ANR.
+- Screenshot: _evidence/home-srcmapper.png (708.992 bytes, 1280x720).
+- RESSALVA: a arvore de trabalho do repo esta VERMELHA por WIP nao-commitado de outro agente (MainActivity.java da arvore tem chamadas showQuickControls/HomeSheetView/AppsSheetPage que nao existem no HEAD). Por isso o APK foi buildado em worktree limpa do HEAD (= HEAD + meu lote, ja commitado). Gate do repo so fecha quando o outro agente commitar o WIP.
+- Pendente: revisao visual (ision) do screenshot para fechar VISUALLY_CONFIRMED.
