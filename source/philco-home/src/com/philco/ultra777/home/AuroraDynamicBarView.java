@@ -965,6 +965,8 @@ class AuroraDynamicBarView extends LinearLayout {
         barHasFocus = false;
         clock.removeCallbacks(clockTick);
         clock.removeCallbacks(rgbTick);
+        // [fix] o tick do Tween do volume tambem precisa sair junto com a view.
+        if (volTickRunnable != null) { removeCallbacks(volTickRunnable); volTickRunnable = null; }
         animate().cancel();
         auroraBorder.setMusicActive(false);
         auroraBorder.recycle();
@@ -1473,6 +1475,14 @@ class AuroraDynamicBarView extends LinearLayout {
         if (fill == null) return;
         final FrameLayout parent = (FrameLayout) fill.getParent();
         if (parent == null) return;
+        // [fix] Cancela a cadeia de ticks ANTES de qualquer return: cada ajuste criava um
+        // Runnable NOVO sem remover o post pendente do anterior (e o runnable posta o
+        // CAMPO volTickRunnable) => o mesmo tick rodava N vezes por frame (harness JVM:
+        // 5 ajustes = 5 ticks no quadro; com o cancel = 1). Era inofensivo porque o
+        // Tween quase nunca rodava (o guard travava antes); com 1a2e428 ele roda em
+        // TODO ajuste de volume, inclusive no repeat de tecla. Cancelar aqui tambem
+        // garante que nenhum tick antigo sobreponha o valor aplicado direto.
+        if (volTickRunnable != null) { removeCallbacks(volTickRunnable); volTickRunnable = null; }
         int height = parent.getHeight();
         if (height <= 0) {
             // Altura ainda nao medida (primeiro layout): reaplica quando souber.
@@ -1489,13 +1499,20 @@ class AuroraDynamicBarView extends LinearLayout {
         // framework, que provou zerar ValueAnimator nesta TV.
         final int to = target;
         final int from = fill.getHeight();
-        // [motion][medido 04/12 na TV] A quantizacao do volume do Realtek da desta TV da
-        // passos reais de 1-3 pontos (0,64-1,92 px nesta trilha de 64 px). O limiar antigo
-        // de 2 dp descartava TODOS eles — o log VOLDIAG mostrou 80+ "direct" e 0 "go": o
-        // Tween de 140 ms nunca rodava (commit 640e3fc ficou sem efeito). O esboco anima
-        // qualquer mudanca (styles.css .vs b); agora tambem. So pula quando o valor nao
-        // muda ou a trilha ainda nao foi medida (primeiro layout).
+        // [motion][causa raiz 04/12] O Tween de 140 ms do commit 640e3fc NUNCA rodou: o
+        // guard era "if (volT == null || ...)" e o volT so era criado DEPOIS do return —
+        // a primeira clausula era sempre verdadeira, entao o caminho animado era
+        // inalcancavel em 100% dos casos (ate um salto 0->50%). O limiar de 2 dp era um
+        // segundo bloqueio (passos reais de 1 ponto = 0,64 px na trilha de 64 px), mas
+        // nunca chegava a ser avaliado (curto-circuito). Agora (1a2e428): o volT nasce
+        // fora do guard e o limiar foi removido — o esboco anima qualquer mudanca
+        // (styles.css .vs b). from <= 0 = preenchimento ainda vazio (volume 0% ou antes
+        // do 1o layout), nao "trilha nao medida": a altura da trilha e testada no guard
+        // "height <= 0" acima.
         if (from <= 0 || to == from) {
+            // Sincroniza o Tween com o valor aplicado: sem isso o proximo go() partiria
+            // de um cur defasado (salto de ~1 px).
+            if (volT != null) volT.set(to);
             applySliderNow(fill, thumb, height, to);
             return;
         }
