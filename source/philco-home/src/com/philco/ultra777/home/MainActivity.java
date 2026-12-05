@@ -15,7 +15,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.ServiceConnection;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -59,12 +58,10 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.GridLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Button;
 import android.widget.TextView;
@@ -83,6 +80,8 @@ import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
 import com.philco.ultra777.home.media.PlayerFormatter;
 import com.philco.ultra777.home.remote.RemoteCommandService;
+import com.philco.ultra777.home.ui.AppsSheetPage;
+import com.philco.ultra777.home.ui.HomeSheetView;
 
 import java.io.BufferedReader;
 import java.io.FileReader;
@@ -95,10 +94,8 @@ import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -135,10 +132,11 @@ public class MainActivity extends Activity {
     private AuroraBackdropView backdrop;
     private AlertDialog joystickControlDialog;
     private Dialog activeModalDialog;
-    private Dialog quickControlsDialog;
-    // Grade do drawer de aplicativos: re-semeadura de foco do D-pad sintético
-    // quando a janela do diálogo está ativa mas nenhuma view tem foco.
-    private GridLayout appDrawerGrid;
+    // [HOME-MENUS-01] Folha integrada à janela para Central de controle / Mais
+    // opções / Aplicativos (substitui os antigos Dialogs — foco nunca sai da
+    // janela da Home, o D-pad sintético dispensa roteamento entre janelas).
+    private HomeSheetView homeSheet;
+    private AppsSheetPage appsSheetPage;
     // Seletor de paisagens: enquanto visível, o foco é isolado no diálogo e o
     // D-pad sintético (stick) é roteado para o handler dele, nunca para os tiles.
     private Dialog scenePickerDialog;
@@ -736,10 +734,9 @@ public class MainActivity extends Activity {
                 dateParams.topMargin = dp(5);
                 timeBlock.addView(dateView, dateParams);
                 LinearLayout.LayoutParams timeParams = new LinearLayout.LayoutParams(dp(360), dp(216));
-                timeParams.topMargin = dp(106);
+                timeParams.topMargin = dp(28);
                 header.addView(timeBlock, timeParams);
                 // [kimi] Relogio grande GONE: a Aurora Bar do topo ja mostra a hora (anti-redundancia).
-                timeBlock.setVisibility(View.GONE);
                 View headerSpacer = new View(this);
                 header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
@@ -765,7 +762,7 @@ public class MainActivity extends Activity {
                 });
         addActionButton(controls, "Ajustes", TvGlyphView.SETTINGS, 0xFFE6F4F6,
                 R.id.shortcut_settings, new View.OnClickListener() {
-                    @Override public void onClick(View v) { showQuickControls(); }
+                    @Override public void onClick(View v) { showQuickControls(v); }
                 });
         addActionButton(controls, "Standby", TvGlyphView.MOON, 0xFFE6F4F6,
                 R.id.shortcut_standby, new View.OnClickListener() {
@@ -1104,7 +1101,7 @@ public class MainActivity extends Activity {
         try {
             AudioManager audio = (AudioManager)getSystemService(Context.AUDIO_SERVICE);
             if (audio == null) { return "Alto-falante"; }
-                        return AudioLabels.label(audio.isBluetoothA2dpOn(), audio.isWiredHeadsetOn());
+            return AudioLabels.label(audio.isBluetoothA2dpOn(), audio.isWiredHeadsetOn());
         } catch (Throwable t) {
             return "Alto-falante";
         }
@@ -3977,7 +3974,8 @@ public class MainActivity extends Activity {
             sourceHandler.removeCallbacksAndMessages(null);
             pendingInputVerification = null;
             dismissDialogSafely(joystickControlDialog); joystickControlDialog = null;
-            dismissDialogSafely(quickControlsDialog); quickControlsDialog = null;
+            if (homeSheet != null) { homeSheet.close(false); homeSheet = null; }
+            if (appsSheetPage != null) { appsSheetPage = null; } // libera cache de ícones
             dismissDialogSafely(systemStatusDialog); systemStatusDialog = null;
             dismissDialogSafely(activeModalDialog); activeModalDialog = null;
             dismissDialogSafely(scenePickerDialog); scenePickerDialog = null;
@@ -4869,42 +4867,12 @@ public class MainActivity extends Activity {
 
     /** [beam] Entrada unica dos "ajustes rapidos" (barra, pill Ajustes e sheet). */
     private void openQuickControls() {
-        showQuickControls();
-    }
-
-    /**
-     * [beam] Painel ANCORADO À NAVIBAR: em vez de flutuar no meio da tela, a
-     * janela encosta acima do dock (mesma largura da capsula), com dim leve para
-     * a Home continuar legivel. E assim que os menus deixam de ser "soltos".
-     */
-    private void anchorSheetAboveNavibar(Dialog dialog) {
-        Window window = dialog.getWindow();
-        if (window == null) return;
-        window.setBackgroundDrawableResource(android.R.color.transparent);
-        WindowManager.LayoutParams attrs = window.getAttributes();
-        attrs.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        attrs.dimAmount = 0.35f;
-        window.setAttributes(attrs);
-        int maxWidth = Math.min(dp(880), getResources().getDisplayMetrics().widthPixels - dp(32));
-        window.setLayout(maxWidth, WindowManager.LayoutParams.WRAP_CONTENT);
-        // Base do painel = topo do dock + 10dp de respiro (painel "colado" na navibar).
-        int gapFromBottom = dp(70);
-        View anchor = dockScroll != null ? dockScroll : (homeContent != null ? homeContent : null);
-        if (anchor != null) {
-            int[] location = new int[2];
-            anchor.getLocationOnScreen(location);
-            gapFromBottom = Math.max(dp(24),
-                    getResources().getDisplayMetrics().heightPixels - location[1] + dp(10));
-        }
-        WindowManager.LayoutParams positioned = window.getAttributes();
-        positioned.y = gapFromBottom;
-        window.setAttributes(positioned);
-        Log.i(TAG, "Control sheet anchored above navibar (gap=" + gapFromBottom + "px)");
+        showQuickControls(getCurrentFocus());
     }
 
     /** Compact D-pad control sheet backed by the TV's Realtek TV/audio service. */
     @SuppressLint("WrongConstant") // "tv" resolves to the Realtek TvManager on this firmware.
-    private void showQuickControls() {
+    private void showQuickControls(View opener) {
         try {
             ensureQuickControlWorker();
             final QuickControlViews controls = new QuickControlViews();
@@ -4912,29 +4880,9 @@ public class MainActivity extends Activity {
             controls.audio = (AudioManager)getSystemService(Context.AUDIO_SERVICE);
             if (controls.tvManager == null || controls.audio == null)
                 throw new IllegalStateException("Realtek TV control service unavailable");
-            // Dois cliques rapidos em "Ajustes" abririam duas centrais uma sobre a outra.
-            if (quickControlsDialog != null && quickControlsDialog.isShowing()) {
-                dismissDialogSafely(quickControlsDialog);
-            }
-            quickControlsDialog = null;
-            final Dialog dialog = new Dialog(this);
-            controls.dialog = dialog;
-            quickControlsDialog = dialog;
-            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-                @Override public void onDismiss(DialogInterface dismissed) {
-                    if (quickControlsDialog == dialog) quickControlsDialog = null;
-                }
-            });
-            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            dialog.setCancelable(true);
             LinearLayout panel = new LinearLayout(this);
             panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(26), dp(18), dp(26), dp(16));
-            panel.setBackgroundDrawable(panelGlassBackground());
 
-            TextView title = text("Central de controle", 25, Color.WHITE,
-                    Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            panel.addView(title, wrap());
             controls.volumeValue = addQuickSliderSection(panel, "Volume da TV", TvGlyphView.VOLUME,
                     "Volume da televisão, de zero a cem", controls, 0xFF80DEEA);
             controls.volumeSlider = lastQuickSlider;
@@ -4958,7 +4906,7 @@ public class MainActivity extends Activity {
                                 final boolean actual = isRealtekMuted(controls.tvManager, controls.audio, controls.sourceType);
                                 runOnUiThread(new Runnable() {
                                     @Override public void run() {
-                                        if (!controls.dialog.isShowing() || isFinishing()) return;
+                                        if (isFinishing() || controls.volumeValue.getWindowToken() == null) return;
                                         if (actual != requested) {
                                             toast("A TV não confirmou o estado físico de Mute.");
                                             return;
@@ -4976,7 +4924,7 @@ public class MainActivity extends Activity {
                                 Log.e(TAG, "Realtek mute toggle failed", t);
                                 runOnUiThread(new Runnable() {
                                     @Override public void run() {
-                                        if (controls.dialog.isShowing() && !isFinishing())
+                                        if (controls.volumeValue.getWindowToken() != null && !isFinishing())
                                             toast("Mute da TV indisponível.");
                                     }
                                 });
@@ -4997,16 +4945,9 @@ public class MainActivity extends Activity {
             panel.addView(moreButton, moreParams);
             moreButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    dialog.dismiss();
                     showMoreControls();
                 }
             });
-            TextView footer = text("← → ajustar    OK selecionar    VOLTAR fechar", 12,
-                    0xFFA8B5C8, Typeface.create("sans-serif", Typeface.NORMAL));
-            LinearLayout.LayoutParams footerParams = wrap();
-            footerParams.topMargin = dp(8);
-            panel.addView(footer, footerParams);
-
             controls.volumeSlider.setNextFocusUpId(controls.volumeSlider.getId());
             controls.volumeSlider.setNextFocusDownId(controls.brightnessSlider.getId());
             controls.brightnessSlider.setNextFocusUpId(controls.volumeSlider.getId());
@@ -5026,10 +4967,10 @@ public class MainActivity extends Activity {
             controls.backlightSlider.setNextFocusLeftId(controls.backlightSlider.getId());
             controls.backlightSlider.setNextFocusRightId(controls.backlightSlider.getId());
 
-            dialog.setContentView(panel);
-            dialog.show();
-            anchorSheetAboveNavibar(dialog);
-            controls.volumeSlider.requestFocus();
+            // [HOME-MENUS-01] Folha integrada à janela no lugar do Dialog: foco
+            // fica na Home, D-pad sintético funciona sem roteamento de janelas.
+            homeSheet().open(panel, "Central de controle",
+                    "← → ajustar    OK selecionar    VOLTAR fechar", controls.volumeSlider, opener);
             loadQuickControlState(controls);
         } catch (Throwable t) {
             Log.e(TAG, "Could not open quick controls", t);
@@ -5044,30 +4985,12 @@ public class MainActivity extends Activity {
      */
     private void showMoreControls() {
         try {
-            // Mesma protecao da pagina 1: nunca duas janelas da Central abertas.
-            if (activeModalDialog != null && activeModalDialog.isShowing()) {
-                dismissDialogSafely(activeModalDialog);
-            }
-            activeModalDialog = null;
-            final Dialog dialog = new Dialog(this);
-            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-                @Override public void onDismiss(DialogInterface dismissed) {
-                    if (activeModalDialog == dialog) activeModalDialog = null;
-                }
-            });
-            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            dialog.setCancelable(true);
             LinearLayout panel = new LinearLayout(this);
             panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(26), dp(18), dp(26), dp(16));
-            panel.setBackgroundDrawable(panelGlassBackground());
-            panel.addView(text("Mais opções", 25, Color.WHITE,
-                    Typeface.create("sans-serif-medium", Typeface.NORMAL)), wrap());
 
             final TextView statusButton = quickPanelButton("Status do sistema", 0xFFB9E39A);
             statusButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    dialog.dismiss();
                     showSystemStatusDialog();
                 }
             });
@@ -5075,7 +4998,6 @@ public class MainActivity extends Activity {
             remoteButton.setId(R.id.shortcut_remote);
             remoteButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    dialog.dismiss();
                     showRemoteCommandDialog();
                 }
             });
@@ -5184,8 +5106,7 @@ final TextView powerActionsButton = hasDevicePowerPermission()
             final TextView backButton = quickPanelButton("Voltar", 0xFFF0D693);
             backButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    dialog.dismiss();
-                    showQuickControls();
+                    showQuickControls(null); // troca de página; originador preservado
                 }
             });
 
@@ -5198,7 +5119,7 @@ final TextView powerActionsButton = hasDevicePowerPermission()
 final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFFF0D693);
             tvSettingsButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    dialog.dismiss();
+                    if (homeSheet != null) homeSheet.close(false);
                     launchSettings();
                 }
             });
@@ -5215,12 +5136,12 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
             oemSettingsRow.addView(soundSettingsButton, oemSoundParams);
             pictureSettingsButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    if (launchOemTvSettings("picture")) dialog.dismiss();
+                    if (launchOemTvSettings("picture") && homeSheet != null) homeSheet.close(false);
                 }
             });
             soundSettingsButton.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    if (launchOemTvSettings("sound")) dialog.dismiss();
+                    if (launchOemTvSettings("sound") && homeSheet != null) homeSheet.close(false);
                 }
             });
             LinearLayout.LayoutParams tvSettingsParams = new LinearLayout.LayoutParams(-1, dp(44));
@@ -5228,6 +5149,11 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
             panel.addView(tvSettingsButton, tvSettingsParams);
             panel.addView(oemSettingsRow, rowParams);
             panel.addView(restoreInputButton, restoreParams);
+            // [HOME-MENUS-01] Correção: "Volume ao ligar" e "Barra some sozinha"
+            // eram criados mas nunca adicionados ao painel — dois ajustes
+            // invisíveis na página antiga.
+            panel.addView(volumeOnBootButton, restoreParams);
+            panel.addView(barAutoHideButton, restoreParams);
             panel.addView(performanceButton, restoreParams);
             if (powerActionsButton != null) panel.addView(powerActionsButton, rowParams);
             tvSettingsButton.setNextFocusDownId(pictureSettingsButton.getId());
@@ -5237,8 +5163,12 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
             soundSettingsButton.setNextFocusUpId(pictureSettingsButton.getId());
             soundSettingsButton.setNextFocusLeftId(pictureSettingsButton.getId());
             soundSettingsButton.setNextFocusDownId(restoreInputButton.getId());
-            restoreInputButton.setNextFocusDownId(performanceButton.getId());
-            performanceButton.setNextFocusUpId(restoreInputButton.getId());
+            restoreInputButton.setNextFocusDownId(volumeOnBootButton.getId());
+            volumeOnBootButton.setNextFocusUpId(restoreInputButton.getId());
+            volumeOnBootButton.setNextFocusDownId(barAutoHideButton.getId());
+            barAutoHideButton.setNextFocusUpId(volumeOnBootButton.getId());
+            barAutoHideButton.setNextFocusDownId(performanceButton.getId());
+            performanceButton.setNextFocusUpId(barAutoHideButton.getId());
             performanceButton.setNextFocusDownId(powerActionsButton == null
                     ? backButton.getId() : powerActionsButton.getId());
             LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(-1, dp(46));
@@ -5256,16 +5186,11 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
             backButton.setNextFocusUpId(powerActionsButton == null
                     ? performanceButton.getId() : powerActionsButton.getId());
             backButton.setNextFocusDownId(backButton.getId());
-            TextView footer = text("OK selecionar    VOLTAR fechar", 12,
-                    0xFFA8B5C8, Typeface.create("sans-serif", Typeface.NORMAL));
-            LinearLayout.LayoutParams footerParams = wrap();
-            footerParams.topMargin = dp(8);
-            panel.addView(footer, footerParams);
 
-            dialog.setContentView(panel);
-            dialog.show();
-            anchorSheetAboveNavibar(dialog);
-            backButton.requestFocus();
+            // [HOME-MENUS-01] Folha integrada no lugar do Dialog. Foco inicial no
+            // primeiro ajuste (statusButton); "Voltar" troca para a página 1.
+            homeSheet().open(panel, "Mais opções", "OK selecionar    VOLTAR fechar",
+                    statusButton, null);
         } catch (Throwable t) {
             Log.e(TAG, "Could not open more controls", t);
             toast("Mais opções indisponíveis.");
@@ -5273,17 +5198,9 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
     }
 
     private void dismissQuickControlsForStandby(String reason) {
-        final Dialog dialog = quickControlsDialog;
-        if (dialog == null) return;
-        quickControlsDialog = null;
-        try {
-            if (dialog.isShowing()) {
-                dialog.dismiss();
-                Log.i(TAG, "Quick controls closed for standby: " + reason);
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "Could not close quick controls for standby: " + reason, t);
-        }
+        if (homeSheet == null || !homeSheet.isOpen()) return;
+        homeSheet.close(false);
+        Log.i(TAG, "Menus fechados para standby: " + reason);
     }
 
     private SeekBar lastQuickSlider;
@@ -5361,7 +5278,7 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
                         throw new IllegalStateException("Realtek picture level outside verified 0..100 range");
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            if (!controls.dialog.isShowing() || isFinishing()) return;
+                            if (isFinishing() || controls.volumeValue.getWindowToken() == null) return;
                             controls.sourceType = source;
                             controls.ready = true;
                             controls.volumeSlider.setProgress(volume);
@@ -5383,7 +5300,7 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
                     Log.e(TAG, "Could not read Realtek quick-control state", t);
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            if (!controls.dialog.isShowing() || isFinishing()) return;
+                            if (isFinishing() || controls.volumeValue.getWindowToken() == null) return;
                             controls.volumeValue.setText("indisponível");
                             controls.brightnessValue.setText("indisponível");
                             controls.backlightValue.setText("indisponível");
@@ -5418,7 +5335,7 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
                     final boolean muted = isRealtekMuted(controls.tvManager, controls.audio, controls.sourceType);
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            if (!controls.dialog.isShowing() || isFinishing()) return;
+                            if (isFinishing() || controls.volumeValue.getWindowToken() == null) return;
                             if (readBack != target) toast(label + ": a TV não confirmou o valor.");
                             slider.setProgress(readBack);
                             value.setText(readBack + "%");
@@ -5436,7 +5353,7 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
                     Log.e(TAG, "Realtek quick-control write failed: " + label, t);
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            if (!controls.dialog.isShowing() || isFinishing()) return;
+                            if (isFinishing() || controls.volumeValue.getWindowToken() == null) return;
                             value.setText("erro");
                             toast(label + " indisponível.");
                         }
@@ -5875,7 +5792,6 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
     }
 
     private static final class QuickControlViews {
-        Dialog dialog;
         Object tvManager;
         AudioManager audio;
         SeekBar volumeSlider, brightnessSlider, backlightSlider;
@@ -5895,9 +5811,9 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
             toast("O firmware não concedeu permissão para controlar a energia da TV.");
             return;
         }
-        // Um diálogo por vez: o painel de controle sai de cena para o D-pad
+        // Um painel por vez: a folha sai de cena para o D-pad
         // sintético (stick do gamepad) navegar nas opções de energia.
-        dismissDialogSafely(quickControlsDialog);
+        if (homeSheet != null) homeSheet.close(false);
         AlertDialog actions = new AlertDialog.Builder(this)
                 .setTitle("Energia da TV")
                 .setItems(new CharSequence[]{"Desligar tela / standby", "Reiniciar TV"},
@@ -5976,157 +5892,39 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
 
     private void showAppDrawer() {
         try {
-            final PackageManager pm = getPackageManager();
-            final ArrayList<LaunchEntry> entries = new ArrayList<LaunchEntry>();
-            for (ApplicationInfo app : pm.getInstalledApplications(0)) {
-                if (app == null || getPackageName().equals(app.packageName)) continue;
-                Intent launch = pm.getLaunchIntentForPackage(app.packageName);
-                if (launch == null || launch.resolveActivity(pm) == null) continue;
-                CharSequence label = app.loadLabel(pm);
-                Drawable icon;
-                try { icon = app.loadIcon(pm); } catch (Throwable ignored) { icon = getApplicationInfo().loadIcon(pm); }
-                entries.add(new LaunchEntry(label == null ? app.packageName : label.toString(), launch, icon));
-            }
-            Collections.sort(entries, new Comparator<LaunchEntry>() {
-                @Override public int compare(LaunchEntry a, LaunchEntry b) {
-                    return a.label.toLowerCase(new Locale("pt", "BR")).compareTo(b.label.toLowerCase(new Locale("pt", "BR")));
+            // [HOME-MENUS-01] Grade de aplicativos na folha integrada: catálogo
+            // carregado em 2º plano (o scan na UI thread era ANR em potencial),
+            // cache entre aberturas e visual Glass & Aurora. Ver ui/AppsSheetPage.
+            if (appsSheetPage == null) appsSheetPage = new AppsSheetPage(this);
+            homeSheet().open(appsSheetPage, "Aplicativos",
+                    "← → ↑ ↓ navegar    OK abrir    VOLTAR fechar", null, getCurrentFocus());
+            appsSheetPage.refresh(new AppsSheetPage.Host() {
+                @Override public void onLaunchApp(AppsSheetPage.AppEntry entry) {
+                    try {
+                        if (homeSheet != null) homeSheet.close(false);
+                        startExternal(entry.intent, "Este aplicativo não pôde ser aberto.");
+                    } catch (Throwable t) {
+                        Log.e(TAG, "App drawer launch failed: " + entry.label, t);
+                        toast("Não foi possível abrir " + entry.label + ".");
+                    }
                 }
             });
-            HashSet<String> visibleLabels = new HashSet<String>();
-            Iterator<LaunchEntry> appIterator = entries.iterator();
-            while (appIterator.hasNext()) {
-                LaunchEntry entry = appIterator.next();
-                String packageName = entry.intent.getComponent() == null ? "" : entry.intent.getComponent().getPackageName();
-                String normalized = entry.label.trim().toLowerCase(new Locale("pt", "BR"));
-                // Keep the drawer user-facing: SmartTube is the chosen YouTube client;
-                // raw package-name labels are vendor diagnostics, not usable app names.
-                if (packageName.startsWith("com.google.android.youtube") || normalized.equals(packageName.toLowerCase(Locale.US))
-                        || !visibleLabels.add(normalized)) appIterator.remove();
-            }
-            if (entries.isEmpty()) { toast("Nenhum aplicativo inicializável foi encontrado."); return; }
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not open app drawer", t);
+            toast("Lista de aplicativos indisponível.");
+        }
+    }
 
-            final Dialog dialog = new Dialog(this);
-            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            dialog.setCancelable(true);
-            LinearLayout panel = new LinearLayout(this);
-            panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(22), dp(8), dp(22), dp(12));
-            GradientDrawable panelBackground = new GradientDrawable();
-            panelBackground.setColor(0xF3111B2A);
-            panelBackground.setCornerRadius(dp(24));
-            panelBackground.setStroke(dp(1), 0x667CB9E8);
-            panel.setBackgroundDrawable(panelBackground);
-            TextView title = text("Aplicativos", 24, Color.WHITE,
-                    Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            panel.addView(title, wrap());
-            TextView hint = text("Escolha um aplicativo", 14, 0xFFCAD5E5,
-                    Typeface.create("sans-serif", Typeface.NORMAL));
-            LinearLayout.LayoutParams hintParams = wrap();
-            hintParams.topMargin = dp(3);
-            hintParams.bottomMargin = dp(12);
-            panel.addView(hint, hintParams);
-
-            final ScrollView scroll = new ScrollView(this);
-            scroll.setFillViewport(true);
-            scroll.setFocusable(false);
-            GridLayout grid = new GridLayout(this);
-            grid.setColumnCount(5);
-            grid.setOrientation(GridLayout.HORIZONTAL);
-            grid.setClipChildren(false);
-            int[] accents = {0xFF59C8F2,0xFF7CDEA8,0xFFF0BB68,0xFFB79AFF,0xFFEC88B8};
-            for (int i = 0; i < entries.size(); i++) {
-                final LaunchEntry entry = entries.get(i);
-                final int itemId = 0x700000 + i;
-                LinearLayout item = new LinearLayout(this);
-                item.setId(itemId);
-                item.setGravity(Gravity.CENTER);
-                item.setOrientation(LinearLayout.VERTICAL);
-                item.setPadding(dp(10), dp(8), dp(10), dp(8));
-                item.setFocusable(true);
-                item.setFocusableInTouchMode(true);
-                item.setClickable(true);
-                item.setContentDescription(entry.label);
-                final int accent = accents[i % accents.length];
-                item.setBackgroundDrawable(glassBackground(false, accent, 18));
-                item.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-                    @Override public void onFocusChange(View view, boolean focused) {
-                        view.setBackgroundDrawable(glassBackground(focused, accent, 18));
-                        view.animate().cancel();
-                        view.animate().scaleX(focused ? 1.035f : 1f).scaleY(focused ? 1.035f : 1f)
-                                .setDuration(120).start();
-                    }
-                });
-                item.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View view) {
-                        try { dialog.dismiss(); startExternal(entry.intent, "Este aplicativo não pôde ser aberto."); }
-                        catch (Throwable t) { Log.e(TAG, "App drawer launch failed: " + entry.label, t); toast("Não foi possível abrir " + entry.label + "."); }
-                    }
-                });
-                ImageView icon = new ImageView(this);
-                icon.setImageDrawable(entry.icon);
-                icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                item.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
-                TextView label = text(entry.label, 14, Color.WHITE,
-                        Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                label.setGravity(Gravity.CENTER);
-                label.setMaxLines(2);
-                label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, -2);
-                labelParams.topMargin = dp(5);
-                item.addView(label, labelParams);
-
-                int column = i % 5, row = i / 5;
-                int previous = column == 0 ? itemId : itemId - 1;
-                int next = column == 4 || i + 1 == entries.size() ? itemId : itemId + 1;
-                int above = row == 0 ? itemId : itemId - 5;
-                int below = i + 5 >= entries.size() ? itemId : itemId + 5;
-                item.setNextFocusLeftId(previous);
-                item.setNextFocusRightId(next);
-                item.setNextFocusUpId(above);
-                item.setNextFocusDownId(below);
-
-                GridLayout.LayoutParams params = new GridLayout.LayoutParams(
-                        GridLayout.spec(row), GridLayout.spec(column));
-                params.width = dp(184);
-                params.height = dp(112);
-                params.setMargins(dp(5), dp(5), dp(5), dp(5));
-                grid.addView(item, params);
-            }
-            scroll.addView(grid, new ScrollView.LayoutParams(-1, -2));
-            panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-            TextView footer = text("← → ↑ ↓ navegar     OK abrir     VOLTAR fechar", 12, 0xFFA8B5C8,
-                    Typeface.create("sans-serif", Typeface.NORMAL));
-            LinearLayout.LayoutParams footerParams = wrap();
-            footerParams.topMargin = dp(10);
-            panel.addView(footer, footerParams);
-            dialog.setContentView(panel);
-            dialog.show();
-            // Registro como modal ativo: sem isto o D-pad sintético roteia o
-            // movimento para a janela da Home e os tiles se mexem junto.
-            dismissDialogSafely(activeModalDialog);
-            activeModalDialog = dialog;
-            appDrawerGrid = grid;
-            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-                @Override public void onDismiss(DialogInterface ignored) {
-                    if (activeModalDialog == dialog) activeModalDialog = null;
-                    appDrawerGrid = null;
-                }
-            });
-            Window window = dialog.getWindow();
-            if (window != null) {
-                int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(72), dp(1120));
-                int height = Math.min(getResources().getDisplayMetrics().heightPixels - dp(64), dp(620));
-                window.setBackgroundDrawableResource(android.R.color.transparent);
-                WindowManager.LayoutParams attributes = window.getAttributes();
-                attributes.dimAmount = 0.68f;
-                window.setAttributes(attributes);
-                window.setLayout(width, height);
-            }
-            final View first = grid.getChildAt(0);
-            if (first != null) scroll.post(new Runnable() {
-                @Override public void run() { first.requestFocus(); }
-            });
-        } catch (Throwable t) { Log.e(TAG, "Could not build application list", t); toast("Lista de aplicativos indisponível."); }
+    /** [HOME-MENUS-01] Folha dos menus da Home, criada sob demanda na raiz da janela. */
+    private HomeSheetView homeSheet() {
+        if (homeSheet == null) {
+            homeSheet = new HomeSheetView(this);
+            ViewGroup decor = (ViewGroup) getWindow().getDecorView().findViewById(android.R.id.content);
+            decor.addView(homeSheet, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        homeSheet.setAnchorView(dockScroll);
+        return homeSheet;
     }
 
     private void showSafeFallback() {
@@ -6269,8 +6067,12 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
             // (a full-screen dead end just like the root container was). Dentro
             // de um diálogo, re-semeia no primeiro alvo focável do próprio
             // diálogo, senão o controle fica mudo na janela aberta.
-            View seed = mainWindow ? findViewById(R.id.tile_smarttube) : dialogContent(targetWindow);
-            if (seed == null && appDrawerGrid != null) seed = appDrawerGrid.getChildAt(0);
+            // Folha dos menus aberta: a semente vive DENTRO da folha — semear um
+            // tile atrás do scrim deixaria a navegação muda (teclas engolidas).
+            View seed = mainWindow
+                    ? (homeSheet != null && homeSheet.isOpen()
+                        ? homeSheet.defaultFocusView() : findViewById(R.id.tile_smarttube))
+                    : dialogContent(targetWindow);
             if (seed == null) {
                 if (mainWindow) targetWindow.getDecorView().requestFocus();
                 return;
@@ -6286,7 +6088,12 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
             // directional candidate, so every key is dropped and the TV goes
             // inert. Re-seed on the default tile (Home) or on the dialog's first
             // focusable child and apply the movement once.
-            View seed = mainWindow ? findViewById(R.id.tile_smarttube) : dialogContent(targetWindow);
+            // Folha dos menus aberta: a semente vive DENTRO da folha — semear um
+            // tile atrás do scrim deixaria a navegação muda (teclas engolidas).
+            View seed = mainWindow
+                    ? (homeSheet != null && homeSheet.isOpen()
+                        ? homeSheet.defaultFocusView() : findViewById(R.id.tile_smarttube))
+                    : dialogContent(targetWindow);
             if (seed != null && seed != focused) {
                 seed.requestFocus();
                 View retry = seed.focusSearch(direction);
@@ -6303,7 +6110,7 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
      */
     private android.view.Window pickDpadWindow() {
         final Dialog[] dialogs = {activeModalDialog, systemStatusDialog,
-                quickControlsDialog, joystickControlDialog};
+                joystickControlDialog};
         android.view.Window firstShowing = null;
         for (int i = 0; i < dialogs.length; i++) {
             Dialog dialog = dialogs[i];
@@ -6410,6 +6217,16 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
     }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // [HOME-MENUS-01] Folha dos menus aberta: BACK fecha; nenhuma outra tecla
+        // escapa para dock/tiles (o foco já está dentro da folha; o que chegar
+        // aqui é tecla sem consumidor — engole para não mover a Home por trás).
+        if (homeSheet != null && homeSheet.isOpen()) {
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                homeSheet.close();
+                return true;
+            }
+            return true;
+        }
         // [cfg] Qualquer tecla traz a barra de volta e rearma o temporizador.
         cancelBarAutoHide();
         scheduleBarAutoHide();
@@ -6488,10 +6305,5 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
         int temperature, temperatureMax, temperatureMin, code;
         String description, error;
         static WeatherResult error(String value) { WeatherResult result = new WeatherResult(); result.error = value; return result; }
-    }
-
-    private static final class LaunchEntry {
-        final String label; final Intent intent; final Drawable icon;
-        LaunchEntry(String label, Intent intent, Drawable icon) { this.label=label; this.intent=intent; this.icon=icon; }
     }
 }
