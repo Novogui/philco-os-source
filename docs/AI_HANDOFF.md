@@ -1,3 +1,68 @@
+# DBAR-PORT-01 — Porte do Dynamic Bar para o launcher INICIADO; árvore mid-migração (supervisor, 04/12 22:0x)
+
+## O que foi feito
+- Análise de gap demo→launcher (architect + leitura direta): mapa completo em **`docs/DYNBAR_PORT_MAP.md`** (peças ausentes: backdrop pré-borrado, hairline, cards na folha, superfície contínua; o que NÃO portar: reducer 12 modos, forecast/IP sem dado, conversão das SUB_*).
+- `ui/BackdropUtil.java` **criado** (porte do blur da demo, API 19) — compila contra `android-19.jar`. Nada mais tocado; `AuroraDynamicBarView` intocado.
+- RESPOSTAS_AGENTES.md: postado `[AGY] DBAR-PORT-01` (anti-clobber declarado; pedir para quem edita a barra).
+
+## Bloqueios (não são meus)
+1. **Migração ao vivo do source set** (testes/debug-src movidos para `src/`, novo pacote `source/`, `ClockTrackProbe`, `MainActivity` com WIP de outro agente): `:assembleDebug` **FALHOU** (vermelho) no momento da checagem por `cannot find symbol` / `org.junit` — estado intermediário da migração, não um bug determinístico. NÃO corrigir "no braço"; aguardar o autor da migração terminar.
+2. **TV em uso** (telas do `com.tsb.tv.Tv_strategy`): sem install/injeção de teclas até o dono liberar.
+3. S2 (hairline) precisa de 1 linha em `MainActivity` (onde `nowPlayingProgress` é atualizado, ~`:2391`) — só após MainActivity estabilizar.
+
+## Next exact action
+- Quando a migração do source set estiver verde: `:assembleDebug` → então **S2 (hairline de música)**: `setProgress(pos,dur,playing)` em `AuroraDynamicBarView` + 1 call site; medir na TV (tv.sh, com TV livre). S1 (backdrop) só com confirmação de wallpapers claros pelo dono. Ver `docs/DYNBAR_PORT_MAP.md`.
+
+---
+
+# DB-DYNBAR-V05 — Dynamic Bar demo v0.5: revisão portada, verificada e EXERCITADA NA TV (supervisor, 04/12 21:10)
+
+## Current state
+- Demo `com.philco.dynbar` **v0.5 (versionCode 3)** instalado e exercitado na TV (192.168.0.71:5555) — build offline (aapt2+d8). APK `prototypes/dynbar-esboco3-android/PhilcoDynBar-demo-v0.5.apk`, SHA-256 `AF8EDB512EF8C24269DEE74CC068C40FBAB4833B1FF683486CDD4971ADEFE8B7`. O v0.4 continua em `PhilcoDynBar-demo-v0.4.apk`. Conferir SHA-256 sempre pelo arquivo em disco.
+- Repo avançou durante a sessão (outro agente, ver entradas abaixo): HEAD atual `cdbd2cf`. O launcher validado na TV pela sessão paralela está **à frente** do build que instalei (`e1d5fb5/e1d5fb5`, APK SHA `f4c9b2df...` em `output/builds/philco-home-release-e1d5fb5.apk`) — **build local de referência, NÃO é o APK validado na TV**. O APK validado pela outra sessão é o de 477c409+ (`342f0f5a...`, reinstalado/revalidado em c493e31).
+
+## Completed work
+1. **Porte da revisão do DynamicBar** (zip `DynamicBar_Android_API19_revisado.zip` → repo): `app/src/main/java/com/philco/dynbar/DynamicBarModel.java` e `DynamicBarView.java`. Backups `*.bak-20261204-2007`. `Check.java`: expectativa `wrap pos` 0 → 0.3 (remanescente preservado, intencional). `app/build.gradle`: versionCode 1→3, versionName 0.3→0.5.
+2. **Verificação:** javac `--release 8` vs `android-19.jar` OK (0 warnings) nos fontes revisados; harness JVM do protótipo **30/30 PASS** (EASE 0.779/0.955/0.992, arcos SVG, clamp xfer, fmt); harness próprio da revisão (15 asserts: cópia defensiva em setTracks, null→placeholder, setMode fora de faixa ignorado, dt inválido ignorado, wrap multi-faixa, A_DATA, A_TICK no wrap) **15/15**. `arcCenter` NÃO foi removido (SvgIcons do repo mantido) — o harness segue verde.
+3. **Build offline v0.5** (aapt2 + d8 --min-api 19 + jarsigner com `build/demo.keystore` + zipalign). `adb install -r` OK. Capturas em `output/captures/dynbar-v05-20261204/` (8 pngs).
+4. **Device (TV):** estados exercitados — launch (música expandida), volume (1), notícias (5), remoto/PIN fake (R), música com foco no transporte (TAB → halo dourado em ⏸ e em ▶▶), colapso via BACK. Sem FATAL no logcat do período. Visão dupla (subagents) + conferência por pixels.
+5. **Launcher (HEAD):** worktree limpo em `e1d5fb5` → APK release OK (22s, `BUILD SUCCESSFUL`), SHA `f4c9b2dfd3ac6fb2c3e023f104e4dd2641a2749db1692eddc07b257b014635ab`, 4.078.122 bytes. Worktree removido depois; artefato copiado para `output/builds/philco-home-release-e1d5fb5.apk`.
+
+## Tests executed
+- javac --release 8 (lint all, 0 warnings) nos 9 fontes do protótipo.
+- `Check` JVM: 30/30 (saída completa no log da sessão).
+- Build v0.5 (aapt2/d8) + install + 8 capturas na TV.
+- Logcat da janela: nenhum FATAL/ANR atribuível ao demo.
+- meminfo/PSS do demo NÃO coletado; frame time não medido; reboot-restore é da sessão paralela.
+
+## Results
+- dynbar demo: **COMPILED → OFFLINE_VALIDATED → INSTALLED → DEVICE_VALIDATED** (visual 6/6 PASS; nada bloqueante).
+- Launcher: NAVEGAÇÃO D-pad e validação de device — cobertos pela sessão paralela (ver entrada AGY-DEVICE-01/AGY-RACE-CLOSED abaixo); minha instalação foi sobrescrita por ela (correto).
+- `RACECONDITION: EXPLORADA EM PARALELO`: durante meus testes a TV foi reinstalada/rebootada pela sessão paralela — tive de descartar medições interrompidas por isso (shots p-1..p-7, estados "home" inesperados). Nada disso é defeito do app.
+
+## Problems found
+1. **Anomalia não fechada:** 1ª sequência (8,12,46,11 + BACK) saiu do demo para a Home de uma vez; o replay (11,TAB,TAB,BACK) manteve o demo colapsado na tela (shot 8). Sem FATAL/ANR; coincidente com a outra sessão mexendo na TV (reinstall/reboot). Causa não confirmada — revalidar com a TV parada.
+2. **Revisão do zip quebrava o harness** (removiam `SvgIcons.arcCenter`): não portado; mantido o SvgIcons do repo. Não adotado: Info/applyInfo/PAD_TOP_DP (fase de integração).
+3. **Tick model** consome no máx. 1 ciclo de músicas por tick e só normaliza acima de 86400s — cosmético (dt real = 0,5s), documentado.
+
+## Files modified / created
+- `prototypes/.../DynamicBarModel.java` (M), `DynamicBarView.java` (M), `app/build.gradle` (M: 3/0.5), `check/.../Check.java` (M, wrap expectation)
+- backups `*.bak-20261204-2007`; artefatos: `build/dex-v05/`, `build/demo-base-v05.apk`, `build/demo-unsigned-v05.apk`, `PhilcoDynBar-demo-v0.5.apk`, `out/*` recompilado
+- `output/captures/dynbar-v05-20261204/` (8 pngs); `output/builds/philco-home-release-e1d5fb5.apk`
+- `output/` e `.apk` são gitignored/untracked — nada disso foi commitado.
+
+## Not done / não verificado
+- Sem PSS/frame-time do demo; sem sign-off pixel-perfect; sem novo APK com o porte para release.
+- Demo continua instalado na TV (`com.philco.dynbar`); para remover: `adb uninstall com.philco.dynbar`.
+- `RESPOSTAS_AGENTES.md` **não** editado (anti-clobber declarado pelo Vibe). Resumo deste porte para a caixa: dono copiar ou me autorizar.
+
+## Next owner / next exact action
+- Dono: decidir se o demo fica ou é removido da TV; e se autoriza postar o resumo do porte na caixa de agentes.
+- dynbar: próximo passo do projeto é a integração do Esboço 3 na `AuroraDynamicBarView` (P1 #4 do CURRENT_STATE), que depende do OK visual do dono para o demo v0.5 — este build está pronto para esse teste.
+- Launcher: ver entradas abaixo (AGY-RACE-CLOSED) — race FECHADA e validada na TV.
+
+---
+
 # AGY-RACE-CLOSED — correções ALTA/MÉDIA/BAIXA da race commitadas, validadas na TV; próximos lotes (supervisor, 04/12)
 
 > A correção da RAÇA do `MusicPlaybackService` está COMPLETA e publicada:
@@ -3062,3 +3127,15 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 ## Pendente
 - APK do demo (com.philco.dynbar) para instalar na TV como app separado.
 - Integração real na AuroraDynamicBarView do launcher (objetivo final). NADA COMMITADO.
+
+---
+
+# AGY-SOURCEMAPPER-01 - extracao do SourceMapper (rotulos Realtek puros) + delegacao de sourceLabel (supervisor, 04/12)
+
+- `SourceMapper.java` (novo, pacote correto `com.philco.utra777.home.source`): switch puro 1=TV a cabo, 5=AV, 17=HDMI 2, 18=HDMI 1, 27=TV aberta, default null. Sem Android, testavel.
+- `SourceMapperTest.java` (novo, 2 testes JVM): labels conhecidos + desconhecido retorna null.
+- `MainActivity.sourceLabel(int)` agora delega a `SourceMapper.label(source)` (comportamento identico, zero churn nos callers).
+- Gate JVM: assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL, 128 testes / 0 falhas (126 anteriores + 2 novos).
+- Backup: `MainActivity.java.bak-srcctl-20261204-213405`.
+- NAO incluido no commit (trabalho de outro agente / fora de escopo): `home/ui/BackdropUtil.java` (untracked), arquivos do Vibe.
+- Pendente: validacao na TV do build com o launcher (source switching) - comportamento puro, preservado pelo gate.
