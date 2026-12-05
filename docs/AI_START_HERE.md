@@ -19,6 +19,16 @@
 
 ---
 
+## Time de agentes (OpenCode)
+
+- **56 agentes** em `opencode.json`: 7 papéis × (primário + 7 fallbacks).
+- Papéis: `nemotron-ultra` (supervisor), `reviewer`, `architect`, `tester`, `vision`, `docs`, `simplifier`.
+- Comandos (`~/.config/opencode/commands/`): `/autonomous`, `/build`, `/validar`, `/porte`, `/navegar`, `/medir`, `/colab`, `/handoff`, `/revisar`, `/testar`, `/planejar`, `/simplify`.
+- Verificador: `node tools/dev/check-agents.js` (exit 0 = configuração válida).
+- Método (depuração, TDD, revisão, worktrees): plugin Superpowers.
+
+---
+
 ## 1. Produto em uma frase
 
 Launcher premium para TV Philco PH42F10DSGWAVA (Android 4.4.2 / API 19, Realtek RTD298X, 1280×720): Home com dock, clima, notícias, mini-player, Dynamic Bar; controle de fonte Realtek, volume/mudo, Central Remota HTTP na LAN (porta 8766).

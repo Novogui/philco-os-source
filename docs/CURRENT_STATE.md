@@ -10,6 +10,8 @@
 > `docs/AI_TEST_RESULTS.md`. O índice de documentos está em
 > `docs/DOCUMENTATION_INDEX.md`.
 
+**Time de agentes:** 56 agentes (7 papéis × 8) · 12 comandos · verificador `node tools/dev/check-agents.js`.
+
 ---
 
 ## 1. Produto em uma frase

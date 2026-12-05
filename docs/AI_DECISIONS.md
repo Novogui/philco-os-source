@@ -1,3 +1,13 @@
+## 2026-12-05 — Time de agentes vive no OpenCode (plugin Claude Code removido)
+**Contexto:** o time estava duplicado: a definicao viva em `opencode.json` + `prompts/` (OpenCode) e um plugin Claude Code em `plugins/philcoos-team` — que o dono nao usa (nao tem Claude Code).
+**Decisao:** a fonte unica e o OpenCode: agentes em `opencode.json` + `prompts/`, skills em `~/.config/opencode/skills`, comandos em `~/.config/opencode/commands`. O plugin Claude Code (`plugins/`, `.claude-plugin/`) foi removido do working tree e do indice (recuperavel no commit `76b7eee`).
+**Motivo:** manter dois artefatos para um harness inexistente so gera drift e ambiguidade.
+**Custo/consequencia:** o conteudo exclusivo do plugin (agente `simplifier` e 8 comandos) foi portado para o OpenCode; nada se perdeu.
+**Reversivel?** sim — `git checkout 76b7eee -- plugins .claude-plugin`.
+**Fonte:** pedido do dono (2026-12-05) + analise do architect/reviewer.
+
+---
+
 ## 2026-12-04 — CLOSE-GAPS-13: monitor unico na race do player (vs HandlerThread)
 **Decisao:** aplicar a correcao da RACE CRITICA do `MusicPlaybackService` com **monitor unico** (`private final Object lock`), nao com `HandlerThread` isolado.
 **Motivo:** o `HandlerThread` exigiria transformar getters em post+wait e mudaria em qual thread os callbacks rodam — arriscado sem device. O monitor unico preserva a semantica sincrona atual (baixo risco de regressao) e so adiciona exclusao mutua; monitores Java sao reentrantes, entao chamadas aninhadas (`onAudioFocusChange`->`pause`) nao travam. Regra: nada de I/O dentro do lock (`publish()`/prefs/`abandonAudioFocus` rodam depois).

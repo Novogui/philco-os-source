@@ -1,3 +1,52 @@
+## AGENTS-TEST-01 — teste de fumaça dos agentes do time (05/12)
+| Agente | Resultado | Evidência |
+|---|---|---|
+| architect | PASS | 10 riscos (duplicação, manifests, name das skills, model inherit no vision) |
+| reviewer | PASS (via reviewer-fallback-1) | APROVADO COM RESSALVAS; primário caiu no limite do free |
+| tester | PASS | node tools/dev/check-agents.js → exit 0, TUDO VÁLIDO |
+| vision | PASS | descreveu imagem de teste (TESTE 42, botão verde, fundo #0F172A) |
+| docs | PASS | criou doc de teste com 3 seções |
+| explore | PASS | listou 33 arquivos do plugin |
+| simplifier | PASS | simplificou Demo.java (removeu duplicação, ternário); javac exit 0 |
+
+**Não testado:** carregamento em outro harness (Claude Code não é usado; o plugin foi removido).
+**Rótulo:** OFFLINE_VALIDATED.
+
+## 2026-12-04 22:1x — DBAR-VOLTWEEN-01 / RACE-CLOSED: auditoria do supervisor — causa raiz do Tween, fatos em disco x relato de device (AGY)
+- **Task identifier:** DBAR-VOLTWEEN-01 (Tween do volume, `640e3fc`/`1a2e428`) + RACE-CLOSED (race do `MusicPlaybackService`, `477c409`/`c493e31`/`cdbd2cf`).
+- **Agente/role:** supervisor (AGY), sessao 22:1x — leitura + docs; nenhum codigo alterado, nenhum build/adb executado nesta auditoria (os logs citados ja estavam em disco).
+- **Branch:** `pad/rev13-close-gaps` — **Base commit da auditoria:** `d4a8e5482b494921af6481ecdd6de4606487afd2`; **HEAD atual:** `65694de5418d2854b237ed95a2eec85986d58f0a` ("SourceMapper cobre glyph->fonte", 22:36).
+- **CAUSA RAIZ do Tween (ANALYZED — retificacao da narrativa de `1a2e428`/post 21:35):** evidencia `git show 640e3fc -- source/philco-home/src/com/philco/ultra777/home/AuroraDynamicBarView.java` (executado pelo supervisor; nao reexecutei — sem shell nesta tarefa). O guard era `if (volT == null || from <= 0 || Math.abs(to - from) < dp(2)) { applySliderNow(...); return; }` e `volT = new Tween();` vinha DEPOIS do `return` -> `volT == null` era sempre verdadeiro -> ramo animado **inalcancavel em 100% dos casos** (nem 0->50% animava). O limiar de 2 dp era bloqueio **secundario** (curto-circuito: nunca avaliado). O fix `1a2e428` esta CORRETO e e mantido (cria o Tween fora do guard + remove o limiar; as duas mudancas sao necessarias). A atribuicao "o limiar 2dp o tornava dead code" no texto do commit/entrada 21:35 esta ERRADA e sera corrigida no comentario do codigo (patch so de comentario) e na documentacao. Linhas: supervisor citou `:1456-1471` (versao de `640e3fc`); no HEAD atual o guard esta em `AuroraDynamicBarView.java:1498-1501` e a criacao do Tween em `:1504`.
+- **FATO verificavel em disco:**
+  - Commits da trilha confirmados no reflog (`.git/logs/HEAD`): `640e3fc9c18a...` ("tween do volume em 140ms ... PARCIALMENTE MEDIDO"), `477c4090...`, `c493e31d...`, `cdbd2cf4...`, `1a2e4280...` ("o limiar 2dp o tornava dead code na TV"), `d4a8e548...`.
+  - `AuroraDynamicBarView.java` (HEAD): `applySlider` :1472-1518 com `if (from <= 0 || to == from)` -> direto e `if (volT == null) { volT = new Tween(); volT.set(from); }` :1504; `grep Log.d("VOLDIAG")` = **0 chamadas** (resta 1 nota historica em comentario, :1492-1497).
+  - **COMPILED:** `tools/dev/build.sh` em `d4a8e54` -> `BUILD SUCCESSFUL in 3s`; APK release **4.079.192 bytes**; SHA-256 `62b4ae673022f9737f2b9ce7a01425554cfa9329e999b98620c79d243f13b344` — `output/logs/build-d4a8e54.log`. Ressalva: **44/45 tarefas UP-TO-DATE** (build nao foi from-scratch).
+  - **OFFLINE_VALIDATED (parcial):** `output/logs/test-rerun-d4a8e54.log` -> `BUILD SUCCESSFUL in 11s`, 20/20 tarefas executadas; `output/logs/lint-d4a8e54.log` -> `BUILD SUCCESSFUL in 11s`, 0 ocorrencias de `NewApi`/`error`.
+  - Capturas reais da race em disco: `output/captures/player-race-20261204/` (10 pngs: home-01, music-00-open, music-01-after-ok, p-1..p-7), `output/captures/race-validate-20261204-205621/`, `output/captures/race-validate-20261204-205714/`.
+  - `output/builds/` contem apenas `philco-home-release-e1d5fb5.apk`.
+- **DEFEITO ABERTO (MEDIA, achado nesta auditoria):** `AuroraDynamicBarView.java:1506-1517` — `volTickRunnable` e reatribuido a cada `applySlider` sem `removeCallbacks` do runnable anterior; como o runnable posta o CAMPO, cada ajuste durante a animacao duplica a cadeia de ticks -> N `applySliderNow`/frame (2 `setLayoutParams` cada). `grep removeCallbacks` = 8 chamadas, nenhuma para `volTickRunnable`. `onDetachedFromWindow` (:957-975) nao cancela. Viola `docs/CODING_STANDARDS.md` §7 e `docs/PERFORMANCE_QUICKREF.md:105-115,173,186`. Patch minimo pendente.
+- **RELATO de device sem artefato (NAO reproduzido nesta auditoria):**
+  - Medicao VOLDIAG do Vibe ("80+ direct, 0 go", "~30 fps", curva APPLE 14->15/17->18/20->21): nenhum logcat/gfxinfo arquivado; numeros compativeis com o bug de ordem, mas nao reproduzidos.
+  - APK limpo `cdd423d0...` "instalado na TV": nao existe em `output/builds/`; so mencao textual.
+  - APK `342f0f5a2b347f...` (AGY-DEVICE-01, `docs/AI_HANDOFF.md:78`): SHA citado, artefato nao localizado em `output/builds/`.
+  - fps/PSS/frame-time e "install limpo" = relato, sem artefato em disco.
+- **OFFLINE_VALIDATED (pre-patch) — 128 testes / 17 suites / 0 failures / 0 errors / 0 skipped CONFIRMADO** pela leitura dos 17 XML em `source/philco-home/build/test-results/testDebugUnitTest/` (timestamps `2026-12-05T01:10:09/10Z` = 22:10 local). Vale para a arvore **PRE-patch**; nao valida o patch aplicado as 22:2x.
+- **Rotulos (estado final):** `ANALYZED` + `IMPLEMENTED` (patch final compila isolado; bytecode conferido). O projeto **nao** chega a `COMPILED` (build FAIL por WIP alheio). **NAO** declarar `DEVICE_VALIDATED` nem `VISUALLY_CONFIRMED` — nenhum artefato novo de device; TV `192.168.0.71:5555` voltou ao adb (`device`) mas foi deixada **intocada** (em uso pelo dono).
+- **ATUALIZACAO 22:3x — patch aplicado (versao 1):** patch do `volTickRunnable` no working tree (`removeCallbacks` antes de recriar + cancelamento no detach), nao commitado. `assembleRelease` pos-patch **FAILED** por WIP de terceiro (`src/source/SourceMapper.java` com `package .source;` + `MainActivity:109`) — `output/logs/patch-vol-build.log`, `patch-vol-build-after-move.log`, `patch-vol-test-rerun.log`, `patch-vol-lint.log`. Compilacao **isolada** do arquivo naquela versao: `javac` vs `android-35/android.jar` + R.jar, sourcepath `src` -> `EXIT=0`, 30 `.class` (`output/logs/patch-vol-javac-isolated.log`; SHA-256 reportado `b01e39d6...`). Estado divergiu em seguida (SourceMapper voltou ao pacote canonico, import em `:108`).
+- **FINAL 22:4x — patch revisado + harness + build isolado PASS / build do projeto FAIL (23 erros alheios):**
+  - **Patch final (3 pontos, nao commitado):** (1) `applySlider` cancela a cadeia ANTES de qualquer return (`:1478-1485`, logo apos o guard `parent == null`); (2) caminho direto faz `if (volT != null) volT.set(to);` antes de `applySliderNow(...)` (`:1512-1517`); (3) `onDetachedFromWindow` cancela + zera (`:968-969`).
+  - **HARNESS JVM (antes/depois, sem TV):** `output/tmp/volchain/VolChainHarness2.java` -> `output/logs/volchain-harness-v2.log`:
+    - `SEM FIX cen1 ticks/frame = 5 | cen2 = 5 | cen3 -> CADEIA ANTIGA SOBRESCREVEU o valor direto`
+    - `COM FIX cen1 = 1 | cen2 = 1 | cen3 -> sem sobrescrita`
+    - v1 (`output/logs/volchain-harness.log`): fila restante 5 -> 1. Cenarios 1/2 = 5 ajustes durante a mesma animacao; cenario 3 = caminho direto durante animacao em curso.
+  - **Revisao independente:** APROVADO COM RESSALVAS — ressalvas aplicadas no patch final; `1a2e428` aceito; API 19 OK; zero alocacao por frame; sem tocar em tokens/12 modos/hairline/shimmer/backdrop; foco/D-pad intactos.
+  - **Build do projeto:** `assembleRelease` **FAIL** com **23 erros, 0 no meu arquivo** (`output/logs/patch-vol3-build.log`): `MainActivity.java` 20 (WIP de menus), `HomeSheetView.java:61`, `AppsSheetPage.java:262/264`. `testDebugUnitTest`/`lintDebug` **nao rodaram**.
+  - **Compilacao isolada do arquivo: PASS** — `javac` vs `android-35/android.jar` + R.jar, source set release sem os arquivos quebrados de terceiro -> `EXIT=0`, **142 `.class`**; `AuroraDynamicBarView.class` 40.209 B, sha256 `404b4fdb100747b9891fef9565f9f6126ca81a7c2b16f94af3da94c825aae46e` (`output/logs/patch-vol3-javac-isolated.log`; artefatos `output/logs/patch-vol3-artifacts/`). `javap -c` confirma os 3 pontos (`output/logs/patch-vol3-javap.log`).
+  - **HEAD real `65694de`** (22:36, branch `pad/rev13-close-gaps`). APK em disco `62b4ae67...` (mtime 22:06) e **PRE-patch/stale — nao usar**. TV **online mas intocada** (`192.168.0.71:5555 device`). **Rotulo maximo: `IMPLEMENTED`** — nunca COMPILED/INSTALLED/DEVICE_VALIDATED/VISUALLY_CONFIRMED.
+  - **Follow-up (so a TV resolve):** `post()` imediato no API 19 = mensagem imediata; suspeita de busy-wait do UI thread nos ~140 ms do Tween (nao medido); se confirmar, minimo `postDelayed(volTickRunnable, 16L)`.
+  - **Bloqueio de commit:** o arquivo carrega o meu patch + WIP alheio do S2 hairline — commit unico misturaria os dois; nada commitado.
+- **Pendentes:** (1) autor do WIP de menus fechar os 23 erros; (2) com a arvore verde, rebuild release + testes + lint do patch; (3) `reviewer` no diff; (4) device so com o dono liberando a TV — e medir o follow-up do `post()`; (5) dono: reverter pref `volume_step` de 5 para 1 se quiser, e conferir se a faixa persistida ficou pausada (toggle involuntario ~20:46).
+
 ## 2026-12-04 — CLOSE-GAPS-13: gate verde + 126 testes JVM (5+ suites) (OpenCode/docs)
 - **Contexto:** branch `pad/rev13-close-gaps`, HEAD `d234f68`, 32 commits publicados. Registro de docs (nenhum codigo alterado, nada instalado na TV nesta sessao).
 - **Status:** `PASS (JVM) / DEVICE-PENDENTE (integracao na TV)`.

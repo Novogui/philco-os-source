@@ -43,7 +43,18 @@
       "model": "opencode/deepseek-v4.1-flash-free",
       "variant": "high",
       "color": "accent",
-      "prompt": "{file:./prompts/nemotron-ultra.md}"
+      "prompt": "{file:./prompts/nemotron-ultra.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
     },
     "nemotron-ultra-fallback-1": {
       "mode": "primary",
@@ -51,7 +62,18 @@
       "model": "kilo/baidu/ernie-5.5-flash-preview:free",
       "variant": "high",
       "color": "accent",
-      "prompt": "{file:./prompts/nemotron-ultra.md}"
+      "prompt": "{file:./prompts/nemotron-ultra.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
     },
     "nemotron-ultra-fallback-2": {
       "mode": "primary",
@@ -59,7 +81,18 @@
       "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
       "variant": "high",
       "color": "accent",
-      "prompt": "{file:./prompts/nemotron-ultra.md}"
+      "prompt": "{file:./prompts/nemotron-ultra.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
     },
     "nemotron-ultra-fallback-3": {
       "mode": "primary",
@@ -67,7 +100,18 @@
       "model": "nvidia/thinkingmachines/inkling-2-small",
       "variant": "max",
       "color": "accent",
-      "prompt": "{file:./prompts/nemotron-ultra.md}"
+      "prompt": "{file:./prompts/nemotron-ultra.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
     },
     "nemotron-ultra-fallback-4": {
       "mode": "primary",
@@ -75,7 +119,18 @@
       "model": "nvidia/minimaxai/minimax-m3.1-flash",
       "variant": "thinking",
       "color": "accent",
-      "prompt": "{file:./prompts/nemotron-ultra.md}"
+      "prompt": "{file:./prompts/nemotron-ultra.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
     },
     "nemotron-ultra-fallback-5": {
       "mode": "primary",
@@ -83,7 +138,18 @@
       "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
       "variant": "high",
       "color": "accent",
-      "prompt": "{file:./prompts/nemotron-ultra.md}"
+      "prompt": "{file:./prompts/nemotron-ultra.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
     },
     "nemotron-ultra-fallback-6": {
       "mode": "primary",
@@ -91,7 +157,18 @@
       "model": "opencode/nemotron-3.5-super-vl-free",
       "variant": "high",
       "color": "accent",
-      "prompt": "{file:./prompts/nemotron-ultra.md}"
+      "prompt": "{file:./prompts/nemotron-ultra.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
     },
     "nemotron-ultra-fallback-7": {
       "mode": "primary",
@@ -99,7 +176,18 @@
       "model": "kilo/nvidia/nemotron-3.5-lightning:free",
       "variant": "high",
       "color": "accent",
-      "prompt": "{file:./prompts/nemotron-ultra.md}"
+      "prompt": "{file:./prompts/nemotron-ultra.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
     },
     "reviewer": {
       "mode": "all",
@@ -110,7 +198,16 @@
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "reviewer-fallback-1": {
@@ -122,7 +219,16 @@
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "reviewer-fallback-2": {
@@ -134,7 +240,16 @@
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "reviewer-fallback-3": {
@@ -146,7 +261,16 @@
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "reviewer-fallback-4": {
@@ -158,7 +282,16 @@
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "reviewer-fallback-5": {
@@ -170,7 +303,16 @@
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "reviewer-fallback-6": {
@@ -182,7 +324,16 @@
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "reviewer-fallback-7": {
@@ -194,7 +345,16 @@
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "architect": {
@@ -206,7 +366,16 @@
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "architect-fallback-1": {
@@ -218,7 +387,16 @@
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "architect-fallback-2": {
@@ -230,7 +408,16 @@
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "architect-fallback-3": {
@@ -242,7 +429,16 @@
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "architect-fallback-4": {
@@ -254,7 +450,16 @@
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "architect-fallback-5": {
@@ -266,7 +471,16 @@
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "architect-fallback-6": {
@@ -278,7 +492,16 @@
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "architect-fallback-7": {
@@ -290,7 +513,16 @@
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "tester": {
@@ -302,7 +534,16 @@
       "prompt": "{file:./prompts/tester.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "tester-fallback-1": {
@@ -314,7 +555,16 @@
       "prompt": "{file:./prompts/tester.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "tester-fallback-2": {
@@ -326,7 +576,16 @@
       "prompt": "{file:./prompts/tester.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "tester-fallback-3": {
@@ -338,7 +597,16 @@
       "prompt": "{file:./prompts/tester.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "tester-fallback-4": {
@@ -350,7 +618,16 @@
       "prompt": "{file:./prompts/tester.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "tester-fallback-5": {
@@ -362,7 +639,16 @@
       "prompt": "{file:./prompts/tester.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "tester-fallback-6": {
@@ -374,7 +660,16 @@
       "prompt": "{file:./prompts/tester.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "tester-fallback-7": {
@@ -386,7 +681,16 @@
       "prompt": "{file:./prompts/tester.md}",
       "permission": {
         "edit": "deny",
-        "write": "deny"
+        "write": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "vision": {
@@ -399,7 +703,16 @@
       "permission": {
         "edit": "deny",
         "write": "deny",
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "vision-fallback-1": {
@@ -412,7 +725,16 @@
       "permission": {
         "edit": "deny",
         "write": "deny",
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "vision-fallback-2": {
@@ -425,7 +747,16 @@
       "permission": {
         "edit": "deny",
         "write": "deny",
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "vision-fallback-3": {
@@ -438,7 +769,16 @@
       "permission": {
         "edit": "deny",
         "write": "deny",
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "vision-fallback-4": {
@@ -451,7 +791,16 @@
       "permission": {
         "edit": "deny",
         "write": "deny",
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "vision-fallback-5": {
@@ -464,7 +813,16 @@
       "permission": {
         "edit": "deny",
         "write": "deny",
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "vision-fallback-6": {
@@ -477,7 +835,16 @@
       "permission": {
         "edit": "deny",
         "write": "deny",
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "vision-fallback-7": {
@@ -490,7 +857,16 @@
       "permission": {
         "edit": "deny",
         "write": "deny",
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "docs": {
@@ -501,7 +877,16 @@
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
       "permission": {
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "docs-fallback-1": {
@@ -512,7 +897,16 @@
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
       "permission": {
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "docs-fallback-2": {
@@ -523,7 +917,16 @@
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
       "permission": {
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "docs-fallback-3": {
@@ -534,7 +937,16 @@
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
       "permission": {
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "docs-fallback-4": {
@@ -545,7 +957,16 @@
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
       "permission": {
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "docs-fallback-5": {
@@ -556,7 +977,16 @@
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
       "permission": {
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "docs-fallback-6": {
@@ -567,7 +997,16 @@
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
       "permission": {
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     },
     "docs-fallback-7": {
@@ -578,7 +1017,168 @@
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
       "permission": {
-        "bash": "deny"
+        "bash": "deny",
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
+    },
+    "simplifier": {
+      "mode": "all",
+      "description": "Simplificador: reduz duplicação e complexidade do código recém-modificado sem mudar o comportamento",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/simplifier.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
+    },
+    "simplifier-fallback-1": {
+      "mode": "all",
+      "description": "Simplificador FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/simplifier.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
+    },
+    "simplifier-fallback-2": {
+      "mode": "all",
+      "description": "Simplificador FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/simplifier.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
+    },
+    "simplifier-fallback-3": {
+      "mode": "all",
+      "description": "Simplificador FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "model": "nvidia/thinkingmachines/inkling-2-small",
+      "variant": "max",
+      "color": "primary",
+      "prompt": "{file:./prompts/simplifier.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
+    },
+    "simplifier-fallback-4": {
+      "mode": "all",
+      "description": "Simplificador FALLBACK 4 (MiniMax M3.1 Flash via NVIDIA, variant thinking): use se o anterior esgotar",
+      "model": "nvidia/minimaxai/minimax-m3.1-flash",
+      "variant": "thinking",
+      "color": "primary",
+      "prompt": "{file:./prompts/simplifier.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
+    },
+    "simplifier-fallback-5": {
+      "mode": "all",
+      "description": "Simplificador FALLBACK 5 (Nemotron 3 Ultra 550B via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/simplifier.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
+    },
+    "simplifier-fallback-6": {
+      "mode": "all",
+      "description": "Simplificador FALLBACK 6 (Nemotron 3.5 Super VL via OpenCode, variant high): use se o anterior esgotar",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/simplifier.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
+      }
+    },
+    "simplifier-fallback-7": {
+      "mode": "all",
+      "description": "Simplificador FALLBACK 7 (Nemotron 3.5 Lightning via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3.5-lightning:free",
+      "variant": "high",
+      "color": "primary",
+      "prompt": "{file:./prompts/simplifier.md}",
+      "permission": {
+        "skill": "allow",
+        "external_directory": "allow",
+        "doom_loop": "allow",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow"
+        }
       }
     }
   }
