@@ -3347,3 +3347,11 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 - Device: processo novo pid 4734, foco em `com.philco.dynbar/.DemoActivity`, 0 FATAL / 0 ANR. Screenshot `_evidence/dynbar-v06.png` (312.731 bytes) — revisao do `vision` em andamento.
 - Armadilhas de ambiente encontradas e contornadas: (a) no bash, `;` dentro de palavra separa comandos — classpath com `;` precisa de escape `\;` ou Variavel; (b) d8 exige o diretorio de saida existindo; (c) `Check.java` mudou para `check/com/philco/dynbar/` e precisa de `out` no classpath.
 - NAO foi commitado nada do prototipo (regra da pasta: sem commit; o WIP e do Vibe).
+
+---
+
+# AGY-DYNBAR-06b - demo v0.6 VISUALLY_CONFIRMED (supervisor, 04/12 23:50)
+
+- `vision` revisou `_evidence/dynbar-v06.png`: a barra renderiza no topo-central em modo MUSICA (capa, titulo `Necon Horizon`, artista, `1:15/3:34`, progresso ~30%, controles `|<< || >>|`), com borda/contorno gradiente dourado e glow. Sem texto cortado, sobreposicao, artefato ou area vazia indevida. Rodape com as 12 acoes do controle (1 Volume ... 0 Transferencia, R Remoto, N Sem Wi-Fi).
+- ROTULO final do porte do prototipo: OFFLINE_VALIDATED (Check 32 OK / eventos=57 / falhas=0) -> INSTALLED (install Success, versionName 0.6) -> DEVICE_VALIDATED (pid 4734, foco no DemoActivity, 0 FATAL/0 ANR) -> VISUALLY_CONFIRMED.
+- Antigo (v0.5, instalado 20:17) substituido pelo novo (v0.6, 23:47), como pedido. APK novo preservado em `prototypes/dynbar-esboco3-android/PhilcoDynBar-demo-v0.6.apk` (37.548 bytes) e em `tmp/apk-portar`.
