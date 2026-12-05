@@ -58,7 +58,6 @@ public final class AppsSheetPage extends FrameLayout {
     public interface Host { void onLaunchApp(AppEntry entry); }
 
     private static final int COLUMNS = 5;
-    private static final int ITEM_W_DP = 184;
     private static final int ITEM_H_DP = 112;
     private static final int MAX_GRID_H_DP = 430;
     // Ids sequenciais dos itens: a corrente nextFocus* abaixo usa aritmética de
@@ -91,6 +90,8 @@ public final class AppsSheetPage extends FrameLayout {
         scroll.setFillViewport(true);
         scroll.setFocusable(false);
         scroll.setClipChildren(false);
+        scroll.setVisibility(GONE);
+        addView(scroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         grid = new GridLayout(context);
         grid.setColumnCount(COLUMNS);
         grid.setOrientation(GridLayout.HORIZONTAL);
@@ -210,8 +211,15 @@ public final class AppsSheetPage extends FrameLayout {
         int gridHeight = Math.min(dp(rows * (ITEM_H_DP + 10) + 4), capPx);
         scroll.setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT, gridHeight));
 
+        // Largura do item = largura útil do painel (880dp - padding 26dp de cada
+        // lado) dividida em COLUMNS, descontando as margens. Com a largura fixa
+        // de 184dp a grade estourava o painel (5 x 194 = 970dp > 880dp).
+        int panelW = Math.min(dp(880), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int itemW = Math.max(dp(96),
+                (panelW - dp(52) - COLUMNS * dp(10)) / COLUMNS);
         for (int i = 0; i < entries.size(); i++) {
-            grid.addView(buildItem(entries.get(i), i, entries.size()), gridItemParams(i / COLUMNS, i % COLUMNS));
+            grid.addView(buildItem(entries.get(i), i, entries.size()),
+                    gridItemParams(i / COLUMNS, i % COLUMNS, itemW));
         }
         // Semeia o foco no primeiro item quando a grade aparece sem foco
         // (entrada da página ou fim do carregamento assíncrono).
@@ -279,10 +287,10 @@ public final class AppsSheetPage extends FrameLayout {
         return item;
     }
 
-    private GridLayout.LayoutParams gridItemParams(int row, int column) {
+    private GridLayout.LayoutParams gridItemParams(int row, int column, int itemW) {
         GridLayout.LayoutParams params = new GridLayout.LayoutParams(
                 GridLayout.spec(row), GridLayout.spec(column));
-        params.width = dp(ITEM_W_DP);
+        params.width = itemW;
         params.height = dp(ITEM_H_DP);
         params.setMargins(dp(5), dp(5), dp(5), dp(5));
         return params;

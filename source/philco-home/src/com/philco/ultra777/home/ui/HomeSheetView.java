@@ -34,7 +34,7 @@ import com.philco.ultra777.home.util.DesignTokens;
  */
 public final class HomeSheetView extends FrameLayout {
 
-    /** Chamado no fim da animação de saída, com o foco já devolvido. */
+    /** Chamado quando a folha começa a fechar (antes de devolver o foco). */
     public interface OnClosed { void onSheetClosed(); }
 
     private static final long ANIM_IN_MS = 180L;
@@ -60,7 +60,9 @@ public final class HomeSheetView extends FrameLayout {
 
         scrim = new FrameLayout(context);
         scrim.setBackgroundColor(0x8E05080C);
-        scrim.setClickable(false);
+        // Clickable consome toque sem virar alvo de foco (setClickable não altera
+        // focusable): sem isso o tap atravessava o scrim e acionava o dock atrás.
+        scrim.setClickable(true);
         scrim.setFocusable(false);
         addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
@@ -146,6 +148,9 @@ public final class HomeSheetView extends FrameLayout {
     public void close(final boolean restoreFocus) {
         if (!open) return;
         open = false;
+        // Avisa ANTES de esconder/devolver o foco: a Home usa este gancho para
+        // desbloquear o foco dos filhos (o restore abaixo precisa disso).
+        if (onClosed != null) onClosed.onSheetClosed();
         animate().cancel();
         animate().alpha(0f).setDuration(ANIM_OUT_MS).setListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator animation) {
@@ -160,7 +165,6 @@ public final class HomeSheetView extends FrameLayout {
                         && target.getVisibility() == VISIBLE) {
                     target.requestFocus();
                 }
-                if (onClosed != null) onClosed.onSheetClosed();
             }
         }).start();
         panel.animate().cancel();

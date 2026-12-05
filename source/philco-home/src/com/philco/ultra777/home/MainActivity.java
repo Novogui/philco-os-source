@@ -4976,7 +4976,7 @@ public class MainActivity extends Activity {
 
             // [HOME-MENUS-01] Folha integrada à janela no lugar do Dialog: foco
             // fica na Home, D-pad sintético funciona sem roteamento de janelas.
-            homeSheet().open(panel, "Central de controle",
+            openHomeSheet(panel, "Central de controle",
                     "← → ajustar    OK selecionar    VOLTAR fechar", controls.volumeSlider, opener);
             loadQuickControlState(controls);
         } catch (Throwable t) {
@@ -5196,7 +5196,7 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
 
             // [HOME-MENUS-01] Folha integrada no lugar do Dialog. Foco inicial no
             // primeiro ajuste (statusButton); "Voltar" troca para a página 1.
-            homeSheet().open(panel, "Mais opções", "OK selecionar    VOLTAR fechar",
+            openHomeSheet(panel, "Mais opções", "OK selecionar    VOLTAR fechar",
                     statusButton, null);
         } catch (Throwable t) {
             Log.e(TAG, "Could not open more controls", t);
@@ -5903,7 +5903,7 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
             // carregado em 2º plano (o scan na UI thread era ANR em potencial),
             // cache entre aberturas e visual Glass & Aurora. Ver ui/AppsSheetPage.
             if (appsSheetPage == null) appsSheetPage = new AppsSheetPage(this);
-            homeSheet().open(appsSheetPage, "Aplicativos",
+            openHomeSheet(appsSheetPage, "Aplicativos",
                     "← → ↑ ↓ navegar    OK abrir    VOLTAR fechar", null, getCurrentFocus());
             appsSheetPage.refresh(new AppsSheetPage.Host() {
                 @Override public void onLaunchApp(AppsSheetPage.AppEntry entry) {
@@ -5929,9 +5929,54 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
             ViewGroup decor = (ViewGroup) getWindow().getDecorView().findViewById(android.R.id.content);
             decor.addView(homeSheet, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            // Ao fechar, devolve o foco aos filhos da Home (antes do requestFocus
+            // do originador dentro do HomeSheetView.close).
+            homeSheet.setOnClosed(new HomeSheetView.OnClosed() {
+                @Override public void onSheetClosed() { blockHomeFocus(false); }
+            });
         }
         homeSheet.setAnchorView(dockScroll);
         return homeSheet;
+    }
+
+    /**
+     * [HOME-MENUS-01] Abre a folha bloqueando o foco do conteúdo da Home: como a
+     * folha vive na MESMA janela, o FocusFinder poderia escapar para um tile/dock
+     * atrás do scrim (OK acionaria o app errado). O bloqueio é desfeito no close.
+     */
+    private void openHomeSheet(View content, CharSequence title, CharSequence footer,
+                               View firstFocus, View opener) {
+        blockHomeFocus(true);
+        homeSheet().open(content, title, footer, firstFocus, opener);
+    }
+
+    private boolean homeFocusBlocked;
+    private int homeContentFocusability;
+    private int barFocusability;
+    private boolean barFocusable;
+
+    private void blockHomeFocus(boolean blocked) {
+        if (blocked == homeFocusBlocked) return;
+        homeFocusBlocked = blocked;
+        if (homeContent != null) {
+            if (blocked) {
+                homeContentFocusability = homeContent.getDescendantFocusability();
+                homeContent.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            } else {
+                homeContent.setDescendantFocusability(homeContentFocusability);
+            }
+        }
+        if (auroraDynamicBar != null) {
+            if (blocked) {
+                barFocusability = auroraDynamicBar.getDescendantFocusability();
+                barFocusable = auroraDynamicBar.isFocusable();
+                auroraDynamicBar.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+                auroraDynamicBar.setFocusable(false);
+            } else {
+                auroraDynamicBar.setDescendantFocusability(barFocusability);
+                auroraDynamicBar.setFocusable(barFocusable);
+            }
+        }
     }
 
     private void showSafeFallback() {
@@ -6224,13 +6269,22 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
     }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
-        // [HOME-MENUS-01] Folha dos menus aberta: BACK fecha; nenhuma outra tecla
-        // escapa para dock/tiles (o foco já está dentro da folha; o que chegar
-        // aqui é tecla sem consumidor — engole para não mover a Home por trás).
+        // [HOME-MENUS-01] Folha dos menus aberta: BACK fecha; as teclas de
+        // navegação precisam seguir para o framework — o retorno true aqui
+        // pularia a performFocusNavigation do ViewRootImpl e o D-pad morreria
+        // dentro da folha. As demais teclas são engolidas para não mover a Home
+        // por trás do scrim.
         if (homeSheet != null && homeSheet.isOpen()) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 homeSheet.close();
                 return true;
+            }
+            if (isSheetNavigationKey(keyCode)) {
+                if (getCurrentFocus() == null) {
+                    View seed = homeSheet.defaultFocusView();
+                    if (seed != null) seed.requestFocus();
+                }
+                return false;
             }
             return true;
         }
@@ -6282,6 +6336,14 @@ final TextView tvSettingsButton = quickPanelButton("Configurações da TV", 0xFF
     private boolean isShoulderButton(int code) {
         return code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_L2
                 || code == KeyEvent.KEYCODE_BUTTON_R1 || code == KeyEvent.KEYCODE_BUTTON_R2;
+    }
+
+    /** Teclas de navegação que a folha aberta precisa deixar o framework tratar. */
+    private static boolean isSheetNavigationKey(int code) {
+        return code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
+                || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
+                || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                || code == KeyEvent.KEYCODE_TAB;
     }
 
     private void showGamingOverlay() {
