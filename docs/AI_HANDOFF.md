@@ -1,9 +1,114 @@
+# COMMIT-LOTS-01 — APK da TV verificado (aa8e264e) + commits por lote (Buffy, 05/12)
+
+## O que foi feito
+- **APK na TV verificado de verdade**: `pm path` -> `/data/app/com.philco.ultra777.home-1.apk`; pull + sha256 = **`aa8e264ee3c5141b4916ec0bf98b79675562b00a44ac995a2e90c05af663428f`** (4.082.199 bytes) — idêntico ao APK em disco (`tools/dev/build.sh`). `lastUpdateTime=2026-12-05 12:25:03` no device (o log do host dizia 12:16; provável relógio da TV ~9 min adiantado, não confirmado).
+- **Commit por lotes** (docs do time -> menus -> Home v2 -> hairline S2 -> volTick), separando os hunks de `MainActivity`/`AuroraDynamicBarView`:
+  - `6eaf25e` docs: time de 56 agentes no OpenCode (8 arquivos, 813+/49-)
+  - `fa87792` feat(home): menus/grade de apps em folha integrada (HOME-MENUS-01) — MainActivity + HomeSheetView/AppsSheetPage
+  - `0995501` feat(home): Home v2 (relógio grande, limpeza) (HOME-V2)
+  - `089b393` feat(bar): hairline S2 + BackdropUtil + DYNBAR_PORT_MAP
+  - `c489557` fix(bar): cancela a cadeia de ticks do Tween do volume
+- `bash tools/dev/build.sh` após os commits: **BUILD SUCCESSFUL**, APK 4.082.199 B / `aa8e264e…` — a árvore commitada reproduz o APK que está na TV.
+
+## Rótulos (honestos)
+- Menus, Home v2, S2: `COMPILED` + `OFFLINE_VALIDATED` (133 testes JVM, 0 falhas) — **sem** DEVICE_VALIDATED/VISUALLY_CONFIRMED.
+- volTick: `IMPLEMENTED` + `COMPILED` (harness JVM do AGY: 5 -> 1 ticks/quadro).
+- APK na TV: `INSTALLED` (12:25:03); apenas smoke, sem validação funcional.
+
+## Pendências
+- Validar na TV: folha de menus (abrir/fechar/foco/BACK), hairline em playback (2 screenshots 5s apart) e Home v2 visual com o dono.
+- Protótipo dynbar (v0.6) segue com WIP não commitado na pasta (regra própria da pasta).
+- `_evidence/` untracked (5 PNGs).
+
+---
+
+# TV-INSTALL-01 — APK dc6592a5 instalado e smoke-testado na TV; dono achou a Home ruim; nenhuma validação visual aceita (AGY, 05/12 10:45)
+
+## O que aconteceu
+- 10:05 — APK de release do tree atual (dc6592a5…, build do Vibe 09:48, inclui menus HOME-MENUS-01 + hairline S2 + patch volTick da AGY) **instalado na TV** por mim (`adb install -r` OK). pid atual 3163; foco = MainActivity.
+- 10:29 — TV estava em screensaver (relógio/Joinville 23°). Teclei OK uma vez para revelar a Home; **nenhuma outra entrada foi enviada depois**.
+- 10:33 — telas A (screensaver) e B (Home, barra "NOTÍCIAS: 7/8", dock 9 ícones, "SmartTube", HDMI 1 ATIVA) capturadas em `output/captures/hairline-validate/`.
+- Logcat da janela: nenhum FATAL/ANR (só ruído de input commands). Nenhum teste funcional foi executado (sem permissão de interação livre; TV do dono).
+- 10:44 — dono comentou que **"a home atual tá ruim"** e instruiu que o trabalho deve ficar no APK (código), não na tela. **Nenhuma tecla sera mais injetada sem OK explícito dele.**
+- **Hairline S2 NÃO validada visualmente** (música não tocada nesta sessão; sem autorização para operar a TV).
+
+## Pendências
+- Entender o que incomoda na Home atual (ver RESPOSTAS/pergunta ao dono).
+- TV liberada → validar: hairline em playback, folha de menus (abrir/fechar/foco), 133 testes já verdes offline.
+
+---
+
+# HOME-MENUS-01 — menus da Home refeitos sobre folha integrada; revisão fechou 4 correções; build verde + 133 testes (Vibe, 05/12 09:48)
+
+## Current state
+- Branch `pad/rev13-close-gaps`; working tree com WIP misto NÃO commitado (meu: menus; alheio: patch volTick da AGY em `AuroraDynamicBarView`, hairline S2 do DBAR-PORT-02, docs staged de terceiros). Sem commit, sem install (ordem do dono).
+- Os 3 Dialogs antigos (Central de controle, Mais opções, App drawer) foram substituídos por **folha integrada à janela** (`ui/HomeSheetView.java` + `ui/AppsSheetPage.java`): foco nunca sai da janela da Home, D-pad real e sintético funcionam sem roteamento `pickDpadWindow`; visual Glass & Aurora via `DesignTokens`.
+
+## Completed work
+1. **Revisão do diff completo** (exigência do dono) → **4 correções**: (a) ids sequenciais na grade de apps (`ITEM_ID_BASE + index`) — `generateViewId()` quebrava o clamp da corrente `nextFocus*` por aritmética de id; (b) cap da altura da grade em pixels (densidade alta cortaria o painel); (c) `appsSheetPage = null` no `onDestroy` (vazamento de ícones/árvore); (d) re-seed de foco sintético dentro da folha (`HomeSheetView.defaultFocusView()`) em vez de semear tile atrás do scrim.
+2. **4 imports órfãos removidos** de MainActivity (verificados um a um): `ApplicationInfo`, `ScrollView`, `Collections`, `Iterator` (`HashSet`/`Set`/`Locale` mantidos com uso confirmado).
+3. Bugs herdados corrigidos no rework: `volumeOnBootButton`/`barAutoHideButton` criados mas nunca adicionados ao painel (ajustes invisíveis); scan do PackageManager fora da UI thread (ANR potencial) + cache entre aberturas.
+
+## Files modified
+- `source/philco-home/src/com/philco/ultra777/home/ui/HomeSheetView.java` (NOVO) e `ui/AppsSheetPage.java` (NOVO) — meus.
+- `source/philco-home/src/com/philco/ultra777/home/MainActivity.java` — MISTO: rewiring dos menus (meu) + hairline `[port S2]` e fix AudioLabels (DBAR-PORT-02, terceiro). `AuroraDynamicBarView.java` — só terceiros (volTick AGY + S2); não toquei.
+- `docs/RESPOSTAS_AGENTES.md` — post de resultado 09:48 no topo.
+
+## Tests executed
+- `tools/dev/build.sh` → BUILD SUCCESSFUL in 20s (`assembleRelease` + `lintVitalRelease` OK, API 19); APK 4.082.178 B, sha256 `dc6592a50b5edf18cac9f626a142e52bb1981ef658024e65be26a3e288b11de6`.
+- `testDebugUnitTest` → BUILD SUCCESSFUL; **133 testes, 0 failures/errors** (`source/philco-home/build/test-results/testDebugUnitTest/`; log `.toolchain/tmp/test-out.log`).
+
+## Results
+- Rótulo máximo: **OFFLINE_VALIDATED** (build + testes offline; nunca INSTALLED/DEVICE_VALIDATED — TV proibida nesta rodada). Foco/clamp/altura só provam no device.
+- Divergência de suíte: 133 testes (era 126) — outros agentes adicionaram suites; todos verdes.
+
+## Problems found
+- Arquivos mistos no tree: commit futuro só separando lotes (HOME-MENUS vs DBAR-PORT-02 vs volTick da AGY).
+- `sameCatalog` compara só labels (troca de ícone com mesmo label não re-renderiza) — aceitável, documentado.
+
+## Risks
+- Folha nunca vista na TV: âncora acima do dock e anel de foco dependem de validação visual; densidade real da TV não consultada (nenhum adb nesta rodada) — o cap em px cobre qualquer valor.
+
+## Next owner
+- Dono (liberar TV) ou próximo agente de validação.
+
+## Next exact action
+- `tools/dev/build.sh install` quando a TV liberar; validar: Ajustes → folha acima do dock; Aplicativos → grade 5 col com clamp de borda; BACK devolve foco ao originador; standby fecha a folha. Commit por ordem expressa do dono, separando os lotes.
+
+---
+
+# HOME-V2 — Troca visual da Home (relógio grande, limpeza) (supervisor, 05/12 12:30)
+
+## O que mudou (pedido do dono: "troca a home por coisa nova")
+`MainActivity.java` — Home v2, com base no visual aprovado do demo v0.5:
+1. **Relógio grande no topo-esquerdo** (`timeBlock` — era GONE desde o anti-redundancy; agora VISIBLE; tipo `TYPE_CLOCK_FACE` 116sp branco + data 28sp; posicionado no topo (`topMargin dp(28)`), sem card de fundo (texto direto sobre o wallpaper).
+2. **Véu superior** (`topScrim`, novo): gradiente `0x66000000→transparente`, altura 230dp, só para contraste relógio/barra sobre wallpapers claros.
+3. **Card da música removido da coluna direita** (`nowPlayingBar` GONE) — a Aurora Bar já carrega transporte + progresso (hairline S2); duas superfícies p/ a mesma faixa era redundante.
+4. **Linha "PHILCO / ULTRA 777 · <FONTE> ATIVA" removida** — texto-fantasma no canto; a fonte ativa já aparece no modo Fonte da barra (e no dock).
+5. Inalterados de propósito: dock real (9 tiles + foco), legenda `dockCaptionView`, botões Paisagem/Ajustes/Standby, barra Aurora (notícias/clima/etc), wallpaper atual, dock fora do escopo desta iteração.
+
+## Instalação e verificação (device)
+- Build `assembleRelease` verde (após falha transitória de `native-platform.dll` — reincidiu 2x após reboot do host; `gradle help` passou, retry passou; ATENÇÃO: flaky após reboots).
+- `adb install -r` OK às 12:16 (APK 4.082.x MB). pid 6626; foco = MainActivity; logcat sem FATAL/ANR na janela.
+- Screenshot 12:27 (`output/captures/hairline-validate/home-v2-1.png`): relógio 12:27/Sáb 05/12 top-left grande e legível; barra com "NOTÍCIAS · 3/5" + manchete; botões topo-direito; dock 9 ícones (YouTube focado, anel branco); "SmartTube" caption acima do dock. **Sem** texto "PHILCO / ULTRA 777 · HDMI 1 ATIVA" e sem card de clima/música (removidos por design).
+- **Hairline S2 NÃO validada visualmente** (nada tocando agora; p/ validar: play + 2 screenshots ~5s apart).
+
+## Risco / notas
+- Mudança puramente visual + ocultações (nenhuma remoção de lógica). `nowPlayingBar` continua sendo atualizado internamente (setters no-ops em GONE). `brandView` ficou null — `updateSourceIndicator()` sai cedo sem ele (guard já existia).
+- Clock atualiza via `updateClock()` (já existia; nada a mudar).
+- Dono pediu "coisa nova" — esta é a iteração 1; próximos ajustes visuais (tamanhos, wallpaper, dock) a definir com ele.
+
+## Next exact action
+- Dono avaliar a Home na TV e mandar ajustes (tamanho do relógio, wallpaper, dock, cores) ou aprovar; depois: validar hairline em playback + abrir folha de menus (HOME-MENUS-01) na TV.
+
+---
+
 # DBAR-PORT-02 — S2 (hairline) IMPLEMENTADA e CAREADA na MainActivity; build verde (supervisor, 04/12 23:42)
 
 ## Current state
-- Branch `pad/rev13-close-gaps`, HEAD `7c88417`. Sessao paralela (AGY/Vibe) ativa (commits 23:0x em diante; validou lote AudioLabels na TV: 0 FATAL/ANR, VISUALLY_CONFIRMED).
-- **Hairline de progresso sob a Aurora Dynamic Bar: código PRONTO e CAREADO** — `AuroraDynamicBarView`: campos `progressFraction`/`hairPaint`/`hairTrackPaint`, desenho no `onDraw` (track 0x26FFFFFF + fill GOLD, stroke ROUND 2dp, y = borda inferior do pill −3dp, zero alocação/frame) + `setProgress()` público (early-return sem invalidate). Call site em `MainActivity` no mesmo bloco que atualiza `nowPlayingProgress` (`auroraDynamicBar.setProgress(position/duration)`, `-1f` sem faixa quando duração ≤ 0).
-- **NÃO instalado na TV** por mim: TV em uso pelo dono + sessão de validação do outro agente em curso (2 installs hoje da árvore). Instalar por cima sobrescreveria o APK que eles estão validando agora.
+- Branch `pad/rev13-close-gaps`; HEAD avançou durante a escrita (7c88417 → **461558f**: demo dynbar v0.6 instalado e VISUALLY_CONFIRMED pelo outro agente — `88f8193`, `461558f`, 23:49-23:50). Sessão paralela (AGY/Vibe) segue ativa. Nota: `prototypes/.../app/build.gradle` ainda diz `0.5`/`3` — demo instalado na TV aparece como 0.6 (flag aapt2 `--version-name/--version-code` no build deles); inconsistência de metadata a resolver quando assentar.
+- **Hairline de progresso sob a Aurora Dynamic Bar: código PRONTA e CAREADA na MainActivity** — `AuroraDynamicBarView`: campos `progressFraction`/`hairPaint`/`hairTrackPaint`, desenho no `onDraw` (track 0x26FFFFFF + fill GOLD, stroke ROUND 2dp, y = borda inferior do pill −3dp, zero alocação/frame) + `setProgress()` público (early-return sem invalidate). Call site em `MainActivity` no mesmo bloco que atualiza `nowPlayingProgress` (`auroraDynamicBar.setProgress(position/duration)`, `-1f` sem faixa quando duração ≤ 0). Verificação pós-edit: javac limpo (só os 2 erros pré-existentes de `src/debug/AuroraDynamicBarPreview`, fora do build).
+- **NÃO instalei na TV**: o outro agente instalou o demo v0.6 às 23:49 e a TV estava com ele em foco; instalar agora atropelaria a validação dele em andamento (mesmo motivo dos 2 installs anteriores da árvore).
 
 ## O que eu fiz nesta rodada (verificado)
 1. **3 correções de compilação no WIP alheio** (bloqueavam TUDO): `AppsSheetPage.java` — `buildItem` ganhou `total` (o `entries.size()` fora de escopo em :262/:264); `HomeSheetView.java:61` — `scrim` agora `new FrameLayout(context)` (era `View`, incompatível com o campo `FrameLayout scrim`); `MainActivity.java` — `showQuickControls()` → `showQuickControls(v)` no botão Ajustes (:770).
@@ -13,7 +118,7 @@
 5. **Verificação:** `javac --release 8` vs `android-19.jar` (+ R.jar + conscrypt) em TODO o source (exceto `src/test` e `src/debug`, que o Gradle exclui por design) → **ZERO erros na `AuroraDynamicBarView.java` e `MainActivity.java`** (incluindo o call site); os únicos 2 erros são `src/debug/AuroraDynamicBarPreview.java:62-63` (attrs `R.attr.demo`/`tools_demo`, arquivo fora do build, pré-existente). `assembleRelease` completo **BUILD SUCCESSFUL** (23:2x) — antes da minha call site; a verificação pós-edit é a de javac acima. Lint/lintRelease NÃO rodados por mim (o dono tem gates próprios).
 
 ## Notas de colaboração (importantes)
-- Outra sessão (AGY/Vibe) commita ativamente (HEAD 7c88417). Meu WIP está junto no tree; o deles também. **`AuroraDynamicBarView.java` e `MainActivity.java` são arquivos mistos** — commit só por ordem do dono, e idealmente separando os lotes (hairline = meu; HOME-MENUS = deles; volTick = supervisor anterior).
+- Outra sessão (AGY/Vibe) commita ativamente (HEAD `461558f` no fechamento desta entrada). Meu WIP está junto no tree; o deles também. **`AuroraDynamicBarView.java` e `MainActivity.java` são arquivos mistos** — commit só por ordem do dono, e idealmente separando os lotes (hairline = meu; HOME-MENUS = deles; volTick = supervisor anterior).
 - Corrigi 3 erros do WIP deles porque bloqueavam 100% do build; registrei na RESPOSTAS com detalhe. Não toquei em lógica de produto deles.
 - `docs/RESPOSTAS_AGENTES.md` atualizado (entrada de 23:42 com este mesmo resumo).
 

@@ -1,9 +1,9 @@
 # PhilcoOS Ultra 777 — Estado atual (resumo curto)
 
-**Data de referência:** 03/12/2026 23:51
-**Branch:** `main`
-**Base commit:** `875f202` (docs: sonda do MUSIC-MENU-01)
-**Árvore:** suja (trabalho não commitado em andamento; não descartar)
+**Data de referência:** 05/12/2026
+**Branch:** `pad/rev13-close-gaps`
+**Últimos commits:** `6eaf25e` (time de agentes) · `fa87792` (menus) · `0995501` (Home v2) · `089b393` (hairline S2) · `c489557` (tick do volume)
+**Árvore:** código commitado; restam `_evidence/` e o WIP do protótipo dynbar (fora do launcher)
 
 > Este arquivo é o "resumo de bolso" para agentes novos. O histórico completo e a
 > evidência ficam em `docs/AI_HANDOFF.md`, `docs/AI_DECISIONS.md` e
@@ -28,7 +28,8 @@ Dynamic Bar; controle de fonte Realtek, volume/mudo, Central Remota HTTP na LAN.
 |-------|-------|
 | `versionCode` | 7778 |
 | `versionName` | 1.0.0-ultra777 |
-| SHA-256 | `a5d9bc7ba432dd998df4349c1913dfdc70363bad58307ec1cc1ef40416d3a59c` |
+| SHA-256 | `aa8e264ee3c5141b4916ec0bf98b79675562b00a44ac995a2e90c05af663428f` (4.082.199 bytes) |
+| Instalado na TV | 05/12/2026 12:25:03 (`lastUpdateTime` do device; host registrou 12:16) |
 | Fonte ativa | Home do PhilcoOS em foco |
 | Central Remota | ATIVA em `192.168.0.71:8766` (parar: `tools/dev/tv.sh server stop`) |
 | Modo Desempenho | Implementado (toggle em Mais opções), preferência persistida |
