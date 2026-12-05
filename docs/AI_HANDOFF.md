@@ -1,3 +1,19 @@
+# COMMIT-LOTS-02 — lote de foco da folha fechado (Buffy, 05/12)
+
+## O que foi feito
+- Os 4 lotes pedidos já estavam no histórico com separação por agente: `fa87792` (menus/grade da Home — Vibe: MainActivity + HomeSheetView + AppsSheetPage), `0995501` (Home v2), `089b393` (hairline S2 + BackdropUtil + DYNBAR_PORT_MAP), `c489557` (patch do volume — AGY). Os 3 arquivos novos de `ui/` estão neles: HomeSheetView/AppsSheetPage no lote de menus, BackdropUtil no S2.
+- Sobrou no working tree 1 hunk em `ui/HomeSheetView.java` (foco interno no `close()` mesmo com `restoreFocus=false`): commitado isolado em `d19063a` (`fix(home)`), sem misturar com os lotes acima.
+
+## Verificação
+- `bash tools/dev/build.sh` no HEAD `d19063a`: **BUILD SUCCESSFUL**; APK **4.082.558 B · `d0844f5c8682417b016f7813009a1fdb5819e58e9d0b2ad635f47a6b27646f65`**.
+- Rótulo: `COMPILED`. Sem INSTALLED/DEVICE_VALIDATED — TV segue com `aa8e264e…`.
+
+## Pendências
+- Instalar/validar o APK `d0844f5c…` na TV (folha de menus: foco ao fechar com BACK/toque, grade e D-pad).
+- Protótipo dynbar segue com WIP não commitado (regra da pasta).
+
+---
+
 # REVIEW-FRESH-01 — revisão independente dos 3 arquivos novos + diff da MainActivity: 5 achados, 5 correções (Buffy, 05/12)
 
 ## Achados (leitura de código, sem device)
