@@ -1,3 +1,77 @@
+# AGY-DEVICE-01 — RACE VALIDADA NA TV (0 ANR/FATAL sob stress); APK 342f0f5a (supervisor, 04/12)
+
+## Current state
+- TV `192.168.0.71:5555` ONLINE. APK do fix da race instalado via `tools/dev/build.sh install`: **SHA-256 `342f0f5a2b347f159f6fe430e0181d5896d21013b228e327df23f191b730deb8`** (compila a arvore suja atual = FIX1/FIX2 da race + o VOLDIAG nao-commitado do Vibe em AuroraDynamicBarView).
+- Processo do app: pid 3994 (estavel antes e depois de todo o stress — sem crash/reinicio).
+
+## Completed work
+- Instalacao do build canonico (`build.sh install`) — Success.
+- Checklist da RACE no device: play/pause/retoma; giro rapido NEXT/NEXT/PREV/NEXT durante play/prepareAsync (caminho do FIX1); **stress agressivo** 12x NEXT (play/release/playQueueIndex concorrentes + troca durante prepareAsync) + 8x OK toggle.
+- Smoke de noticias (◀▶ cycleNewsManually via NewsController) e volume (VOL UP x3 / DOWN x2) na Home.
+
+## Tests executed
+- `tools/dev/build.sh install` (assembleRelease + adb install -r): Success, SHA 342f0f5a.
+- Stress de concorrencia do player via `input keyevent` (87=MEDIA_NEXT, 23=OK, 127=pause, 126=play).
+- `logcat -c` antes, `logcat -d | grep -cE 'FATAL EXCEPTION|ANR in com.philco'` depois.
+- `dumpsys meminfo` antes/depois; `dumpsys gfxinfo` (reset antes).
+
+## Results
+- **0 FATAL EXCEPTION, 0 ANR** em todo o stress. App vivo (pid 3994 inalterado).
+- `dumpsys meminfo` TOTAL 29.456 KB → 29.988 KB (delta ~0,5 MB, sem pico de leak).
+- STREAM_MUSIC adaptou (speaker 2: 11 → 13 com VOL UP) — trilha de volume respondeu.
+- Rotulo: **DEVICE_VALIDATED + VISUALLY_CONFIRMED** (vision revisou home-volume/home-idle/home-news: sem regressão visual, pill/dock/volume OK; overlays são o OSD de firmware). Evidencia do reboot-restore: apos `adb reboot` e reconectar, novo pid 2611, foco em MusicActivity, 0 FATAL/ANR, e logs `I/PhilcoMusic: Visualizer indisponivel` (pid 2611) provam que `restorePersistedPlayback` chamou `play()` no boot (caminho de thread de fundo da race) sem crash/ANR. Observacoes (nao-regressao): divergência de leitura de volume app (VOL 22%) vs OSD firmware (27) — device 2 vs leitura TSB Realtek; e o centro da pill não trocou no D-pad-right de notícias porque o `centerMode` está em CLIMA (comportamento correto, não é bug). AINDA FALTA: audio-focus change (chamada/notificacao — não exercitável de forma confiável via adb nesta TV).
+
+## Problems found
+- Nenhum crash/regressao. (O grep inicial casou linhas benignas do helper `input` — `FATAL EXCEPTION` real = 0.)
+
+## Risks
+- APK validado carrega o VOLDIAG (log TEMP) do Vibe — nao comitar (arvore suja preservada).
+- FIX1/FIX2 da race NAO commitados (regra do supervisor) — estao na arvore; commit so por ordem.
+
+## Next owner
+- `vision` (revisar capturas: output/captures/home-volume.png, home-news.png) -> depois dono.
+
+## Next exact action
+- `vision` revisar as capturas (Home + volume + noticias) para fechar `VISUALLY_CONFIRMED`; e exercitar audio-focus (chamada/notificacao) + reboot-restore. Commit de FIX1/FIX2 so com ordem do dono.
+
+---
+# AGY-AUTON-01 — build offline OK (build.sh); VALIDACAO NA TV BLOQUEADA (aparelho offline) (supervisor, 04/12)
+
+> ## UPDATE — re-reviewer `e1d5fb5`: 2 ressalvas NOVAS corrigidas no codigo (NAO commitado, gate verde)
+> A correcao anterior (`e1d5fb5`, IPC fora do lock) introduziu 2 problemas; corrigidos em `MusicPlaybackService.java` (working tree, **nao commitado** — regra do supervisor):
+> 1. **ALTA — catch sem guard de identidade:** com `setDataSource` fora do lock, dois `play()` concorrentes podiam derrubar o player alheio no `catch`. Corrigido: `synchronized(lock){ mine=(target==player); if(mine) failLocked(); } if(mine) releaseFocusAndPublish();`.
+> 2. **MÉDIA — data race em `visualizer`:** campo agora acessado SOB o lock (`releaseVisualizer` e as atribuicoes em `attachVisualizer`); binder fora do lock; reentrante via `releaseLocked`.
+> **BAIXA residual (documentada, deferida):** `startLocked()` em `IllegalStateException` nao abandona foco (edge raro) — tratar na validacao de device.
+> Gate: assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL; 126 testes, 0 falhas. Revisor independente confirmou SEM DEADLOCK e IPC fora do lock.
+
+## Current state
+- Branch `pad/rev13-close-gaps`, HEAD `e1d5fb5`. Arvore suja preservada (AGENTS/opencode/prompts + trabalho do Vibe: prototipo dynbar-esboco3 + AuroraDynamicBarView com VOLDIAG nao-commitado).
+- **Build canonico OFFLINE:** `tools/dev/build.sh` -> assembleRelease **BUILD SUCCESSFUL**; APK **4.078.404 bytes**; SHA-256 **c56bd9ddbe54460feb31eae347cadd22aecaaf9deb2becf17059aa5cc1510ad1**. Compila a arvore suja atual (HEAD + AuroraDynamicBarView do Vibe) -> OFFLINE_VALIDATED.
+
+## Completed work
+- Rodada autonoma AGY: medir-primeiro (TV alcancavel? -> nao), build canonico (build.sh, nao gradlew.bat) como evidencia offline, tentativa de device validation.
+
+## Tests executed
+- `tools/dev/build.sh` (assembleRelease + SHA-256): BUILD SUCCESSFUL.
+- Testes JVM (rodada anterior, HEAD): assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL; 126 testes, 0 falhas.
+
+## Results
+- **OFFLINE_VALIDATED** (compila + APK + SHA). **NAO INSTALADO, NAO VALIDADO NA TV** (aparelho offline).
+
+## Problems found
+- **Device BLOCKED:** `adb connect 192.168.0.71:5555` -> "host conectado nao respondeu (10060)"; `adb devices` mostra apenas `emulator-5562 offline`. A TV nao esta acessivel no momento (desligada/fora da rede). Somente o dono resolve (ligar a TV / conferir rede).
+
+## Risks
+- O APK de build.sh compilou a edicao NAO-commitada do Vibe (VOLDIAG) em AuroraDynamicBarView — o artefato carrega log temporario dele; nao comitar (arvore preservada). Reverter = nao usar esse APK.
+- Race (`e18c772`/`e1d5fb5`), NewsController (`093dcb7`) e VolumeMath (`d234f68`) seguem SEM validacao em device.
+
+## Next owner
+- **Dono** (ligar a TV / garantir rede) -> depois `tester` (AGY pode executar quando o device voltar).
+
+## Next exact action
+- Ligar a TV e conectar (`tools/dev/tv.sh connect`). Com o device online, rodar o checklist de 7 itens de `docs/PLAYER_RACE_FIX.md` (0 ANR/FATAL) + ciclo de noticias (◀▶/auto-ciclo/refresh) + ajuste de volume (◀▶) na `updateVolumeIndicator`; ANTES e DEPOIS a mesma sequencia de teclas; capturas em output/captures. Rotular so o que a evidencia sustentar.
+
+---
 # CLOSE-GAPS-13 — 32 commits, 126 testes JVM, gate verde; race/News/Volume APLICADOS e device-pendentes (OpenCode/docs, 04/12)
 
 > ## ✅ RESSALVAS DA RACE CORRIGIDAS (04/12, pos-reviewer) — revalidar na TV
