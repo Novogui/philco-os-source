@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "default_agent": "nemotron-ultra",
   "permission": {
     "doom_loop": "allow",
     "external_directory": "allow",
@@ -78,8 +79,8 @@
     },
     "nemotron-ultra-fallback-5": {
       "mode": "primary",
-      "description": "Supervisor FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
-      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "description": "Supervisor FALLBACK 5 (Nemotron 3 Ultra 550B via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
       "variant": "high",
       "color": "accent",
       "prompt": "{file:./prompts/nemotron-ultra.md}"
@@ -162,8 +163,8 @@
     },
     "reviewer-fallback-5": {
       "mode": "all",
-      "description": "Revisor FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
-      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "description": "Revisor FALLBACK 5 (Nemotron 3 Ultra 550B via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
       "variant": "high",
       "color": "warning",
       "prompt": "{file:./prompts/reviewer.md}",
@@ -258,8 +259,8 @@
     },
     "architect-fallback-5": {
       "mode": "all",
-      "description": "Arquiteto FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
-      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "description": "Arquiteto FALLBACK 5 (Nemotron 3 Ultra 550B via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
       "variant": "high",
       "color": "info",
       "prompt": "{file:./prompts/architect.md}",
@@ -354,8 +355,8 @@
     },
     "tester-fallback-5": {
       "mode": "all",
-      "description": "Tester FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
-      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "description": "Tester FALLBACK 5 (Nemotron 3 Ultra 550B via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
       "variant": "high",
       "color": "success",
       "prompt": "{file:./prompts/tester.md}",
@@ -403,8 +404,8 @@
     },
     "vision-fallback-1": {
       "mode": "all",
-      "description": "Vision FALLBACK 1 (Nemotron 3 Ultra 550B via NVIDIA, visão nativa, variant high): use se o anterior esgotar",
-      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "description": "Vision FALLBACK 1 (Nemotron 3 Ultra 550B via Kilo, visão nativa, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
       "variant": "high",
       "color": "secondary",
       "prompt": "{file:./prompts/vision.md}",
@@ -549,8 +550,8 @@
     },
     "docs-fallback-5": {
       "mode": "all",
-      "description": "Docs FALLBACK 5 (Nemotron 3 Ultra 550B via NVIDIA, variant high): use se o anterior esgotar",
-      "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+      "description": "Docs FALLBACK 5 (Nemotron 3 Ultra 550B via Kilo, variant high): use se o anterior esgotar",
+      "model": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
       "variant": "high",
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
