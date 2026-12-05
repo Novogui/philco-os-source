@@ -120,7 +120,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
                 boolean failed = false;
                 synchronized (lock) {
                     if (mp != player) return;
-                    if (focus == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) startLocked();
+                    if (focus == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { if (!startLocked()) failed = true; }
                     else { failLocked(); failed = true; }
                 }
                 if (failed) releaseFocusAndPublish(); else publishAfter();
@@ -176,13 +176,13 @@ public final class MusicPlaybackService extends Service implements AudioManager.
         // [review] requestAudioFocus e IPC: fora do lock.
         int focus = audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
         if (focus != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return;
-        boolean startIt = false;
+        boolean startIt = false, failed = false;
         synchronized (lock) {
             resumeOnGain = false;
             if (player != null) player.setVolume(1f, 1f); // clear any transient duck before an explicit resume
-            if (prepared && player != null && !player.isPlaying()) { startLocked(); startIt = true; }
+            if (prepared && player != null && !player.isPlaying()) { if (!startLocked()) failed = true; else startIt = true; }
         }
-        if (startIt) publishAfter();
+        if (failed) releaseFocusAndPublish(); else if (startIt) publishAfter();
     }
     public void stop() {
         synchronized (lock) { releaseLocked(); status = PlaybackState.Status.STOPPED; }
@@ -416,14 +416,15 @@ public final class MusicPlaybackService extends Service implements AudioManager.
     public PlaybackState getState() { return snapshotState(); }
 
     // ---- internos: ASSUMEM o lock ja adquirido (reentrantes entre si) ----
-    private void startLocked() {
+    private boolean startLocked() {
         try {
             if (prepared && player != null) {
                 player.setVolume(1f, 1f);
                 player.start();
                 status = PlaybackState.Status.PLAYING;
             }
-        } catch (IllegalStateException e) { failLocked(); }
+            return true;
+        } catch (IllegalStateException e) { failLocked(); return false; }
     }
     private void failLocked() { releaseLocked(); status = PlaybackState.Status.ERROR; }
     private void releaseLocked() {
@@ -481,10 +482,10 @@ public final class MusicPlaybackService extends Service implements AudioManager.
         return true;
     }
     @Override public void onAudioFocusChange(int change) {
-        boolean startIt = false, duck = false, pause = false;
+        boolean startIt = false, duck = false, pause = false, focusFail = false;
         synchronized (lock) {
             if (change == AudioManager.AUDIOFOCUS_GAIN) {
-                if (resumeOnGain) { startLocked(); startIt = true; }
+                if (resumeOnGain) { if (!startLocked()) focusFail = true; else startIt = true; }
                 resumeOnGain = false;
                 if (player != null) player.setVolume(1f, 1f);
             } else if (change == AudioManager.AUDIOFOCUS_LOSS) {
@@ -498,7 +499,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
                 player.setVolume(.2f, .2f);
             }
         }
-        if (startIt || pause) publishAfter();
+        if (focusFail) releaseFocusAndPublish(); else if (startIt || pause) publishAfter();
     }
     @Override public void onDestroy() {
         synchronized (lock) { releaseLocked(); }
