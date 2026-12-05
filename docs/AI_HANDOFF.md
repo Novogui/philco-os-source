@@ -1,3 +1,12 @@
+# AGY-RACE-CLOSED — correções ALTA/MÉDIA/BAIXA da race commitadas, validadas na TV; próximos lotes (supervisor, 04/12)
+
+> A correção da RAÇA do `MusicPlaybackService` está COMPLETA e publicada:
+> - `477c409` — catch com guarda `target==player` (ALTA) + `visualizer` sob lock (MÉDIA); DEVICE_VALIDATED + VISUALLY_CONFIRMED (stress 12×NEXT+8×OK, reboot-restore play() no boot, 0 FATAL/ANR, meminfo estável, vision sem regressão).
+> - `c493e31` — `startLocked()` retorna boolean; `onPrepared`/`resume`/`onAudioFocusChange` abandonam foco na falha (BAIXA residual); revalidado na TV (stress 8×NEXT+6×OK+reboot, 0 FATAL/ANR, pid 2606 estável). Gate JVM 126 testes.
+> AINDA NÃO VERIFICADO: audio-focus change ponta-a-ponta (chamada/notificação) — não exercitável de forma confiável via adb nesta TV.
+> Branch `pad/rev13-close-gaps`, HEAD `c493e31`. Árvore (exceto trabalho de outros agentes) limpa no que é do app principal.
+
+---
 # AGY-DEVICE-01 — RACE VALIDADA NA TV (0 ANR/FATAL sob stress); APK 342f0f5a (supervisor, 04/12)
 
 ## Current state
