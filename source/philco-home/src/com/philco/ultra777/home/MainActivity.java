@@ -603,6 +603,14 @@ public class MainActivity extends Activity {
                         backdrop = new AuroraBackdropView(this);
                 root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
 
+        // [home2] véu superior: garante contraste do relógio e da barra sobre wallpapers claros.
+        GradientDrawable scrimBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x66000000, 0x00000000});
+        View topScrim = new View(this);
+        topScrim.setBackgroundDrawable(scrimBg);
+        root.addView(topScrim, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(230), Gravity.TOP));
+
                 LinearLayout content = new LinearLayout(this);
                 homeContent = content;
                 content.setOrientation(LinearLayout.VERTICAL);
@@ -713,8 +721,7 @@ public class MainActivity extends Activity {
                 timeBlock.setOrientation(LinearLayout.VERTICAL);
                 timeBlock.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
                 timeBlock.setFocusable(false);
-                timeBlock.setPadding(dp(40), dp(20), dp(22), dp(18));
-                timeBlock.setBackgroundDrawable(homeGlassBackground(false, 34));
+                timeBlock.setPadding(dp(40), dp(14), dp(22), dp(18));
                 // Card de horario plano: sem tilt, perspectiva ou camera distance.
                 // O relogio usa o peso Light (traco visivel a 100sp); o Thin ficava
                 // fino demais ao lado do vidro mais escuro. Sombra curta apenas para
@@ -785,6 +792,9 @@ public class MainActivity extends Activity {
         weatherCard.setVisibility(View.GONE);
 
         nowPlayingBar = createNowPlayingBar();
+        // [home2] o card de musica sai da direita; a Aurora Bar ja carrega o transporte
+        // e o progresso (hairline) — duas superficies para a mesma faixa era redundante.
+        nowPlayingBar.setVisibility(View.GONE);
         LinearLayout.LayoutParams nowPlayingParams = new LinearLayout.LayoutParams(dp(392), dp(78));
         nowPlayingParams.topMargin = dp(28);
         nowPlayingParams.gravity = Gravity.RIGHT;
@@ -806,17 +816,9 @@ public class MainActivity extends Activity {
         right.addView(newsStrip, newsParams);
         newsStrip.setVisibility(SHOW_NEWS_STRIP ? View.VISIBLE : View.GONE);
 
-        brandView = text("PHILCO  /  ULTRA 777", 13, 0xDDEEF2FF,
-                Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        brandView.setAllCaps(true);
-        brandView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        LinearLayout brandRow = new LinearLayout(this);
-        brandRow.setOrientation(LinearLayout.HORIZONTAL);
-        brandRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        brandRow.addView(brandView, wrap());
-        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(-1, -2);
-        brandParams.bottomMargin = dp(10);
-        content.addView(brandRow, brandParams);
+        // [home2] linha "PHILCO / ULTRA 777 · <FONTE> ATIVA" removida: a fonte vive na
+        // barra (modo Fonte) e o texto era so clutter no canto. brandView fica null e
+        // updateSourceIndicator() sai cedo sem ele.
         // Legenda da navibar: nome do tile em foco, branco com contorno preto,
         // centralizado logo acima da capsula do dock ("no topo, em cima no meio").
         dockCaptionView = new DockCaptionView(this);
