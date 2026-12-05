@@ -3249,3 +3249,14 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 
 - Investigacao da observacao do `vision` (legenda `Musica` com foco no YouTube): `uiautomator dump` na TV mostra no focado `desc='SmartTube. YouTube'` e a legenda acima do dock `text='SmartTube' bounds=[602,522][677,540]` — ou seja, a legenda acompanha corretamente o tile focado. O `Musica` que o vision viu é outro tile do proprio dock. Sem bug, sem mudanca de codigo.
 - EVIDENCIA extra do device (fonte Realtek): os tiles do dock exibem `TV aberta`/`TV a cabo`/`AV`/`HDMI 1`/`HDMI 2` — esses rotulos vem de `SourceMapper.label()`; e o status do canto inferior passou de `HDMI 1 ATIVA` para `AV ATIVA` entre capturas, provando que a troca de fonte real da TV esta sendo refletida pelo caminho refatorado.
+
+---
+
+# AGY-AUDIOLABELS-01 - extracao do AudioLabels (rotulo da saida de audio) + commit via worktree limpa (supervisor, 04/12)
+
+- `AudioLabels.java` (novo, `home/util`): `label(boolean bluetoothA2dpOn, boolean wiredHeadsetOn)` -> Bluetooth / Fone de ouvido / Alto-falante da TV. Java puro, testavel.
+- `AudioLabelsTest.java` (novo, 3 testes): prioridade do Bluetooth, fone sem bluetooth, default alto-falante da TV.
+- `MainActivity.audioOutputLabel()` delega; `if (audio == null)` ganhou chaves (lint SuspiciousIndentation). Comportamento identico.
+- Gate (worktree LIMPA do HEAD + lote): assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL, 133 testes, 0 falhas (130 + 3 novos).
+- METODO: o commit foi feito a partir da worktree limpa porque o `MainActivity` da arvore de trabalho esta misturado com WIP nao-commitado de outro agente (`showQuickControls`/`HomeSheetView`/`AppsSheetPage`) — commitar pela arvore levaria o WIP alheio. Branch avancada com `update-ref`; arvore principal intacta.
+- Pendente: rebuild + install na TV do APK com este lote (roda em worktree limpa tambem).

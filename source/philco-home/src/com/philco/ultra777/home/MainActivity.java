@@ -106,6 +106,7 @@ import java.util.TimeZone;
 
 import javax.net.ssl.HttpsURLConnection;
 import com.philco.ultra777.home.source.SourceMapper;
+import com.philco.ultra777.home.util.AudioLabels;
 
 /** Lightweight, foreground-only TV home screen for the Realtek RTD298x platform. */
 public class MainActivity extends Activity {
@@ -1102,10 +1103,8 @@ public class MainActivity extends Activity {
     private String audioOutputLabel() {
         try {
             AudioManager audio = (AudioManager)getSystemService(Context.AUDIO_SERVICE);
-            if (audio == null) return "Alto-falante";
-            if (audio.isBluetoothA2dpOn()) return "Bluetooth";
-            if (audio.isWiredHeadsetOn()) return "Fone de ouvido";
-            return "Alto-falante da TV";
+            if (audio == null) { return "Alto-falante"; }
+                        return AudioLabels.label(audio.isBluetoothA2dpOn(), audio.isWiredHeadsetOn());
         } catch (Throwable t) {
             return "Alto-falante";
         }
