@@ -56,7 +56,7 @@ flowchart TD
 | 2 | `reviewer-fallback-2` | ERNIE 5.5 Flash | OpenRouter | high |
 | 3 | `reviewer-fallback-3` | Inkling 2 Small | NVIDIA | max |
 | 4 | `reviewer-fallback-4` | MiniMax M3.1 Flash | NVIDIA | thinking |
-| 5 | `reviewer-fallback-5` | Nemotron 3 Ultra 550B | NVIDIA | high |
+| 5 | `reviewer-fallback-5` | Nemotron 3 Ultra 550B | Kilo Code | high |
 | 6 | `reviewer-fallback-6` | Nemotron 3.5 Super VL | OpenCode | high |
 | 7 | `reviewer-fallback-7` | Nemotron 3.5 Lightning | Kilo Code | high |
 

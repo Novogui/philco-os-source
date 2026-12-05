@@ -18,7 +18,7 @@
 | **Fallback 2** | ERNIE 5.5 Flash | OpenRouter | `openrouter/baidu/ernie-5.5-flash-preview:free` (variant: high) | Quota ERNIE (Kilo) esgotada |
 | **Fallback 3** | Inkling 2 Small | NVIDIA | `nvidia/thinkingmachines/inkling-2-small` (variant: max) | Quota ERNIE esgotada |
 | **Fallback 4** | MiniMax M3.1 Flash | NVIDIA | `nvidia/minimaxai/minimax-m3.1-flash` (variant: thinking) | Quota Inkling esgotada |
-| **Fallback 5** | Nemotron 3 Ultra 550B | NVIDIA | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (variant: high) | Quota MiniMax esgotada |
+| **Fallback 5** | Nemotron 3 Ultra 550B | Kilo Code | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` (variant: high) | Quota MiniMax esgotada |
 | **Fallback 6** | Nemotron 3.5 Super VL | OpenCode | `opencode/nemotron-3.5-super-vl-free` (variant: high) | Quota Nemotron 3 Ultra esgotada |
 | **Fallback 7** | Nemotron 3.5 Lightning | Kilo Code | `kilo/nvidia/nemotron-3.5-lightning:free` (variant: high) | Último recurso |
 

@@ -3252,11 +3252,10 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 
 ---
 
-# AGY-AUDIOLABELS-01 - extracao do AudioLabels (rotulo da saida de audio) + commit via worktree limpa (supervisor, 04/12)
+# AGY-PORTAR-LAUNCHER-03 - APK do lote AudioLabels instalado e validado na TV (supervisor, 04/12)
 
-- `AudioLabels.java` (novo, `home/util`): `label(boolean bluetoothA2dpOn, boolean wiredHeadsetOn)` -> Bluetooth / Fone de ouvido / Alto-falante da TV. Java puro, testavel.
-- `AudioLabelsTest.java` (novo, 3 testes): prioridade do Bluetooth, fone sem bluetooth, default alto-falante da TV.
-- `MainActivity.audioOutputLabel()` delega; `if (audio == null)` ganhou chaves (lint SuspiciousIndentation). Comportamento identico.
-- Gate (worktree LIMPA do HEAD + lote): assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL, 133 testes, 0 falhas (130 + 3 novos).
-- METODO: o commit foi feito a partir da worktree limpa porque o `MainActivity` da arvore de trabalho esta misturado com WIP nao-commitado de outro agente (`showQuickControls`/`HomeSheetView`/`AppsSheetPage`) — commitar pela arvore levaria o WIP alheio. Branch avancada com `update-ref`; arvore principal intacta.
-- Pendente: rebuild + install na TV do APK com este lote (roda em worktree limpa tambem).
+- APK release 4.078.377 bytes, SHA-256 `6fdd380b77bd89c12e71502471dad7f0f163f1b88be385398b31212a38c7a6a6`, buildado da worktree LIMPA do HEAD `fc3e1b4` (AudioLabels) e instalado via `tools/dev/build.sh install`.
+- TV (192.168.0.71:5555): novo pid 3980 (reinicio pelo install), 0 FATAL / 0 ANR, Home renderiza normalmente (pill com NOTICIAS 2/8, dock com 8 tiles e foco visivel, `PHILCO / ULTRA 777 · HDMI 1 ATIVA`).
+- Armadilha de ambiente registrada: `mergeReleaseJavaResource` falhou com `AccessDeniedException` no TEMP do Windows porque o DAEMON do Gradle estava com ambiente de outro build; `gradlew --stop` + rebuild resolveu.
+- RESSALVA honesta: o rotulo de saida de audio (`audioOutputLabel` -> `AudioLabels.label`) alimenta a Dynamic Bar (submenu), e NAO aparece na arvore de acessibilidade da Home — a confirmacao visual do rotulo ficou pendente (dump do submenu em captura). A logica esta coberta pelos 3 testes JVM + gate 133 testes.
+- Arvore de trabalho do repo: VERMELHA por refactor em andamento de outro agente (HomeSheetView/AppsSheetPage + MainActivity) — nao tocado, nao commitado; meus lotes seguem commitados pela worktree limpa.
