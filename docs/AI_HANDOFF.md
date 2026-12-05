@@ -1,3 +1,62 @@
+# DBAR-VOLTWEEN-01 — auditoria do supervisor + patch aplicado (04/12 22:1x-22:3x)
+
+## Current state
+- Branch `pad/rev13-close-gaps`, **HEAD `d4a8e54`** (`d4a8e5482b494921af6481ecdd6de4606487afd2`, lido em `.git/refs/heads/pad/rev13-close-gaps`).
+- **Patch do `volTickRunnable` APLICADO (nao commitado)** em `AuroraDynamicBarView.java` — ver Completed work.
+- APK versionCode **7778** / versionName `1.0.0-ultra777`; o unico APK release em disco e **PRÉ-patch**: 4.079.192 bytes, SHA-256 `62b4ae673022f9737f2b9ce7a01425554cfa9329e999b98620c79d243f13b344`, mtime 22:06 (build `d4a8e54`, 44/45 UP-TO-DATE). **Nenhum APK novo** — build pos-patch BLOCKED.
+- Device: TV `192.168.0.71:5555` **fora do adb** (`adb devices` mostra so `emulator-5562 offline`) e em uso pelo dono. Nada instalado, nenhuma tecla injetada, nenhuma captura nova.
+
+## Completed work
+- Auditoria independente do relatorio da sessao Vibe (DBAR-VOLTWEEN-01): fix `1a2e428` confirmado no fonte (`volT.set(from)` no 1o uso + limiar removido), `git diff` do arquivo vs HEAD vazio, `Log.d("VOLDIAG")` = 0 chamadas (so nota historica :1492-1497).
+- **Causa raiz retificada:** `git show 640e3fc` mostra que o guard testava `volT == null` ANTES de criar o Tween (`volT = new Tween()` vinha depois do `return`) — o ramo animado era inalcancavel em 100% dos casos; o limiar de 2 dp era bloqueio secundario (curto-circuito). O texto do commit `1a2e428` ("o limiar 2dp o tornava dead code") esta errado na atribuicao; o fix continua correto e e mantido.
+- 1 defeito novo (MEDIA) achado e **CORRIGIDO**: `volTickRunnable` reatribuido sem `removeCallbacks` — patch aplicado no working tree (`:1517` `removeCallbacks` antes de recriar; `:969` cancelamento em `onDetachedFromWindow`); comentario da causa raiz retificado (`:1494-1502`). Nao commitado.
+- **ARVORE VERMELHA por WIP de terceiro (22:26):** `src/source/SourceMapper.java` com `package .source;` (invalido) + teste idem + `MainActivity:109` importando pacote que sumiu -> `compileReleaseJavaWithJavac` FAILED (3 erros) e `compileDebugJavaWithJavac` FAILED -> build/test/lint bloqueados (`output/logs/patch-vol-build*.log`, `patch-vol-test-rerun.log`, `patch-vol-lint.log`). Nao corrigido por mim (migracao de outra sessao). **Estado atual divergiu:** SourceMapper voltou ao pacote canonico com `package com.philco.ultra777.home.source;` e `MainActivity` importa na `:108` — build/test seguem NAO verificados.
+- Build/test/lint de `d4a8e54` (pre-patch) conferidos nos logs.
+
+## Files modified
+- `docs/`: `docs/RESPOSTAS_AGENTES.md` (posts AGY 22:1x e 22:3x), `docs/AI_TEST_RESULTS.md` (entrada DBAR-VOLTWEEN-01/RACE-CLOSED), `docs/AI_HANDOFF.md` (esta entrada).
+- Codigo (patch, **nao commitado**): `source/philco-home/src/com/philco/ultra777/home/AuroraDynamicBarView.java` — 3 pontos (`:969`, `:1494-1502`, `:1517`).
+
+## Tests executed
+- `tools/dev/build.sh` em `d4a8e54` -> `BUILD SUCCESSFUL in 3s`, APK 4.079.192 bytes, SHA-256 `62b4ae67...` (`output/logs/build-d4a8e54.log`). **Pre-patch, mtime 22:06 (stale).**
+- `lintDebug` em `d4a8e54` (pre-patch) -> `BUILD SUCCESSFUL in 11s`, 0 `NewApi`/`error` (`output/logs/lint-d4a8e54.log`); `testDebugUnitTest` rerun -> `BUILD SUCCESSFUL in 11s` (`output/logs/test-rerun-d4a8e54.log`).
+- **Pos-patch (arvore vermelha):** `output/logs/patch-vol-build.log` -> `BUILD FAILED in 4s` (`compileReleaseJavaWithJavac FAILED`, 3 erros de `MainActivity` :109/:1074/:2083); `output/logs/patch-vol-build-after-move.log` -> `BUILD FAILED` (`src/source/SourceMapper.java:1: error: <identifier> expected`); `output/logs/patch-vol-test-rerun.log` -> `BUILD FAILED`; `output/logs/patch-vol-lint.log` -> `BUILD FAILED`. Existe tambem `output/logs/patch-vol-lint-xcompile.log` com `BUILD SUCCESSFUL in 10s` (ordem nao comprovada).
+- **Compilacao isolada do arquivo patcheado:** `javac` do toolchain vs `android-35/android.jar` + R.jar, sourcepath `src` -> `EXIT=0`, 30 `.class` (`output/logs/patch-vol-javac-isolated.log`, binario/UTF-16). SHA-256 do arquivo testado: `b01e39d6a1a5a77274450b2d12fb49bed1c04491bd48a0d8e9c796f79d1a2623` (reportado; nao recalculado sem shell).
+- **128 testes / 17 suites / 0 failures / 0 errors / 0 skipped — CONFIRMADO** lendo os 17 XML em `source/philco-home/build/test-results/testDebugUnitTest/` (timestamps `2026-12-05T01:10:09/10Z` = 22:10 local; vale para a arvore PRE-patch, nao para o patch das 22:2x).
+- Nenhum teste de device nesta rodada.
+
+## Results
+- **Build pos-patch: BLOCKED (4 PASS / 1 FAIL / 2 BLOCKED):**
+  1. PASS — causa raiz do Tween identificada (`git show 640e3fc`: guard `volT == null` antes da criacao) — ANALYZED; e retificada no comentario do codigo.
+  2. PASS — patch aplicado nas 3 partes (`:969`, `:1494-1502`, `:1517`), verificado por leitura.
+  3. PASS — compilacao isolada do arquivo: `EXIT=0`, 30 classes — **COMPILED (parcial, arquivo isolado)**.
+  4. PASS — 128 testes / 17 suites / 0/0/0 confirmados nos XML de 22:10 (PRE-patch).
+  5. FAIL — `compileReleaseJavaWithJavac`/`assembleRelease` FAILED por WIP de terceiro (SourceMapper).
+  6. BLOCKED — testes e lint na arvore combinada (mesmo `compileDebugJavaWithJavac` FAILED; 1 log de lintDebug SUCCESSFUL sem ordem comprovada).
+  7. BLOCKED — device: TV fora do adb e em uso pelo dono; nada instalado.
+- APK release existente `62b4ae67...` (mtime 22:06) e **pre-patch/stale**; nenhum APK novo produzido. Rotulo maximo: `COMPILED` parcial — nunca `DEVICE_VALIDATED`.
+
+## Problems found
+- **ARVORE VERMELHA por WIP de terceiro:** `src/source/SourceMapper.java` (untracked) com `package .source;` + teste idem + `MainActivity:109` importando pacote removido -> 3 erros de compilacao. Estado atual divergiu (arquivo esta no pacote canonico e o import mudou para `:108`); build/test seguem NAO verificados.
+- `volTickRunnable` duplicava cadeia de ticks a cada ajuste concorrente — **corrigido** pelo patch (`removeCallbacks` + cancelamento no detach).
+- Atribuicao de causa errada na documentacao/commit (`1a2e428`, post 21:35): culpa ao limiar de 2 dp; o bloqueio fatal era `volT == null` antes da criacao do Tween.
+- Lacunas de evidencia: medicao VOLDIAG (80+ direct/0 go, ~30 fps), APK `cdd423d0...` e `342f0f5a...` sem artefato em disco; `cdd423d0...` nao esta em `output/builds/`. `docs/AI_TEST_RESULTS.md` nao tinha entrada RACE-CLOSED/DBAR-VOLTWEEN-01 (agora tem).
+- Divergencia de numeracao no relatorio do Vibe: `applySlider` real :1472-1518 (relatado :1438-1484), `onDetachedFromWindow` :957-975 (:936-954), `Tween` :244-268 (:240-264), `APPLE` :281 (:277).
+
+## Risks
+- WIP de terceiro no dex: `ui/BackdropUtil.java`, `ui/HomeSheetView.java` e `ui/AppsSheetPage.java` (untracked) entram no APK; build de 3 s com 44/45 UP-TO-DATE (nao from-scratch) — nao tratar como "build limpo de HEAD".
+- Migracao do source set em curso (`SourceMapper`/`MainActivity`): qualquer build pode falhar por mudanca de outro agente no meio da sessao — reconferir `git status` antes de buildar.
+- Patch do `volTickRunnable` nao commitado: convive com WIP de terceiro na mesma view (DBAR-PORT-01/S2 hairline) — coordenar via `docs/RESPOSTAS_AGENTES.md`.
+- Estado de device do dono: pref `volume_step` = 5 (antes 1) e possivel faixa pausada pelo toggle involuntario das ~20:46 — nao e estado do repo.
+
+## Next owner
+- Autor da migracao do source set (fechar `SourceMapper`: package + import + call sites) -> depois supervisor (`tools/dev/build.sh` + testes) -> `reviewer` (diff do patch); `vision`/device so com o dono liberando a TV.
+
+## Next exact action
+- Com a arvore verde: `tools/dev/build.sh` (release) + `testDebugUnitTest` + `lintDebug` sobre o patch nao commitado; se verde, `reviewer` revisa o diff de `AuroraDynamicBarView.java` (`:969`, `:1494-1502`, `:1517`). Device somente com a TV livre. Commit so por ordem do dono.
+
+---
+
 # DBAR-PORT-01 — Porte do Dynamic Bar para o launcher INICIADO; árvore mid-migração (supervisor, 04/12 22:0x)
 
 ## O que foi feito
@@ -5,13 +64,18 @@
 - `ui/BackdropUtil.java` **criado** (porte do blur da demo, API 19) — compila contra `android-19.jar`. Nada mais tocado; `AuroraDynamicBarView` intocado.
 - RESPOSTAS_AGENTES.md: postado `[AGY] DBAR-PORT-01` (anti-clobber declarado; pedir para quem edita a barra).
 
+## Progresso (04/12 22:15)
+- **S2 (hairline de música) — código PRONTO**: `AuroraDynamicBarView` ganhou `setProgress(float)` (fração 0..1, negativo esconde; early-return; zero alocação no draw; traco track 0x26FFFFFF + fill GOLD, stroke ROUND, 2dp, y = pill inferior −3dp). Compila limpo. **Falta cabear 1 linha** em `MainActivity` (onde `nowPlayingProgress` é atualizado, ~`:2391`) + build + TV.
+- Verificação de compilação de TODO o source (exceto arquivos da migração) via `javac --release 8` vs `android-19.jar`: **só os 3 erros do WIP alheio** (`com.philco.utra777.home.source.SourceMapper` com pacote errado vs import de MainActivity). Com shim local (package corrigido, NÃO commitado), **zero erros**.
+- BackdropUtil OK. RESPOSTAS postada (bloqueios da migração comunicados: typo `utra777` no SourceMapper + testes movidos para o main set sem junit).
+
 ## Bloqueios (não são meus)
-1. **Migração ao vivo do source set** (testes/debug-src movidos para `src/`, novo pacote `source/`, `ClockTrackProbe`, `MainActivity` com WIP de outro agente): `:assembleDebug` **FALHOU** (vermelho) no momento da checagem por `cannot find symbol` / `org.junit` — estado intermediário da migração, não um bug determinístico. NÃO corrigir "no braço"; aguardar o autor da migração terminar.
-2. **TV em uso** (telas do `com.tsb.tv.Tv_strategy`): sem install/injeção de teclas até o dono liberar.
-3. S2 (hairline) precisa de 1 linha em `MainActivity` (onde `nowPlayingProgress` é atualizado, ~`:2391`) — só após MainActivity estabilizar.
+1. **Migração ao vivo do source set** (outro agente/sessão): `:assembleDebug` **FALHA** hoje por (a) `SourceMapper.java` declara `package com.philco.utra777.home.source;` (typo) vs import de MainActivity; (b) testes/probes movidos para fora de `src/test|debug` sem ajuste de classpath/excludes (junit fora do app). Diagnóstico completo postado na RESPOSTAS; aguardo o autor corrigir ou me autorizar.
+2. **TV em uso** (telas do `com.tsb.tv.Tv_strategy` durante a noite; Vibe parou de tocar na TV ~20:50; o outro agente commitou 1a2e428 21:36): sem install/injeção de teclas até o dono liberar.
+3. Hairline: falta só o call site (1 linha) — pós-migração.
 
 ## Next exact action
-- Quando a migração do source set estiver verde: `:assembleDebug` → então **S2 (hairline de música)**: `setProgress(pos,dur,playing)` em `AuroraDynamicBarView` + 1 call site; medir na TV (tv.sh, com TV livre). S1 (backdrop) só com confirmação de wallpapers claros pelo dono. Ver `docs/DYNBAR_PORT_MAP.md`.
+- Quando a migração estiver verde: (1) `:assembleDebug`; (2) 1 linha em `MainActivity` chamando `setProgress(pos,dur,false? não: playing)` onde `nowPlayingProgress` é calculado (call site ~`:2391`), com early-return quando não há faixa (usar -1f); (3) TV livre → `tools/dev/build.sh install` + `tv.sh` para ver a hairline piscar no ritmo da faixa; (4) S1 (backdrop) só com confirmação de wallpapers claros pelo dono. Ver `docs/DYNBAR_PORT_MAP.md`.
 
 ---
 
@@ -3139,3 +3203,14 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 - Backup: `MainActivity.java.bak-srcctl-20261204-213405`.
 - NAO incluido no commit (trabalho de outro agente / fora de escopo): `home/ui/BackdropUtil.java` (untracked), arquivos do Vibe.
 - Pendente: validacao na TV do build com o launcher (source switching) - comportamento puro, preservado pelo gate.
+
+---
+
+# AGY-SOURCEMAPPER-02 - SourceMapper cobre glyph->fonte; sourceForGlyph delegado (supervisor, 04/12)
+
+- `SourceMapper.sourceForGlyph(int)`: espelha o switch que era privado na MainActivity (ANTENNA->27 TV aberta, RECEIVER->1 TV a cabo, RCA->5 AV, HDMI1->18, HDMI2->17, default 0). IDs de glifo documentados no javadoc (constantes package-private de TvGlyphView).
+- `MainActivity.sourceForGlyph(int)` delega a `SourceMapper.sourceForGlyph`; comportamento identico. `TvGlyphView` continua usado em 38 pontos (import permanece vivo).
+- +2 testes JVM (`fontePorGlifoConhecido`, `glifoDesconhecidoNaoTemFonte`) — total do SourceMapper: 4.
+- VERIFICACAO: worktree LIMPA do HEAD + este lote => assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL, 130 testes, 0 falhas. Testes do SourceMapper tambem rodados isolados via javac+JUnitCore (4/4 OK).
+- A arvore de trabalho esta VERMELHA por WIP de outro agente (`AppsSheetPage.java` e `HomeSheetView.java`, untracked, nao compilam) — nao tocados, nao commitados. Gate da arvore só fecha quando o Vibe fechar o WIP.
+- TV (192.168.0.71:5555) OFFLINE (ping sem rota) — install/validacao do device bloqueada; APK preparado a partir do HEAD+lote assim que a TV voltar.
