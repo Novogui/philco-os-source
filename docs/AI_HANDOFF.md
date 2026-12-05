@@ -1,4 +1,4 @@
-# DBAR-VOLTWEEN-01 — auditoria do supervisor + patch aplicado (04/12 22:1x-22:3x)
+# DBAR-VOLTWEEN-01 — auditoria do supervisor + patch FINAL do tick do volume (04/12 22:1x-22:4x)
 
 ## Current state
 - Branch `pad/rev13-close-gaps`, **HEAD `65694de`** (`65694de5418d2854b237ed95a2eec85986d58f0a`, "SourceMapper cobre glyph->fonte", 22:36 — um commit a frente de `d4a8e54`; lido em `.git/refs/heads/pad/rev13-close-gaps`).
@@ -8,7 +8,7 @@
 - Device: TV `192.168.0.71:5555` **voltou ao adb** (`adb devices` -> `192.168.0.71:5555 device`), mas **INTOCADA**: nenhum install, nenhuma tecla, nenhum screenshot. TV em uso pelo dono.
 
 ## Completed work
-- Auditoria independente do relatorio da sessao Vibe (DBAR-VOLTWEEN-01): fix `1a2e428` confirmado no fonte (`volT.set(from)` no 1o uso + limiar removido), `git diff` do arquivo vs HEAD vazio, `Log.d("VOLDIAG")` = 0 chamadas (so nota historica :1502-1511).
+- Auditoria independente do relatorio da sessao Vibe (DBAR-VOLTWEEN-01): fix `1a2e428` confirmado no fonte (`volT.set(from)` no 1o uso + limiar removido), `git diff` do arquivo vs HEAD **vazio na fase de auditoria** (hoje ele carrega o patch nao commitado), `Log.d("VOLDIAG")` = 0 chamadas (so nota historica :1502-1511).
 - **Causa raiz retificada:** `git show 640e3fc` mostra que o guard testava `volT == null` ANTES de criar o Tween (`volT = new Tween()` vinha depois do `return`) — o ramo animado era inalcancavel em 100% dos casos; o limiar de 2 dp (= 2 px, maior que os passos medidos de 1-3 pontos) era bloqueio secundario por curto-circuito. O texto do commit `1a2e428` ("o limiar 2dp o tornava dead code") esta errado na atribuicao; o fix continua correto e e mantido. Comentario do codigo ja retificado.
 - **Patch FINAL (nao commitado) — 3 pontos:** (1) `applySlider` cancela a cadeia ANTES de qualquer return (`if (volTickRunnable != null) { removeCallbacks(volTickRunnable); volTickRunnable = null; }` apos o guard `parent == null`); (2) caminho direto faz `if (volT != null) volT.set(to);` antes de `applySliderNow(...)`; (3) `onDetachedFromWindow` cancela + zera o campo.
 - **Prova antes/depois sem TV:** harness JVM `output/tmp/volchain/VolChainHarness2.java` -> `output/logs/volchain-harness-v2.log`: SEM FIX = 5/5 ticks por frame e o valor direto e sobrescrito (cen3); COM FIX = 1/1 e sem sobrescrita. v1 em `output/logs/volchain-harness.log` (fila 5 -> 1).
@@ -31,34 +31,37 @@
 - Nenhum teste de device nesta rodada (TV online mas intocada).
 
 ## Results
-- **Build pos-patch: BLOCKED (4 PASS / 1 FAIL / 2 BLOCKED):**
-  1. PASS — causa raiz do Tween identificada (`git show 640e3fc`: guard `volT == null` antes da criacao) — ANALYZED; e retificada no comentario do codigo.
-  2. PASS — patch aplicado nas 3 partes (`:969`, `:1494-1502`, `:1517`), verificado por leitura.
-  3. PASS — compilacao isolada do arquivo: `EXIT=0`, 30 classes — **COMPILED (parcial, arquivo isolado)**.
-  4. PASS — 128 testes / 17 suites / 0/0/0 confirmados nos XML de 22:10 (PRE-patch).
-  5. FAIL — `compileReleaseJavaWithJavac`/`assembleRelease` FAILED por WIP de terceiro (SourceMapper).
-  6. BLOCKED — testes e lint na arvore combinada (mesmo `compileDebugJavaWithJavac` FAILED; 1 log de lintDebug SUCCESSFUL sem ordem comprovada).
-  7. BLOCKED — device: TV fora do adb e em uso pelo dono; nada instalado.
-- APK release existente `62b4ae67...` (mtime 22:06) e **pre-patch/stale**; nenhum APK novo produzido. Rotulo maximo: `COMPILED` parcial — nunca `DEVICE_VALIDATED`.
+- **Build do projeto: FAIL (WIP de terceiro) — arquivo do patch: PASS isolado. Rotulo: `IMPLEMENTED`.**
+  1. PASS — causa raiz do Tween identificada (`git show 640e3fc`) e retificada no comentario — ANALYZED.
+  2. PASS — patch FINAL nas 3 partes (`:1478-1485`, `:1512-1517`, `:968-969`), verificado por leitura + `javap -c`.
+  3. PASS — harness JVM antes/depois: 5 -> 1 ticks/quadro (cen1/cen2) e fim da sobrescrita no caminho direto (cen3).
+  4. PASS — compilacao isolada: `EXIT=0`, 142 classes, `.class` sha256 `404b4fdb...` — IMPLEMENTED (nao COMPILED do projeto).
+  5. PASS — revisao independente APROVADO COM RESSALVAS (ressalvas ja aplicadas).
+  6. FAIL — `assembleRelease` com 23 erros, todos de WIP de menus de terceiro, 0 no meu arquivo (`patch-vol3-build.log`).
+  7. BLOCKED — `testDebugUnitTest`/`lintDebug` do projeto: nao rodam sem compilacao.
+  8. BLOCKED — device: TV online mas intocada (em uso pelo dono).
+- APK release em disco `62b4ae67...` (mtime 22:06) e **pre-patch/stale**; nenhum APK novo produzido.
 
 ## Problems found
-- **ARVORE VERMELHA por WIP de terceiro:** `src/source/SourceMapper.java` (untracked) com `package .source;` + teste idem + `MainActivity:109` importando pacote removido -> 3 erros de compilacao. Estado atual divergiu (arquivo esta no pacote canonico e o import mudou para `:108`); build/test seguem NAO verificados.
-- `volTickRunnable` duplicava cadeia de ticks a cada ajuste concorrente — **corrigido** pelo patch (`removeCallbacks` + cancelamento no detach).
-- Atribuicao de causa errada na documentacao/commit (`1a2e428`, post 21:35): culpa ao limiar de 2 dp; o bloqueio fatal era `volT == null` antes da criacao do Tween.
-- Lacunas de evidencia: medicao VOLDIAG (80+ direct/0 go, ~30 fps), APK `cdd423d0...` e `342f0f5a...` sem artefato em disco; `cdd423d0...` nao esta em `output/builds/`. `docs/AI_TEST_RESULTS.md` nao tinha entrada RACE-CLOSED/DBAR-VOLTWEEN-01 (agora tem).
-- Divergencia de numeracao no relatorio do Vibe: `applySlider` real :1472-1518 (relatado :1438-1484), `onDetachedFromWindow` :957-975 (:936-954), `Tween` :244-268 (:240-264), `APPLE` :281 (:277).
+- **Arvore de compilacao VERMELHA por WIP de menus de terceiro:** 23 erros no `assembleRelease`, todos fora do meu arquivo (20 em `MainActivity.java`, 1 em `HomeSheetView.java:61`, 2 em `AppsSheetPage.java:262/264`). `testDebugUnitTest`/`lintDebug` bloqueados por isso.
+- **Follow-up de medicao (device):** `post()` imediato no API 19 e mensagem imediata — suspeita de busy-wait do UI thread durante os ~140 ms do Tween (nao medido). Se confirmar, minimo = `postDelayed(volTickRunnable, 16L)`.
+- **Bloqueio de commit:** `AuroraDynamicBarView.java` mistura o meu patch com o WIP alheio do S2 hairline — commitar o arquivo misturaria os dois. Nada commitado.
+- Atribuicao de causa errada no texto do commit `1a2e428`/post 21:35 (limiar vs `volT == null`): corrigida no comentario do codigo e nos docs.
+- Lacunas de evidencia antigas: medicao VOLDIAG (80+ direct/0 go, ~30 fps), APK `cdd423d0...` e `342f0f5a...` sem artefato em disco.
+- Divergencia de numeracao no relatorio do Vibe (arquivo cresceu): `applySlider` real :1474-1535, `onDetachedFromWindow` :957-977, `Tween` :244-268, `APPLE` :281.
 
 ## Risks
-- WIP de terceiro no dex: `ui/BackdropUtil.java`, `ui/HomeSheetView.java` e `ui/AppsSheetPage.java` (untracked) entram no APK; build de 3 s com 44/45 UP-TO-DATE (nao from-scratch) — nao tratar como "build limpo de HEAD".
-- Migracao do source set em curso (`SourceMapper`/`MainActivity`): qualquer build pode falhar por mudanca de outro agente no meio da sessao — reconferir `git status` antes de buildar.
-- Patch do `volTickRunnable` nao commitado: convive com WIP de terceiro na mesma view (DBAR-PORT-01/S2 hairline) — coordenar via `docs/RESPOSTAS_AGENTES.md`.
+- WIP de menus de outra sessao (`MainActivity`, `HomeSheetView`, `AppsSheetPage`) mantem a arvore vermelha — qualquer build falha ate o autor fechar; reconferir `git status`/HEAD antes de buildar.
+- `AuroraDynamicBarView.java` tem meu patch + WIP alheio do S2 hairline no mesmo arquivo (ver bloqueio de commit).
+- Build de `d4a8e54` foi 44/45 UP-TO-DATE (nao from-scratch) e o APK em disco e stale — nao usar como validacao.
+- `post()` imediato pode virar busy-wait no KitKat (nao medido) — so a TV decide; correcao minima ja mapeada (`postDelayed(..., 16L)`).
 - Estado de device do dono: pref `volume_step` = 5 (antes 1) e possivel faixa pausada pelo toggle involuntario das ~20:46 — nao e estado do repo.
 
 ## Next owner
-- Autor da migracao do source set (fechar `SourceMapper`: package + import + call sites) -> depois supervisor (`tools/dev/build.sh` + testes) -> `reviewer` (diff do patch); `vision`/device so com o dono liberando a TV.
+- Autor do WIP de menus (fechar os 23 erros) -> supervisor (`tools/dev/build.sh` + `testDebugUnitTest` + `lintDebug` com o patch) -> `reviewer` (diff + harness); `vision`/device so com o dono liberando a TV.
 
 ## Next exact action
-- Com a arvore verde: `tools/dev/build.sh` (release) + `testDebugUnitTest` + `lintDebug` sobre o patch nao commitado; se verde, `reviewer` revisa o diff de `AuroraDynamicBarView.java` (`:969`, `:1494-1502`, `:1517`). Device somente com a TV livre. Commit so por ordem do dono.
+- Com a arvore verde: `tools/dev/build.sh` (release) + `testDebugUnitTest` + `lintDebug` sobre o patch nao commitado; se verde -> `INSTALLED`/device com o dono liberando, e medir o follow-up do `post()` (busy-wait) nos ~140 ms do Tween. Commit so por ordem do dono, separando o WIP de S2 (arquivo misto).
 
 ---
 
@@ -3229,3 +3232,13 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 - Screenshot: _evidence/home-srcmapper.png (708.992 bytes, 1280x720).
 - RESSALVA: a arvore de trabalho do repo esta VERMELHA por WIP nao-commitado de outro agente (MainActivity.java da arvore tem chamadas showQuickControls/HomeSheetView/AppsSheetPage que nao existem no HEAD). Por isso o APK foi buildado em worktree limpa do HEAD (= HEAD + meu lote, ja commitado). Gate do repo so fecha quando o outro agente commitar o WIP.
 - Pendente: revisao visual (ision) do screenshot para fechar VISUALLY_CONFIRMED.
+
+---
+
+# AGY-PORTAR-LAUNCHER-02 - VISUALLY_CONFIRMED na TV (Home do launcher portado) (supervisor, 04/12)
+
+- ision revisou _evidence/home-srcmapper-home.png: Home renderiza normalmente, SEM regressao visual. Pill Dynamic Bar no topo com gradiente de borda, card de NOTICIA 1/8 (scroll normal), dock na base com destaque de foco visivel, sem area vazia/preta indevida e sem overlay de firmware.
+- EVIDENCIA de que a refatoracao funciona no device: o canto inferior direito exibe `PHILCO / ULTRA 7777 · HDMI 1 ATIVA` — ou seja, o rotulo da fonte ativa sai de `SourceMapper.label()` (ID 18 -> `HDMI 1`) e renderiza correto na TV. `sourceForGlyph` tambem exercitado (dock realçando tile ativo).
+- OBSERVACAO (nao-regressao, pre-existente no HEAD): com o foco no tile do YouTube, a legenda acima do dock mostra `Musica` — possivel dessincronia do `dockCaptionView` (nao tocada por este lote; fica registrada como candidata a lote futuro).
+- Estado do device: processo `com.philco.utra777.home` pid 3490 (estavel, sem reinicio), 0 FATAL/0 ANR depois do smoke com D-pad.
+- ROTULO final do porte: OFFLINE_VALIDATED -> INSTALLED -> DEVICE_VALIDATED -> VISUALLY_CONFIRMED. APK SHA-256 `97a36c04ca21d0290a549859c843f7efa3fccd707433df073fa9bc307a27112f` (4.078.229 bytes).
