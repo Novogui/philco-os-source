@@ -1,3 +1,38 @@
+# TOPOLOGIA-TEAM-01 — plugins/ e .claude-plugin/ criados/reestruturados (nao commitados) (05/12)
+
+## Current state
+- Branch `pad/rev13-close-gaps`; `plugins/` e `.claude-plugin/` foram **criados/reestruturados** e **ainda nao estao commitados**.
+- Fonte unica por harness: Claude Code -> `plugins/philcoos-team`; OpenCode -> `~/.config/opencode/skills`. Sincronizacao manual, registrada em `docs/AI_DECISIONS.md` (entrada 2026-12-05).
+- Rotulo maximo: `ANALYZED`/`IMPLEMENTED` (docs). Sem build, sem install, sem device nesta rodada.
+
+## Completed work
+- Registrada a decisao de topologia do time de agentes em `docs/AI_DECISIONS.md` (nova entrada no topo).
+- Esta entrada de handoff.
+
+## Files modified
+- `docs/AI_DECISIONS.md` (nova entrada no topo).
+- `docs/AI_HANDOFF.md` (esta entrada).
+
+## Tests executed
+- Nenhum (tarefa de documentacao).
+
+## Results
+- PASS — decisao registrada com contexto, escolha, custo, reversibilidade e fonte.
+
+## Problems found
+- `plugins/` e `.claude-plugin/` nao commitados (fora do git ate ordem do dono).
+
+## Risks
+- Drift entre copias se editar o harness errado; sincronizacao e manual.
+
+## Next owner
+- Dono / proxima sessao.
+
+## Next exact action
+- Commitar `plugins/` e `.claude-plugin/` quando o dono ordenar; manter sincronizacao manual entre harnesses.
+
+---
+
 # DBAR-VOLTWEEN-01 — auditoria do supervisor + patch FINAL do tick do volume (04/12 22:1x-22:4x)
 
 ## Current state
@@ -3259,3 +3294,13 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 - Armadilha de ambiente registrada: `mergeReleaseJavaResource` falhou com `AccessDeniedException` no TEMP do Windows porque o DAEMON do Gradle estava com ambiente de outro build; `gradlew --stop` + rebuild resolveu.
 - RESSALVA honesta: o rotulo de saida de audio (`audioOutputLabel` -> `AudioLabels.label`) alimenta a Dynamic Bar (submenu), e NAO aparece na arvore de acessibilidade da Home — a confirmacao visual do rotulo ficou pendente (dump do submenu em captura). A logica esta coberta pelos 3 testes JVM + gate 133 testes.
 - Arvore de trabalho do repo: VERMELHA por refactor em andamento de outro agente (HomeSheetView/AppsSheetPage + MainActivity) — nao tocado, nao commitado; meus lotes seguem commitados pela worktree limpa.
+
+---
+
+# AGY-PORTAR-LAUNCHER-04 - build do lote AudioLabels VISUALLY_CONFIRMED (supervisor, 04/12)
+
+- `vision` revisou `_evidence/home-audiolabels2.png`: Home renderiza normalmente, SEM regressao visual — pill no topo com gradiente de borda (card NOTICIA 5/8), dock com 9 tiles e foco visivel, sem texto cortado/sobreposto/card quebrado.
+- pid 3980 estavel desde o install, 0 FATAL / 0 ANR apos navegacao D-pad.
+- O rotulo de saida de audio NAO aparece neste frame porque a pill esta em modo NOTICIA (o rotulo so aparece no modo SISTEMA, em `setSystemDetail`); comportamento esperado, nao é regressao. Logica coberta por 3 testes JVM + gate 133 testes.
+- ROTULO final dos dois lotes mecanicos: OFFLINE_VALIDATED -> INSTALLED -> DEVICE_VALIDATED -> VISUALLY_CONFIRMED.
+- Estado: branch `pad/rev13-close-gaps` em `4b8daad` (remoto sincronizado). Arvore de trabalho: refactor em andamento de outro agente (HomeSheetView) — proximos lotes mecanicos do MainActivity ficam para depois que ele commitar.
