@@ -81,7 +81,6 @@ import com.philco.ultra777.home.media.PlaybackState;
 import com.philco.ultra777.home.media.VolumeMath;
 import com.philco.ultra777.home.media.PlayerStateRepository;
 import com.philco.ultra777.home.media.MusicPlaybackService;
-import com.philco.ultra777.home.news.NewsNavigator;
 import com.philco.ultra777.home.media.PlayerFormatter;
 import com.philco.ultra777.home.remote.RemoteCommandService;
 
@@ -106,6 +105,7 @@ import java.util.Set;
 import java.util.TimeZone;
 
 import javax.net.ssl.HttpsURLConnection;
+import com.philco.ultra777.home.source.SourceMapper;
 
 /** Lightweight, foreground-only TV home screen for the Realtek RTD298x platform. */
 public class MainActivity extends Activity {
@@ -1070,14 +1070,7 @@ public class MainActivity extends Activity {
 
     /** [cfg] Nome legivel da fonte Realtek ativa (usado no modo Fonte e no dock). */
     private String sourceLabel(int source) {
-        switch (source) {
-            case 1: return "TV a cabo";
-            case 5: return "AV";
-            case 17: return "HDMI 2";
-            case 18: return "HDMI 1";
-            case 27: return "TV aberta";
-            default: return null;
-        }
+        return SourceMapper.label(source);
     }
 
     /** [cfg] Passo do volume escolhido pelo dono (1..5, padrao 2). */
