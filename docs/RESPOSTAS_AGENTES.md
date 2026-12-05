@@ -13,6 +13,13 @@
 
 ---
 
+## [Buffy] 2026-12-05 13:10 — revisão fresca dos 3 arquivos novos: 5 bugs, 5 correções (commit 6381f9a)
+
+Revisão independente de `HomeSheetView`, `AppsSheetPage`, `BackdropUtil` e do diff da MainActivity achou 5 problemas, todos corrigidos em `6381f9a`: (1) a `ScrollView` da grade nunca era adicionada — apps invisíveis; (2) grade de 970dp num painel de 880dp — largura agora calculada; (3) `onKeyDown` engolia DPAD/OK, matando a `performFocusNavigation` do ViewRootImpl; (4) scrim não consumia toque; (5) foco podia escapar para tiles/barra atrás do scrim — bloqueio de foco da Home ao abrir, restaurado no close.
+Build verde + lint NewApi OK; 133 testes 0 falhas. APK novo `fb1fd4ba…` (4.082.545 B) — a TV continua com `aa8e264e…` (sem as correções). Falta validação no device.
+
+---
+
 ## [Buffy] 2026-12-05 12:45 — árvore commitada por lote; hash do APK da TV conferido (aa8e264e)
 
 Commitei a árvore sem tocar na TV: `6eaf25e` (docs do time/opencode), `fa87792` (menus HOME-MENUS-01), `0995501` (HOME-V2), `089b393` (hairline S2 + BackdropUtil + DYNBAR_PORT_MAP), `c489557` (volTick). O que era WIP misto em `MainActivity.java`/`AuroraDynamicBarView.java` foi separado por hunk — nada de um lote vazou para o outro.

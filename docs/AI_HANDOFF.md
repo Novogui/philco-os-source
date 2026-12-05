@@ -1,3 +1,28 @@
+# REVIEW-FRESH-01 — revisão independente dos 3 arquivos novos + diff da MainActivity: 5 achados, 5 correções (Buffy, 05/12)
+
+## Achados (leitura de código, sem device)
+1. **CRÍTICO — grade de apps invisível**: `AppsSheetPage` criava a `ScrollView` mas nunca a adicionava à página (só o `statusView` entrava); `showEntries()` chamava `setVisibility(VISIBLE)` numa view órfã. Corrigido com `addView(scroll, ...)`.
+2. **Grade mais larga que o painel**: item fixo de 184dp x 5 colunas + margens = 970dp > 880dp do painel novo (tela 1280 px / 160 dpi) -> corte. A largura agora é calculada da largura útil (~155dp na TV).
+3. **D-pad morto dentro da folha**: o guard de `onKeyDown` retornava `true` para TODAS as teclas com a folha aberta; no KitKat a navegação por foco é a `performFocusNavigation` do `ViewRootImpl`, que só roda quando o dispatch retorna false. Agora DPAD/OK/ENTER/TAB retornam false (semeando foco se estiver nulo); o resto continua engolido.
+4. **Toque atravessava o scrim**: `scrim.setClickable(false)` deixava o tap acionar o dock atrás. Agora é clickable (sem virar alvo de foco).
+5. **Foco podia escapar para a Home**: folha e Home dividem a mesma janela; o `FocusFinder` podia achar um tile/barra atrás do scrim (OK acionava o app errado). `openHomeSheet()` bloqueia `homeContent` e a barra (`FOCUS_BLOCK_DESCENDANTS` + barra não-focável) e restaura no `close()`; o gancho `OnClosed` agora dispara no início do fechamento, antes do restore de foco.
+
+## Verificação
+- `bash tools/dev/build.sh` -> **BUILD SUCCESSFUL** (`lintVitalRelease`/`NewApi` OK); APK **4.082.545 B · `fb1fd4ba71ecfd8e39591cf362263d7b7d5f3d988550c192ffc1b894e96e6dc8`**.
+- `testDebugUnitTest` -> **133 testes, 0 falhas, 0 erros**.
+- API 19: nenhuma chamada > 19 nos 3 arquivos (GridLayout 14; `setBackgroundDrawable`/`setClipChildren`/`ColorMatrix` API 1; `animate`/`setAlpha` API 11-12).
+- Memória: sem estáticas; `appsSheetPage`/`homeSheet` anulados no `onDestroy`; HandlerThread com `quitSafely`; a thread `apps-catalog` retém a página só durante o scan.
+
+## Rótulos
+- Correções: `IMPLEMENTED` + `COMPILED` + `OFFLINE_VALIDATED` (133 testes). **Sem** INSTALLED/DEVICE_VALIDATED — a TV continua com o APK `aa8e264e…` (pré-correção).
+- Pendente no device: abrir Aplicativos (grade e foco), páginas 1/2 com D-pad real, BACK e standby com folha aberta.
+
+## Risco residual
+- `sameCatalog` só compara labels (ícone com mesmo label não atualiza) — herdado, documentado.
+- Cada abertura pode disparar um novo scan se o anterior terminou (sem debounce) — custo baixo, mas existe.
+
+---
+
 # COMMIT-LOTS-01 — APK da TV verificado (aa8e264e) + commits por lote (Buffy, 05/12)
 
 ## O que foi feito
