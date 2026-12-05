@@ -155,8 +155,11 @@ public final class MusicPlaybackService extends Service implements AudioManager.
             target.prepareAsync();
             publishAfter();
         } catch (Exception e) {
-            synchronized (lock) { failLocked(); }
-            releaseFocusAndPublish();
+            // [review] setDataSource saiu do lock: um play obsoleto (target != player)
+            // pode lancar — nao derruba o player atual nem rouba o foco dele.
+            boolean mine;
+            synchronized (lock) { mine = (target == player); if (mine) failLocked(); }
+            if (mine) releaseFocusAndPublish();
         }
     }
     public void pause() {
@@ -226,19 +229,20 @@ public final class MusicPlaybackService extends Service implements AudioManager.
                 }
             }, Visualizer.getMaxCaptureRate() / 2, true, true);
             vis.setEnabled(true);
-            visualizer = vis;
+            synchronized (lock) { visualizer = vis; }
             MusicLevels.clear();
             Log.i("PhilcoMusic", "Visualizer attached (session " + session + ")");
         } catch (Throwable t) {
-            visualizer = null;
+            synchronized (lock) { visualizer = null; }
             Log.i("PhilcoMusic", "Visualizer indisponivel nesta TV: " + t.getClass().getSimpleName());
         }
     }
 
     private void releaseVisualizer() {
-        if (visualizer == null) return;
-        try { visualizer.setEnabled(false); visualizer.release(); } catch (Throwable ignored) { }
-        visualizer = null;
+        Visualizer v;
+        synchronized (lock) { v = visualizer; visualizer = null; }
+        if (v == null) return;
+        try { v.setEnabled(false); v.release(); } catch (Throwable ignored) { }
     }
 
     /** Onda → 9 bandas por fatias de amplitude (fallback quando nao ha FFT). */
