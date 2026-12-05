@@ -2079,14 +2079,7 @@ public class MainActivity extends Activity {
 
     /** [beam] Fonte Realtek de cada tile (0 = tile que nao representa entrada). */
     private int sourceForGlyph(int glyph) {
-        switch (glyph) {
-            case TvGlyphView.ANTENNA: return 27;   // TV aberta
-            case TvGlyphView.RECEIVER: return 1;   // TV a cabo
-            case TvGlyphView.RCA: return 5;        // AV
-            case TvGlyphView.HDMI1: return 18;
-            case TvGlyphView.HDMI2: return 17;
-            default: return 0;
-        }
+        return SourceMapper.sourceForGlyph(glyph);
     }
 
     private boolean isActiveDockTile(View tile) {
