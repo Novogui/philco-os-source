@@ -1455,13 +1455,19 @@ class AuroraDynamicBarView extends LinearLayout {
         // framework, que provou zerar ValueAnimator nesta TV.
         final int to = target;
         final int from = fill.getHeight();
-        if (volT == null || from <= 0 || Math.abs(to - from) < dp(2)) {
+        // [motion][medido 04/12 na TV] A quantizacao do volume do Realtek da desta TV da
+        // passos reais de 1-3 pontos (0,64-1,92 px nesta trilha de 64 px). O limiar antigo
+        // de 2 dp descartava TODOS eles — o log VOLDIAG mostrou 80+ "direct" e 0 "go": o
+        // Tween de 140 ms nunca rodava (commit 640e3fc ficou sem efeito). O esboco anima
+        // qualquer mudanca (styles.css .vs b); agora tambem. So pula quando o valor nao
+        // muda ou a trilha ainda nao foi medida (primeiro layout).
+        if (from <= 0 || to == from) {
             applySliderNow(fill, thumb, height, to);
             return;
         }
         final View f = fill, th = thumb;
         final int h = height;
-        volT = new Tween();
+        if (volT == null) { volT = new Tween(); volT.set(from); }   // primeiro uso: parte do valor atual
         volT.go(to, 140, 0, volumeInterpolator, SystemClock.uptimeMillis());
         volTickRunnable = new Runnable() {
             @Override public void run() {

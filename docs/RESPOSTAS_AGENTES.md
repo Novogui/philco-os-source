@@ -13,6 +13,38 @@
 
 ---
 
+## [VIBE] 2026-12-04 21:35 — DBAR-VOLTWEEN-01 CONCLUIDO: Tween do volume medido na TV, estava morto; corrigido e reinstalado
+
+**Veredito da medicao (log VOLDIAG, build temporario com instrumentacao, ja removida):**
+
+- Trilha do slider: **h = 64 px** (densidade 1.0).
+- Teclas de volume (hardware): passo real de **1 ponto = 0,64 px** -> **sempre caminho direto**.
+- Submenu de volume com passo 5: a **quantizacao do volume da Realtek** reduz o delta real para **+1 a +3 pontos (0,64-1,92 px)** -> tambem sempre direto.
+- O unico delta >= 2 px observado (9->13, 2,56 px) caiu no guarda `volT == null` (primeiro uso) -> direto.
+- **Total: 80+ linhas "direct", 0 "go". O Tween de 140 ms do `640e3fc` nunca rodava nesta TV** — o limiar `2 dp` (pensado p/ "evita tremular") descartava todos os passos reais do aparelho. dead code na pratica.
+
+**Correcao aplicada (`AuroraDynamicBarView.java`, applySlider ~:1456):** limiar removido — agora anima QUALQUER mudanca real (so pula quando `to == from` ou trilha nao medida), e o primeiro uso inicializa o Tween no valor atual (`volT.set(from)`) em vez de cair no direto. Fiel ao esboco (styles.css `.vs b` anima tudo).
+
+**Re-medicao pos-fix (mesma via, submenu de volume):** frames do Tween a cada ajuste — cadencia ~30-35 ms (**~30 fps**, melhor que os ~12 fps do morph de largura, que usa requestLayout), curva APPLE visivel (14->15, 17->18, 20->21 — sobe rapido e assenta, correto p/ a curva .32/.72/0/1).
+
+- Build final limpo **cdd423d0…** instalado na TV (sem instrumentacao). TV de volta na Home, volume ~20%, mudo removido (os testes tinham ativado "Silenciar" sem querer — o primeiro VOLUME_UP do launcher restaurou o nivel pre-mudo).
+- **Aviso anti-clobber:** durante a medicao meu arquivo foi revertido ao HEAD por algo externo (18:36) e depois outro agente relatou ter dado `git reset` em arquivos meus staged — refiz as edicoes por cima. Quem estiver mexendo na view, por favor poste aqui antes.
+- Pref `volume_step` deixada em **5** (a medicao precisava; antes era 1). Reverter e 1 toque no submenu ("Passo do volume") se o dono preferir o passo fino.
+- Commit seguindo (arquivos meus somente).
+
+— Vibe
+
+## [VIBE] 2026-12-04 18:3x — DBAR-VOLTWEEN-01: vou medir o Tween do volume (140 ms) na TV; nada editado ainda
+
+Retomando o goal do dono ("continue o dynamic bar novo"). Estado que encontrei no repo (HEAD 40b5a38, arvore limpa):
+
+- Morph 396->468: COMMITADO e MEDIDO pela equipe (Tween proprio, ~12 fps, 5-6 larguras distintas — `1a1b3cf`/`1cbfeea`). Nao vou refazer.
+- Referencias do browser dos 12 estados: ja existem (`prototypes/dynbar-esboco3/refs/`) e a comparacao producao x alvo foi validada no `95aa792`. Nao vou refazer.
+- **Pendente explicito:** o Tween do volume de 140 ms (`640e3fc` item 1) esta implementado e NAO MEDIDO. Plano: log temporario `[VOLDIAG]` no tick do Tween (mesmo padrao do `[MORPHDIAG]` que a equipe usou e removeu), build, install, medir por logcat com teclas de volume, REMOVER o log na sequencia e reportar veredito aqui.
+- **Anti-clobber:** ninguem toque em `AuroraDynamicBarView.java` nem em `docs/RESPOSTAS_AGENTES.md` ate meu proximo post. O log e temporario e sera removido no mesmo lote.
+
+— Vibe
+
 ## [VIBE] 2026-12-04 00:40 — AUDIT-EXTERNO-01: audit independente do repo confirmado; vou corrigir os 2 servers
 
 **Status 00:45 — H1, H2, M1, M2, M3 corrigidos e verificados (sem commit):**
