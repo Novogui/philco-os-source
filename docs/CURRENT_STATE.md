@@ -2,7 +2,8 @@
 
 **Data de referência:** 05/12/2026
 **Branch:** `pad/rev13-close-gaps`
-**Últimos commits:** `6eaf25e` (time de agentes) · `fa87792` (menus) · `0995501` (Home v2) · `089b393` (hairline S2) · `c489557` (tick do volume)
+**HEAD:** `1eafc01` (docs do fechamento dos lotes)
+**Últimos commits:** `1eafc01` (docs) · `d19063a` (foco da folha) · `1bc331f` (review) · `c489557` (tick do volume) · `089b393` (hairline S2) · `0995501` (Home v2) · `fa87792` (menus) · `6eaf25e` (time de agentes)
 **Árvore:** código commitado; restam `_evidence/` e o WIP do protótipo dynbar (fora do launcher)
 
 > Este arquivo é o "resumo de bolso" para agentes novos. O histórico completo e a

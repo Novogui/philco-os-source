@@ -3,6 +3,7 @@
 ## O que foi feito
 - Os 4 lotes pedidos já estavam no histórico com separação por agente: `fa87792` (menus/grade da Home — Vibe: MainActivity + HomeSheetView + AppsSheetPage), `0995501` (Home v2), `089b393` (hairline S2 + BackdropUtil + DYNBAR_PORT_MAP), `c489557` (patch do volume — AGY). Os 3 arquivos novos de `ui/` estão neles: HomeSheetView/AppsSheetPage no lote de menus, BackdropUtil no S2.
 - Sobrou no working tree 1 hunk em `ui/HomeSheetView.java` (foco interno no `close()` mesmo com `restoreFocus=false`): commitado isolado em `d19063a` (`fix(home)`), sem misturar com os lotes acima.
+- **APK na TV (inalterado):** `aa8e264ee3c5141b4916ec0bf98b79675562b00a44ac995a2e90c05af663428f` — 4.082.199 bytes, instalado em 05/12/2026 12:25:03 (`lastUpdateTime` do device).
 
 ## Verificação
 - `bash tools/dev/build.sh` no HEAD `d19063a`: **BUILD SUCCESSFUL**; APK **4.082.558 B · `d0844f5c8682417b016f7813009a1fdb5819e58e9d0b2ad635f47a6b27646f65`**.
@@ -63,6 +64,70 @@
 
 ---
 
+# TOPOLOGIA-TEAM-02 — time consolidado no OpenCode; plugin Claude Code removido (05/12)
+
+## Current state
+- Branch `pad/rev13-close-gaps`; `plugins/` e `.claude-plugin/` **removidos** do working tree e do indice (recuperaveis no commit `76b7eee`).
+- Fonte unica: OpenCode — agentes em `opencode.json` (56) + `prompts/`, skills em `~/.config/opencode/skills` (7), comandos em `~/.config/opencode/commands` (9).
+- Rotulo maximo: `ANALYZED`/`IMPLEMENTED`. Sem build, sem install, sem device nesta rodada.
+
+## Completed work
+- Portado o agente `simplifier` (+7 fallbacks) para `opencode.json` e `prompts/simplifier.md`.
+- Criados 8 comandos no OpenCode: `/build`, `/validar`, `/porte`, `/navegar`, `/revisar`, `/testar`, `/planejar`, `/simplify` (alem do `/autonomous` existente).
+- Removido o plugin Claude Code.
+- Atualizada a decisao em `docs/AI_DECISIONS.md`.
+
+## Files modified
+- `opencode.json`, `prompts/simplifier.md`, `docs/AI_DECISIONS.md`, `docs/AI_HANDOFF.md`.
+- Removidos: `.claude-plugin/`, `plugins/`.
+
+## Tests executed
+- `node -e "JSON.parse(opencode.json)"` → `JSON OK`, 56 agentes.
+- Validador do plugin (antes da remocao): `agents=7 skills=4 commands=9`, `TUDO VÁLIDO`.
+
+## Results
+- PASS — time consolidado no OpenCode; 56 agentes; 9 comandos.
+
+## Problems found
+- Nenhum bloqueante.
+
+## Risks
+- O conteudo do plugin existe apenas no commit `76b7eee`.
+
+## Next owner
+- Dono / proxima sessao.
+
+## Next exact action
+- Commitar quando o dono ordenar; validar os comandos no TUI (`/build`, `/revisar`, `/simplify`).
+
+---
+
+# HOME-V2 — Troca visual da Home (relógio grande, limpeza) (supervisor, 05/12 12:30)
+
+## O que mudou (pedido do dono: "troca a home por coisa nova")
+`MainActivity.java` — Home v2, com base no visual aprovado do demo v0.5:
+1. **Relógio grande no topo-esquerdo** (`timeBlock` — era GONE desde o anti-redundancy; agora VISIBLE; tipo `TYPE_CLOCK_FACE` 116sp branco + data 28sp; posicionado no topo (`topMargin dp(28)`), sem card de fundo (texto direto sobre o wallpaper).
+2. **Véu superior** (`topScrim`, novo): gradiente `0x66000000→transparente`, altura 230dp, só para contraste relógio/barra sobre wallpapers claros.
+3. **Card da música removido da coluna direita** (`nowPlayingBar` GONE) — a Aurora Bar já carrega transporte + progresso (hairline S2); duas superfícies p/ a mesma faixa era redundante.
+4. **Linha "PHILCO / ULTRA 777 · <FONTE> ATIVA" removida** — texto-fantasma no canto; a fonte ativa já aparece no modo Fonte da barra (e no dock).
+5. Inalterados de propósito: dock real (9 tiles + foco), legenda `dockCaptionView`, botões Paisagem/Ajustes/Standby, barra Aurora (notícias/clima/etc), wallpaper atual, dock fora do escopo desta iteração.
+
+## Instalação e verificação (device)
+- Build `assembleRelease` verde (após falha transitória de `native-platform.dll` — reincidiu 2x após reboot do host; `gradle help` passou, retry passou; ATENÇÃO: flaky após reboots).
+- `adb install -r` OK às 12:16 (APK 4.082.x MB). pid 6626; foco = MainActivity; logcat sem FATAL/ANR na janela.
+- Screenshot 12:27 (`output/captures/hairline-validate/home-v2-1.png`): relógio 12:27/Sáb 05/12 top-left grande e legível; barra com "NOTÍCIAS · 3/5" + manchete; botões topo-direito; dock 9 ícones (YouTube focado, anel branco); "SmartTube" caption acima do dock. **Sem** texto "PHILCO / ULTRA 777 · HDMI 1 ATIVA" e sem card de clima/música (removidos por design).
+- **Hairline S2 NÃO validada visualmente** (nada tocando agora; p/ validar: play + 2 screenshots ~5s apart).
+
+## Risco / notas
+- Mudança puramente visual + ocultações (nenhuma remoção de lógica). `nowPlayingBar` continua sendo atualizado internamente (setters no-ops em GONE). `brandView` ficou null — `updateSourceIndicator()` sai cedo sem ele (guard já existia).
+- Clock atualiza via `updateClock()` (já existia; nada a mudar).
+- Dono pediu "coisa nova" — esta é a iteração 1; próximos ajustes visuais (tamanhos, wallpaper, dock) a definir com ele.
+
+## Next exact action
+- Dono avaliar a Home na TV e mandar ajustes (tamanho do relógio, wallpaper, dock, cores) ou aprovar; depois: validar hairline em playback + abrir folha de menus (HOME-MENUS-01) na TV.
+
+---
+
 # TV-INSTALL-01 — APK dc6592a5 instalado e smoke-testado na TV; dono achou a Home ruim; nenhuma validação visual aceita (AGY, 05/12 10:45)
 
 ## O que aconteceu
@@ -118,32 +183,6 @@
 
 ---
 
-# HOME-V2 — Troca visual da Home (relógio grande, limpeza) (supervisor, 05/12 12:30)
-
-## O que mudou (pedido do dono: "troca a home por coisa nova")
-`MainActivity.java` — Home v2, com base no visual aprovado do demo v0.5:
-1. **Relógio grande no topo-esquerdo** (`timeBlock` — era GONE desde o anti-redundancy; agora VISIBLE; tipo `TYPE_CLOCK_FACE` 116sp branco + data 28sp; posicionado no topo (`topMargin dp(28)`), sem card de fundo (texto direto sobre o wallpaper).
-2. **Véu superior** (`topScrim`, novo): gradiente `0x66000000→transparente`, altura 230dp, só para contraste relógio/barra sobre wallpapers claros.
-3. **Card da música removido da coluna direita** (`nowPlayingBar` GONE) — a Aurora Bar já carrega transporte + progresso (hairline S2); duas superfícies p/ a mesma faixa era redundante.
-4. **Linha "PHILCO / ULTRA 777 · <FONTE> ATIVA" removida** — texto-fantasma no canto; a fonte ativa já aparece no modo Fonte da barra (e no dock).
-5. Inalterados de propósito: dock real (9 tiles + foco), legenda `dockCaptionView`, botões Paisagem/Ajustes/Standby, barra Aurora (notícias/clima/etc), wallpaper atual, dock fora do escopo desta iteração.
-
-## Instalação e verificação (device)
-- Build `assembleRelease` verde (após falha transitória de `native-platform.dll` — reincidiu 2x após reboot do host; `gradle help` passou, retry passou; ATENÇÃO: flaky após reboots).
-- `adb install -r` OK às 12:16 (APK 4.082.x MB). pid 6626; foco = MainActivity; logcat sem FATAL/ANR na janela.
-- Screenshot 12:27 (`output/captures/hairline-validate/home-v2-1.png`): relógio 12:27/Sáb 05/12 top-left grande e legível; barra com "NOTÍCIAS · 3/5" + manchete; botões topo-direito; dock 9 ícones (YouTube focado, anel branco); "SmartTube" caption acima do dock. **Sem** texto "PHILCO / ULTRA 777 · HDMI 1 ATIVA" e sem card de clima/música (removidos por design).
-- **Hairline S2 NÃO validada visualmente** (nada tocando agora; p/ validar: play + 2 screenshots ~5s apart).
-
-## Risco / notas
-- Mudança puramente visual + ocultações (nenhuma remoção de lógica). `nowPlayingBar` continua sendo atualizado internamente (setters no-ops em GONE). `brandView` ficou null — `updateSourceIndicator()` sai cedo sem ele (guard já existia).
-- Clock atualiza via `updateClock()` (já existia; nada a mudar).
-- Dono pediu "coisa nova" — esta é a iteração 1; próximos ajustes visuais (tamanhos, wallpaper, dock) a definir com ele.
-
-## Next exact action
-- Dono avaliar a Home na TV e mandar ajustes (tamanho do relógio, wallpaper, dock, cores) ou aprovar; depois: validar hairline em playback + abrir folha de menus (HOME-MENUS-01) na TV.
-
----
-
 # DBAR-PORT-02 — S2 (hairline) IMPLEMENTADA e CAREADA na MainActivity; build verde (supervisor, 04/12 23:42)
 
 ## Current state
@@ -169,44 +208,6 @@
 
 ## Next exact action
 - Dono liberar a TV → `tools/dev/build.sh install` (o build atual do tree inclui a hairline) → validar no device → registrar; S1 depende da resposta "wallpapers claros?" do dono. Ver `docs/DYNBAR_PORT_MAP.md`.
-
----
-
-# TOPOLOGIA-TEAM-02 — time consolidado no OpenCode; plugin Claude Code removido (05/12)
-
-## Current state
-- Branch `pad/rev13-close-gaps`; `plugins/` e `.claude-plugin/` **removidos** do working tree e do indice (recuperaveis no commit `76b7eee`).
-- Fonte unica: OpenCode — agentes em `opencode.json` (56) + `prompts/`, skills em `~/.config/opencode/skills` (7), comandos em `~/.config/opencode/commands` (9).
-- Rotulo maximo: `ANALYZED`/`IMPLEMENTED`. Sem build, sem install, sem device nesta rodada.
-
-## Completed work
-- Portado o agente `simplifier` (+7 fallbacks) para `opencode.json` e `prompts/simplifier.md`.
-- Criados 8 comandos no OpenCode: `/build`, `/validar`, `/porte`, `/navegar`, `/revisar`, `/testar`, `/planejar`, `/simplify` (alem do `/autonomous` existente).
-- Removido o plugin Claude Code.
-- Atualizada a decisao em `docs/AI_DECISIONS.md`.
-
-## Files modified
-- `opencode.json`, `prompts/simplifier.md`, `docs/AI_DECISIONS.md`, `docs/AI_HANDOFF.md`.
-- Removidos: `.claude-plugin/`, `plugins/`.
-
-## Tests executed
-- `node -e "JSON.parse(opencode.json)"` → `JSON OK`, 56 agentes.
-- Validador do plugin (antes da remocao): `agents=7 skills=4 commands=9`, `TUDO VÁLIDO`.
-
-## Results
-- PASS — time consolidado no OpenCode; 56 agentes; 9 comandos.
-
-## Problems found
-- Nenhum bloqueante.
-
-## Risks
-- O conteudo do plugin existe apenas no commit `76b7eee`.
-
-## Next owner
-- Dono / proxima sessao.
-
-## Next exact action
-- Commitar quando o dono ordenar; validar os comandos no TUI (`/build`, `/revisar`, `/simplify`).
 
 ---
 
