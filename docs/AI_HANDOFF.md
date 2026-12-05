@@ -1,35 +1,66 @@
-# TOPOLOGIA-TEAM-01 — plugins/ e .claude-plugin/ criados/reestruturados (nao commitados) (05/12)
+# DBAR-PORT-02 — S2 (hairline) IMPLEMENTADA e CAREADA na MainActivity; build verde (supervisor, 04/12 23:42)
 
 ## Current state
-- Branch `pad/rev13-close-gaps`; `plugins/` e `.claude-plugin/` foram **criados/reestruturados** e **ainda nao estao commitados**.
-- Fonte unica por harness: Claude Code -> `plugins/philcoos-team`; OpenCode -> `~/.config/opencode/skills`. Sincronizacao manual, registrada em `docs/AI_DECISIONS.md` (entrada 2026-12-05).
-- Rotulo maximo: `ANALYZED`/`IMPLEMENTED` (docs). Sem build, sem install, sem device nesta rodada.
+- Branch `pad/rev13-close-gaps`, HEAD `7c88417`. Sessao paralela (AGY/Vibe) ativa (commits 23:0x em diante; validou lote AudioLabels na TV: 0 FATAL/ANR, VISUALLY_CONFIRMED).
+- **Hairline de progresso sob a Aurora Dynamic Bar: código PRONTO e CAREADO** — `AuroraDynamicBarView`: campos `progressFraction`/`hairPaint`/`hairTrackPaint`, desenho no `onDraw` (track 0x26FFFFFF + fill GOLD, stroke ROUND 2dp, y = borda inferior do pill −3dp, zero alocação/frame) + `setProgress()` público (early-return sem invalidate). Call site em `MainActivity` no mesmo bloco que atualiza `nowPlayingProgress` (`auroraDynamicBar.setProgress(position/duration)`, `-1f` sem faixa quando duração ≤ 0).
+- **NÃO instalado na TV** por mim: TV em uso pelo dono + sessão de validação do outro agente em curso (2 installs hoje da árvore). Instalar por cima sobrescreveria o APK que eles estão validando agora.
+
+## O que eu fiz nesta rodada (verificado)
+1. **3 correções de compilação no WIP alheio** (bloqueavam TUDO): `AppsSheetPage.java` — `buildItem` ganhou `total` (o `entries.size()` fora de escopo em :262/:264); `HomeSheetView.java:61` — `scrim` agora `new FrameLayout(context)` (era `View`, incompatível com o campo `FrameLayout scrim`); `MainActivity.java` — `showQuickControls()` → `showQuickControls(v)` no botão Ajustes (:770).
+2. **`homeSheet()` lazy factory** adicionada por mim e depois **REMOVIDA** — o outro agente já tinha a dele (linha ~5941); a minha era duplicata. Árvore ficou com UMA só (a deles).
+3. **Hairline S2**: código + call site (item acima).
+4. **`ui/BackdropUtil.java`** criado (backdrop pré-borrado da demo, API 19) — compila contra `android-19.jar`. Ainda **não cabeceado** (depende de decisão do dono sobre wallpapers claros — ver DYNBAR_PORT_MAP).
+5. **Verificação:** `javac --release 8` vs `android-19.jar` (+ R.jar + conscrypt) em TODO o source (exceto `src/test` e `src/debug`, que o Gradle exclui por design) → **ZERO erros na `AuroraDynamicBarView.java` e `MainActivity.java`** (incluindo o call site); os únicos 2 erros são `src/debug/AuroraDynamicBarPreview.java:62-63` (attrs `R.attr.demo`/`tools_demo`, arquivo fora do build, pré-existente). `assembleRelease` completo **BUILD SUCCESSFUL** (23:2x) — antes da minha call site; a verificação pós-edit é a de javac acima. Lint/lintRelease NÃO rodados por mim (o dono tem gates próprios).
+
+## Notas de colaboração (importantes)
+- Outra sessão (AGY/Vibe) commita ativamente (HEAD 7c88417). Meu WIP está junto no tree; o deles também. **`AuroraDynamicBarView.java` e `MainActivity.java` são arquivos mistos** — commit só por ordem do dono, e idealmente separando os lotes (hairline = meu; HOME-MENUS = deles; volTick = supervisor anterior).
+- Corrigi 3 erros do WIP deles porque bloqueavam 100% do build; registrei na RESPOSTAS com detalhe. Não toquei em lógica de produto deles.
+- `docs/RESPOSTAS_AGENTES.md` atualizado (entrada de 23:42 com este mesmo resumo).
+
+## O que falta para o porte fechar (S2)
+1. Instalar na TV (por quem estiver validando) e ver a hairline piscar no ritmo da faixa (2 screenshots 5s apart + BACK sem regressão).
+2. Depois: decidir S1 (backdrop — só com wallpapers claros), S3 (cards na folha), S4 (superfície contínua).
+
+## Next exact action
+- Dono liberar a TV → `tools/dev/build.sh install` (o build atual do tree inclui a hairline) → validar no device → registrar; S1 depende da resposta "wallpapers claros?" do dono. Ver `docs/DYNBAR_PORT_MAP.md`.
+
+---
+
+# TOPOLOGIA-TEAM-02 — time consolidado no OpenCode; plugin Claude Code removido (05/12)
+
+## Current state
+- Branch `pad/rev13-close-gaps`; `plugins/` e `.claude-plugin/` **removidos** do working tree e do indice (recuperaveis no commit `76b7eee`).
+- Fonte unica: OpenCode — agentes em `opencode.json` (56) + `prompts/`, skills em `~/.config/opencode/skills` (7), comandos em `~/.config/opencode/commands` (9).
+- Rotulo maximo: `ANALYZED`/`IMPLEMENTED`. Sem build, sem install, sem device nesta rodada.
 
 ## Completed work
-- Registrada a decisao de topologia do time de agentes em `docs/AI_DECISIONS.md` (nova entrada no topo).
-- Esta entrada de handoff.
+- Portado o agente `simplifier` (+7 fallbacks) para `opencode.json` e `prompts/simplifier.md`.
+- Criados 8 comandos no OpenCode: `/build`, `/validar`, `/porte`, `/navegar`, `/revisar`, `/testar`, `/planejar`, `/simplify` (alem do `/autonomous` existente).
+- Removido o plugin Claude Code.
+- Atualizada a decisao em `docs/AI_DECISIONS.md`.
 
 ## Files modified
-- `docs/AI_DECISIONS.md` (nova entrada no topo).
-- `docs/AI_HANDOFF.md` (esta entrada).
+- `opencode.json`, `prompts/simplifier.md`, `docs/AI_DECISIONS.md`, `docs/AI_HANDOFF.md`.
+- Removidos: `.claude-plugin/`, `plugins/`.
 
 ## Tests executed
-- Nenhum (tarefa de documentacao).
+- `node -e "JSON.parse(opencode.json)"` → `JSON OK`, 56 agentes.
+- Validador do plugin (antes da remocao): `agents=7 skills=4 commands=9`, `TUDO VÁLIDO`.
 
 ## Results
-- PASS — decisao registrada com contexto, escolha, custo, reversibilidade e fonte.
+- PASS — time consolidado no OpenCode; 56 agentes; 9 comandos.
 
 ## Problems found
-- `plugins/` e `.claude-plugin/` nao commitados (fora do git ate ordem do dono).
+- Nenhum bloqueante.
 
 ## Risks
-- Drift entre copias se editar o harness errado; sincronizacao e manual.
+- O conteudo do plugin existe apenas no commit `76b7eee`.
 
 ## Next owner
 - Dono / proxima sessao.
 
 ## Next exact action
-- Commitar `plugins/` e `.claude-plugin/` quando o dono ordenar; manter sincronizacao manual entre harnesses.
+- Commitar quando o dono ordenar; validar os comandos no TUI (`/build`, `/revisar`, `/simplify`).
 
 ---
 
@@ -3304,3 +3335,15 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 - O rotulo de saida de audio NAO aparece neste frame porque a pill esta em modo NOTICIA (o rotulo so aparece no modo SISTEMA, em `setSystemDetail`); comportamento esperado, nao é regressao. Logica coberta por 3 testes JVM + gate 133 testes.
 - ROTULO final dos dois lotes mecanicos: OFFLINE_VALIDATED -> INSTALLED -> DEVICE_VALIDATED -> VISUALLY_CONFIRMED.
 - Estado: branch `pad/rev13-close-gaps` em `4b8daad` (remoto sincronizado). Arvore de trabalho: refactor em andamento de outro agente (HomeSheetView) — proximos lotes mecanicos do MainActivity ficam para depois que ele commitar.
+
+---
+
+# AGY-DYNBAR-06 - prototipo da barra: build v0.6 do WIP atual e TROCA na TV (supervisor, 04/12 23:47)
+
+- Pedido do dono: trocar o APK antigo pelo novo da Aurora Bar. O novo = build do trabalho mais recente do prototipo (`prototypes/dynbar-esboco3-android`, WIP nao-commitado do Vibe).
+- Pipeline offline (documentado no `AGENTS.md` do prototipo): javac (app) -> aapt2 link `--version-code 4 --version-name 0.6` -> d8 `--min-api 19` -> jar -> jarsigner (alias dynbar) -> zipalign -f 4 (verificado com `-c 4`). APK `PhilcoDynBar-demo-v0.6.apk` (37.548 bytes, contendo classes.dex + AndroidManifest + resources.arsc).
+- **Install na TV: Success** — `versionName=0.6`, `lastUpdateTime=2026-12-04 23:47:47` (substituiu o v0.5 de 20:17). versionCode 3->4 conforme a regra de bump do prototipo.
+- Check JVM do prototipo (harness do Vibe): **32 OK, `eventos=57 falhas=0`**.
+- Device: processo novo pid 4734, foco em `com.philco.dynbar/.DemoActivity`, 0 FATAL / 0 ANR. Screenshot `_evidence/dynbar-v06.png` (312.731 bytes) — revisao do `vision` em andamento.
+- Armadilhas de ambiente encontradas e contornadas: (a) no bash, `;` dentro de palavra separa comandos — classpath com `;` precisa de escape `\;` ou Variavel; (b) d8 exige o diretorio de saida existindo; (c) `Check.java` mudou para `check/com/philco/dynbar/` e precisa de `out` no classpath.
+- NAO foi commitado nada do prototipo (regra da pasta: sem commit; o WIP e do Vibe).
