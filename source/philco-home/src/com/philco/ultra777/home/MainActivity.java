@@ -2381,6 +2381,11 @@ public class MainActivity extends Activity {
         if (nowPlayingWave != null) nowPlayingWave.setPlaying(playing);
         nowPlayingProgress.setProgress(state.durationMs > 0
                 ? (int)((long)state.positionMs * nowPlayingProgress.getMax() / state.durationMs) : 0);
+        // [port S2] hairline de progresso sob a Aurora Dynamic Bar (0..1; -1 esconde)
+        if (auroraDynamicBar != null) {
+            auroraDynamicBar.setProgress(state.durationMs > 0
+                    ? state.positionMs / (float) state.durationMs : -1f);
+        }
         String artistDesc = TextUtils.isEmpty(state.track.artist) ? "" : state.track.artist;
         nowPlayingBar.setContentDescription(title
                 + (artistDesc.length() == 0 ? "" : " — " + artistDesc) + ". "

@@ -220,6 +220,10 @@ class AuroraDynamicBarView extends LinearLayout {
     private final PillMaterial pillMaterial = new PillMaterial();
     /** O pill virou campo porque o onDraw precisa da sua geometria para posicionar o vidro. */
     private LinearLayout pill;
+    /** [esboco] hairline de progresso sob o conteudo (S2 do porte). <0 = escondida. */
+    private float progressFraction = -1f;
+    private final Paint hairPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint hairTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /** [hybrid] largura da pílula recolhida, medida no esboço (styles.css --w). */
     private static final int PILL_W_DP = 396;
@@ -904,6 +908,23 @@ class AuroraDynamicBarView extends LinearLayout {
             pillMaterial.draw(canvas, barFocused);
             canvas.restore();
         }
+        // [esboco] hairline de progresso: fina linha dourada sob o conteudo do pill.
+        // Antes de super.onDraw (fundo do conteudo), agora por cima do vidro.
+        if (progressFraction >= 0f && pill != null && pill.getHeight() > 0) {
+            float left = pill.getLeft() + dp(14);
+            float right = pill.getLeft() + pill.getWidth() - dp(14);
+            float y = pill.getTop() + pill.getHeight() - dp(3);
+            hairTrackPaint.setStyle(Paint.Style.STROKE);
+            hairTrackPaint.setStrokeWidth(dp(2));
+            hairTrackPaint.setStrokeCap(Paint.Cap.ROUND);
+            hairTrackPaint.setColor(0x26FFFFFF);
+            canvas.drawLine(left, y, right, y, hairTrackPaint);
+            hairPaint.setStyle(Paint.Style.STROKE);
+            hairPaint.setStrokeWidth(dp(2));
+            hairPaint.setStrokeCap(Paint.Cap.ROUND);
+            hairPaint.setColor(GOLD);
+            canvas.drawLine(left, y, left + (right - left) * progressFraction, y, hairPaint);
+        }
         super.onDraw(canvas);
         // [hybrid] O contorno aurora usa a geometria do PILL, não da raiz: a raiz agora é
         // WRAP_CONTENT e mede max(pill=396, folha=468). Usando a raiz, a borda RGB
@@ -989,6 +1010,19 @@ class AuroraDynamicBarView extends LinearLayout {
                 .setDuration(ENTRANCE_DURATION_MS)
                 .setInterpolator(entranceInterpolator)
                 .start();
+    }
+
+    /**
+     * [esboco] Progresso da faixa (0..1) sob a barra. Passe negativo para esconder
+     * a hairline (ex.: sem faixa). Early return sem invalidate se nada mudou.
+     * Quem chama (MainActivity): 1x por segundo enquanto há faixa, passando
+     * position/duration; -1 no stop/troca de faixa.
+     */
+    public void setProgress(float fraction) {
+        float clamped = fraction < 0f ? -1f : Math.min(1f, Math.max(0f, fraction));
+        if (clamped == progressFraction) return;   // early return: zero invalidate se nada mudou
+        progressFraction = clamped;
+        invalidate();
     }
 
     private void setMusicPlaying(boolean playing) {
