@@ -3242,3 +3242,10 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 - OBSERVACAO (nao-regressao, pre-existente no HEAD): com o foco no tile do YouTube, a legenda acima do dock mostra `Musica` — possivel dessincronia do `dockCaptionView` (nao tocada por este lote; fica registrada como candidata a lote futuro).
 - Estado do device: processo `com.philco.utra777.home` pid 3490 (estavel, sem reinicio), 0 FATAL/0 ANR depois do smoke com D-pad.
 - ROTULO final do porte: OFFLINE_VALIDATED -> INSTALLED -> DEVICE_VALIDATED -> VISUALLY_CONFIRMED. APK SHA-256 `97a36c04ca21d0290a549859c843f7efa3fccd707433df073fa9bc307a27112f` (4.078.229 bytes).
+
+---
+
+# AGY-DOCKCAPTION-01 - legenda do dock medida: NAO é bug (visor leu errado) (supervisor, 04/12)
+
+- Investigacao da observacao do `vision` (legenda `Musica` com foco no YouTube): `uiautomator dump` na TV mostra no focado `desc='SmartTube. YouTube'` e a legenda acima do dock `text='SmartTube' bounds=[602,522][677,540]` — ou seja, a legenda acompanha corretamente o tile focado. O `Musica` que o vision viu é outro tile do proprio dock. Sem bug, sem mudanca de codigo.
+- EVIDENCIA extra do device (fonte Realtek): os tiles do dock exibem `TV aberta`/`TV a cabo`/`AV`/`HDMI 1`/`HDMI 2` — esses rotulos vem de `SourceMapper.label()`; e o status do canto inferior passou de `HDMI 1 ATIVA` para `AV ATIVA` entre capturas, provando que a troca de fonte real da TV esta sendo refletida pelo caminho refatorado.
