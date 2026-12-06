@@ -21,6 +21,7 @@ public final class Actions {
     public static final int OPEN_WALL = 52;
     public static final int OPEN_POWER = 53;
     public static final int OPEN_SEARCH = 54;
+    public static final int OPEN_MUSIC = 55;
 
     private Actions() { }
 }

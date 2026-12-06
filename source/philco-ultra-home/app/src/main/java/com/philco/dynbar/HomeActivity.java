@@ -23,6 +23,9 @@ import com.philco.dynbar.ui.AppEntry;
 import com.philco.dynbar.ui.HomeItem;
 import com.philco.dynbar.ui.HomeSurface;
 import com.philco.dynbar.ui.Overlays;
+import com.philco.dynbar.media.MusicActivity;
+import com.philco.dynbar.media.MusicPlaybackService;
+import com.philco.dynbar.remote.RemoteCommandService;
 
 import java.util.ArrayList;
 
@@ -68,6 +71,8 @@ public final class HomeActivity extends Activity
         wallpaper = prefs.getInt("wallpaper", 0);
         applyBrightness(false);
         catalog.load(this, prefs);
+        try { startService(new Intent(this, MusicPlaybackService.class)); } catch (Throwable ignored) { }
+        try { startService(new Intent(this, RemoteCommandService.class)); } catch (Throwable ignored) { }
 
         final FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(6, 7, 11));
@@ -149,6 +154,9 @@ public final class HomeActivity extends Activity
             case Actions.OPEN_SEARCH:
                 openOverlay(item.action);
                 return true;
+            case Actions.OPEN_MUSIC:
+                launchMusic();
+                return true;
             default:
                 return true;
         }
@@ -157,6 +165,17 @@ public final class HomeActivity extends Activity
     @Override public void focusBar() { bar.requestFocus(); }
 
     @Override public int wallpaper() { return wallpaper; }
+
+    private void launchMusic() {
+        try {
+            Intent intent = new Intent(this, MusicActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Throwable t) {
+            Log.w(TAG, "Falha ao abrir M\u00fasica", t);
+            toast("M\u00fasica indispon\u00edvel");
+        }
+    }
 
     @Override public void openOverlay(int which) {
         int mapped;

@@ -148,6 +148,7 @@ public final class HomeSurface extends View {
         utils.add(new HomeItem(HomeItem.KIND_CHIP, "Buscar App", null, 0xFF62AEFF, Actions.OPEN_SEARCH));
         utils.add(new HomeItem(HomeItem.KIND_CHIP, "Papel de Parede", null, 0xFFFF6BA7, Actions.OPEN_WALL));
         utils.add(new HomeItem(HomeItem.KIND_CHIP, "Ajustes", null, 0xFF46D99A, Actions.NAV_SETTINGS));
+        utils.add(new HomeItem(HomeItem.KIND_CHIP, "M\u00fasica", null, 0xFF62AEFF, Actions.OPEN_MUSIC));
         utils.add(new HomeItem(HomeItem.KIND_CHIP, "Energia", null, 0xFFFFD25E, Actions.OPEN_POWER));
         rows.add(utils);
     }
@@ -283,10 +284,6 @@ public final class HomeSurface extends View {
         label(c, "PHILCO", Theme.PAD_X, 40, 17, Theme.TEXT, Theme.BOLD);
         float w = measure("PHILCO", 17, Theme.BOLD);
         label(c, "ULTRA 777", Theme.PAD_X + w + 10, 39, 10, Theme.TEXT_FAINT, Theme.REG);
-
-        // Data no canto direito (contraponto visual); a hora fica na pílula central.
-        float dw = measure(date, 11, Theme.REG);
-        label(c, date, Theme.W - Theme.PAD_X - dw, 40, 11, Theme.TEXT_MUTED, Theme.REG);
     }
 
     private void drawTabs(Canvas c, HomeRow row, int rowIndex) {
