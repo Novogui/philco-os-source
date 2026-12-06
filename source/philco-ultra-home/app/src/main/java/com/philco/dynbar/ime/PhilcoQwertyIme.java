@@ -46,6 +46,16 @@ public class PhilcoQwertyIme extends InputMethodService {
         }
     };
 
+    /**
+     * KitKat suprime IME implícito quando o firmware declara teclado físico
+     * (o remoto Realtek registra keylayout e o InputMethodService da ROM
+     * decide "decide show input" = false). Em TV o teclado virtual é o único;
+     * mostrar sempre, implícito ou explícito.
+     */
+    @Override public boolean onEvaluateInputViewShown() {
+        return true;
+    }
+
     @Override public View onCreateInputView() {
         keyboard = new QwertyKeyboardView(this, host);
         keyboard.requestFocus();
