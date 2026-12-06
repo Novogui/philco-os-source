@@ -1,0 +1,7 @@
+// Projeto raiz — PhilcoOS ULTRA 777 Home (API 19).
+// AGP alinhado ao toolchain local (C:\PhilcoOS\.toolchain): AGP 8.7.3 + Gradle 8.9 + JDK 17.
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.7.3' }
+}
+allprojects { repositories { google(); mavenCentral() } }

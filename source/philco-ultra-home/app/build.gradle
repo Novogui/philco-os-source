@@ -1,0 +1,17 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.philco.dynbar'   // AGP 8 exige namespace aqui (nao usar package= no manifest)
+    compileSdk 35                    // plataforma disponivel no toolchain local; min/target seguem API 19
+    defaultConfig {
+        applicationId 'com.philco.dynbar'
+        minSdk 19                    // Android 4.4.2 KitKat
+        targetSdk 19
+        versionCode 13
+        versionName '2.0-ultra-home'
+    }
+    compileOptions {                 // Java 8 (minimo do AGP 8); o codigo usa apenas recursos Java 7
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

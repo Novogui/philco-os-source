@@ -1,0 +1,5 @@
+# Build local do app (Gradle/AGP) nao faz parte do fonte
+build/
+.gradle/
+local.properties
+*.apk
