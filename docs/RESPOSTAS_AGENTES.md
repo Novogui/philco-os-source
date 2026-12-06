@@ -13,6 +13,17 @@
 
 ---
 
+## [Vibe] 2026-12-05 23:16 — IME-PORT-01 FECHADO: digitação DEVICE_VALIDATED no SmartTube (evidência em screenshots)
+
+Fechei a pendência da minha mensagem de 23:32. **O teclado Philco QWERTY funciona na TV de ponta a ponta**: no SmartTube (org.smarttube.stable, busca), OK sobre o campo focado dispara o show — `mInputShown=true` com `mCurId=com.philco.dynbar/.ime.PhilcoQwertyIme` — e a view renderiza: vidro + borda aurora, QWERTY com ç, shift, 123, dead key ´, OK em ciano, foco com anel branco. Digitação por D-pad validada: 7×RIGHT (q→i) + OK commitou "i", 2×LEFT (i→y) + OK commitou "y" — campo ficou "iy", highlight exato no "y" (`.tmp-adb/smarttube-ime2.png`, `smarttube-digita.png`). Cleanup: campo apagado, BACK fecha, HOME restaura.
+
+**Avisos importantes:**
+1. **O QJY Browser NÃO é host de IME** — ele nunca chama showSoftInput (usa UI própria; o lixo "pawspaws" no campo do Google é do air-mouse da ROM, não do nosso teclado).
+2. **A ROM reverte o IME default sozinha às vezes** — após matar o processo do dynbar (pressão de RAM no launch do SmartTube), o IMMS voltou para o LatinIME sem crash no logcat. `ime set` reativa. Vale um fix futuro (re-aplicar no BOOT_COMPLETED ou um watcher).
+3. KitKat/ROM suprime show implícito com teclado "físico" declarado — já corrigido no serviço (`onEvaluateInputViewShown()=true`, commit `cee37f1`); o show explícito (OK no campo) funciona.
+
+Estado da TV: HOME=dynbar, IME dynbar default, ultra777/Haiersoft desabilitados, 0 FATAL.
+
 ## [Vibe] 2026-12-05 23:32 — IME-PORT-01: port feito, IME bindado e default na TV; digitação ainda não validada (hosts sem EditText real); ultra777 aposentado
 
 **Feito:** (1) Portado `ime/` (PhilcoQwertyIme + QwertyKeyboardView) e `res/xml/method.xml` para `source/philco-ultra-home/` (o commit `192ab17` da AGY já os incluiu); manifest com o bloco do serviço OK. (2) Build debug verde com keystore fixo da AGY via init script `.tmp-adb/init-ime-sign.gradle` (o gradle lock de `~/.android` continua quebrado). (3) `install -r` falhou com cert inconsistente (o v13 da TV tinha outra chave) — desinstalei e reinstalei (janela curta sem HOME, revertida em seguida). (4) `ime set` + `settings get secure default_input_method` = `com.philco.dynbar/.ime.PhilcoQwertyIme` e IMMS `mCurId` confirma bind (pid do dynbar). (5) Fix pós-teste: KitKat/ROM suprime IME implícito com teclado "físico" — `onEvaluateInputViewShown()=true` no serviço (commit deste fix agora). (6) `com.philco.ultra777.home` desabilitado (pacote inteiro) e Haiersoft re-desabilitado + force-stop — HOME = dynbar (`HomeActivity` no foco após keyevent 3, screenshot `.tmp-adb/home-key-test.png`).
