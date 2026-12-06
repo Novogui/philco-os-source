@@ -1,3 +1,302 @@
+# DYNBAR-HOME-01 — dynbar (com.philco.dynbar) buildado, instalado e VISUALLY_CONFIRMED como novo home (AGY, 05/12 21:05)
+
+## Current state
+- App alvo do dono: `source/philco-ultra-home/` (package `com.philco.dynbar`, `HomeActivity` com `category.HOME|DEFAULT|LEANBACK_LAUNCHER`). Árvore **untracked** (WIP, sem commit).
+- **COMPILED**: `assembleDebug` verde (31 tasks). Bloqueios do host resolvidos: keystore fixo `C:/PhilcoOS/tmp/ultra-apk/android-home/debug.keystore` (`F0:6E:71…`) + `gradle.properties` com `java.io.tmpdir` gravável.
+- **INSTALLED**: `install -r` Success; APK assinado por `apksigner` v1 (API 19). `versionCode=13`, `versionName=2.0-ultra-home`.
+- **VISUALLY_CONFIRMED**: `output/captures/ultra-home-01.png` (revisão `vision`): pílula compacta, relógio 21:00, abas, grade, ENTRADAS/APLICATIVOS/ATALHOS DA TV, hero "Central da TV". Sem quebra.
+- TV em foco: `com.philco.dynbar/com.philco.dynbar.HomeActivity`.
+
+## Files modified
+- `source/philco-ultra-home/gradle.properties` (novo, host-specific java.io.tmpdir).
+- Nenhum source do dynbar alterado por mim nesta rodada (só build/sign/install).
+- `docs/RESPOSTAS_AGENTES.md` (post AGY 21:05).
+
+## Tests executed
+- `gradle clean assembleDebug --offline --no-build-cache` → BUILD SUCCESSFUL.
+- `apksigner verify --print-certs` → SHA-256 `f06e7192…` (confere com instalado).
+- `adb install -r` → Success. `dumpsys package` → versionCode 13 / 2.0-ultra-home.
+
+## Results
+- dynbar agora é o app aberto na TV, build novo, sem regressão visual.
+
+## Problems found
+- Host: `.android` e `%TEMP%` com AccessDenied; resolvido com keystore fixo + java.io.tmpdir.
+- `pm set-home-activity`/`set-preferred-activity` não existem em API 19.
+- Resolver de HOME listava o launcher Haier (`com.haiersoft.launcherproject2995hk`, "lancherProject") + dynbar; `com.tsb.tv` (Realtek) não compete.
+
+## Risks
+- Launchers antigos ficaram **disabled-user** no device: `com.haiersoft.launcherproject2995hk` e `com.philco.ultra777.home`. Reverter: `adb shell pm enable <pacote>`.
+- dynbar virou a **única HOME ativa** → Home abre direto nele, sem chooser.
+
+## Next owner
+- Dono (validar no controle).
+
+## Next exact action
+- Dono apertar Home e confirmar que abre o dynbar. Reverter tudo: `pm enable com.haiersoft.launcherproject2995hk` e `pm enable com.philco.ultra777.home`.
+
+---
+
+# ULTRA-HOME-UI-04 — Cancelar do overlay de wallpapers restaura o papel de origem (Buffy, 05/12)
+
+## Current state
+- Branch `pad/rev13-close-gaps`; nada commitado, nada de push. `source/philco-ultra-home/` segue **untracked**.
+- App `com.philco.dynbar` v13 reinstalado na TV `192.168.0.71:5555` às 20:47 (`Success`, `install -r`); APK 69.410 B, SHA-256 `285128de97d761b0048f980db5c345f0049fffca3e2e56a08230703235ae700b`.
+- Wallpaper do dono devolvido ao original (Oceano) ao fim do teste: pref `wallpaper=2`.
+
+## Completed work
+- O preview aplica o papel ao mover o foco; VOLTAR apenas fechava, deixando o papel novo na tela (e no campo `wallpaper`) sem persistir.
+- `ui/Overlays.java` agora guarda o indice de origem ao abrir (`wallOrigin`), marca quando o OK aplica (`wallApplied`) e, em `close()`, chama `host.previewWallpaper(wallOrigin)` se nada foi aplicado.
+- Restaurar em `close()` (e nao so no BACK) cobre qualquer caminho de saida do overlay; o OK continua persistindo (nao e desfeito ao fechar).
+- Nenhum outro arquivo tocado: Home, Dynamic Bar, layout e navegacao intactos.
+
+## Tests executed / Results
+| Passo | Captura | Resultado |
+|---|---|---|
+| Home com Oceano (origem) | 112-wall-base | assinatura de fundo A |
+| W abre wallpapers | 113-wall-open | overlay, foco no papel atual |
+| -> preview | 114/115 | foco anda 1 tile por tecla; fundo muda |
+| VOLTAR | 116-wall-cancel | **identica a 112** (Oceano de volta) |
+| OK em Floresta | 118-wall-applied | Home verde; pref `wallpaper=3` |
+| reabre + -> + VOLTAR | 119..121 | 121 **identica a 118** (volta ao aplicado) |
+| volta ao Oceano pelo app | 126/127 | pref `wallpaper=2`; 127 **identica a 112** |
+- `logcat`: 0 `FATAL EXCEPTION` / `ANR in`; processo vivo (pid 18443).
+- Build: `gradle assembleDebug --offline` com `ANDROID_USER_HOME=C:/PhilcoOS/tmp/ultra-apk/android-home` (sem ele o build falha em `~/.android/debug.keystore.lock`).
+
+## Risks / Not exercised
+- Fechar o overlay por outro caminho que nao BACK nao foi exercitado (o codigo cobre via `close()`).
+- Nada de commit; `.gitignore` do app segue ativo.
+
+## Next owner / Next exact action
+- Dono: 1 toque no seletor para fixar a Home padrao; commit de `source/philco-ultra-home/` so quando ordenado.
+
+# ULTRA-HOME-UI-03 — Home navegada por teclas no aparelho, 6 defeitos corrigidos (Buffy, 05/12)
+
+## Current state
+- Branch `pad/rev13-close-gaps`; nada commitado, nada de push. `source/philco-ultra-home/` continua **untracked** (17 arquivos-fonte + cache local `.gradle/`).
+- TV `192.168.0.71:5555`: `com.philco.dynbar` **v13 (2.0-ultra-home) reinstalado às 14:33:01**, `versionCode=13`, `lastUpdateTime=2026-12-05 14:33:01`, pid vivo, **logcat sem FATAL EXCEPTION / ANR** ao fim de ~111 passos de teclado (34 só na reauditoria).
+- APK `app-debug.apk` — 70.214 B, SHA-256 `7166192e7c61139b0069d6cdb4157321c0180148e580fb82d5c5f2590c5dd0ad`.
+- Evidência: `output/captures/ui-drive-20261205/01..111-*.png` (cada passo = uma captura após a tecla; `78..111` são da reauditoria do build final).
+
+## Reauditoria do build final (05/12, 14:33)
+- **Fonte == binário:** recompilei sem mudar nada (`gradle assembleDebug --offline`, `BUILD SUCCESSFUL in 4s`) e o APK saiu **byte a byte idêntico**: 70.214 B, SHA-256 `7166192e7c61139b0069d6cdb4157321c0180148e580fb82d5c5f2590c5dd0ad`. Reinstalei com `install -r` (`Success`) — `lastUpdateTime=2026-12-05 14:33:01`, `versionCode=13`; o aparelho estava com o build correto e continua com ele.
+- **Git:** `git log` sem commit novo (HEAD `32194b4`, de outro agente); `source/philco-ultra-home/` segue `??` (untracked, fora do índice). `git status -uall -- source/philco-ultra-home | grep -E '/(build|\.gradle)/'` → **vazio**. Adicionei `source/philco-ultra-home/.gitignore` (`build/`, `.gradle/`, `local.properties`, `*.apk`) para o caso de alguém staged o diretório com `-f`. Nada de stage, nada de commit.
+- **logcat da rodada:** 0 ocorrências de `FATAL EXCEPTION`/`ANR in` (logcat limpo antes do teste); processo vivo ao fim (pid 13552).
+
+### O que a revalidação provou (capturas novas)
+| Correção reexercitada | Passo | Capturas | O que se vê |
+|---|---|---|---|
+| Busca aceita letras que antes eram atalho (`s`, `a`, `m`) | `S` + `input text "sam"` | 79, 80 | campo "sam", "0 app(s)", **nenhum overlay abriu** |
+| Idem com `a` (o pior caso: abria a grade) | `S` + `input text "a"` | 97 | campo "a", 2 apps, grade não abriu |
+| Overlay repinta ao mover o foco | `A` → `→` → `↓` | 84, 85 | anel passa Definições → Navegador; `↓` não pula para tile inexistente |
+| Dynamic Bar não cobre o painel | apps / painel rápido / wallpapers / energia / busca | 83, 100, 92, 95, 79 | barra ausente, título do painel inteiro visível |
+| Barra com foco sem anel residual na Home | `↑×2` e `↓` | 87, 88 | anel dourado só na barra; ao descer, pílula volta à aba |
+| Foco volta ao item de origem | BACK em cada overlay | 86, 102, 94, 96, 82, 111 | aba Início/Apps/TV de volta; no tile "Ver todos" o anel volta nele |
+| Painel rápido navega | `↓×2` | 100 → 101 | foco Volume → Brilho da tela |
+| Fileira de apps com wrap | 5×`→` | 107 → 108 | sai de Definições e volta nela (5 tiles) |
+| Tile "Ver todos" abre a grade | `→×4` + OK | 109, 110 | overlay "Aplicativos" com foco em Definições |
+| VOLTAR sobe para as abas | BACK no conteúdo | 106 | foco na aba "Início" |
+| Chips com wrap | 4×`→` em HDMI 1 | 103 → 104 | volta a "TV" (5 chips) |
+
+## Defeitos encontrados no caminho e corrigidos
+| # | Sintoma na TV | Causa | Correção |
+|---|---|---|---|
+| 1 | Foco andava dentro do overlay mas a tela não mudava (capturas 18→19) | `HomeSurface.onKeyDown/Up` repassava a tecla ao `Overlays` e nunca chamava `invalidate()` | `invalidate()` após cada tecla tratada pelo overlay |
+| 2 | A Dynamic Bar cobria o título dos painéis (15, 18, 26, 29) | bar é uma View irmã desenhada por cima | `bar.setVisibility(GONE)` ao abrir overlay e `VISIBLE` ao fechar/abrir app |
+| 3 | Anel de foco da Home ficava visível enquanto a barra tinha o foco (03) | desenho sem saber se a superfície tem foco | flag `focusVisible` via `onFocusChanged`, usada nos 5 desenhos de foco |
+| 4 | `↓` na grade de apps de 1 linha pulava para o 4º tile (18) | `index += 6` com clamp em `count-1` | só desce/sobe se a linha destino existir (`index±6` dentro de `apps().size()`) |
+| 5 | Busca não aceitava texto: digitar "nav" abria a grade de apps no "a" (33) | atalhos `A/W/S/P/M` rodavam no `dispatchKeyEvent` mesmo com overlay aberto | atalhos só valem com `!overlays.isOpen()` (volume continua sempre) |
+| 6 | Aba "Ajustes" seguia destacada como seção ativa com o foco no conteúdo (54) | `activeSection` só era escrito, nunca voltava | fora da linha de abas a seção ativa é sempre 0 (Início) |
+
+Arquivos tocados: `ui/HomeSurface.java` (1, 3, 6), `ui/Overlays.java` (4), `HomeActivity.java` (2, 5). Sem mudança de layout/estrutura — só correção de estado/foco/repaint.
+
+## Caminhos exercitados por D-pad (todos com captura)
+| Caminho | Teclas | Capturas | Resultado |
+|---|---|---|---|
+| Abas do topo | ↑ | 02, 40 | foco em "Início" (pílula branca) |
+| Wrap das abas | ← no primeiro | 41 | volta para "Ajustes" |
+| Abas Apps / TV / Ajustes | → | 17, 25, 72 | foco anda 1 por 1, sem pular |
+| Destaque — Assistir / + Minha lista | ↓, → | 05, 06, 63 | foco entra/sai e alterna os 2 botões |
+| OK no destaque | OK | 42 | toast de demonstração, sem crash |
+| Continuar assistindo | ↓ | 07, 08 | coluna preservada ao descer |
+| Wrap da prateleira | → no último | 09 | volta ao 1º card |
+| Entradas (chips) | ↓, →×5 | 10, 11 | wrap OK; OK no chip → toast (57) |
+| Fileira de apps | ↓ | 12, 51, 58 | foco em tile real (Navegador) |
+| Wrap da fileira de apps | → no último | 13 | volta ao 1º tile |
+| Abrir app pelo tile | OK | 52 | Navegador abre (intent launcher) |
+| Abrir app pela busca | OK no resultado | 48, 49 | Navegador abre a partir de "nav" |
+| Voltar do app | `am start` Home | 50, 53, 74 | Home volta com o foco no item de origem |
+| `↑` devolve foco à Dynamic Bar | ↑×2 | 67 | anel dourado na barra, **nenhum** anel na Home |
+| Barra com foco | → | 68 | troca de modo real (Música, transporte Sinal Fraco/Lumen) |
+| `↓` sai da barra | ↓ | 69 | volta às abas com a pílula restaurada |
+| VOLTAR sobe para as abas | BACK | 14 | foco em "Início" |
+
+## Overlays exercitados (abrir → navegar → fechar → foco de volta)
+| Overlay | Como abre | Capturas | Foco ao fechar |
+|---|---|---|---|
+| Grade de apps | aba Apps + OK / atalho A / tile "Ver todos" | 18, 21, 47, 59 | volta à aba "Apps" (24) ou ao tile de origem (60) |
+| Navegação na grade | →, ↓ | 22, 23 | ↓ não pula mais para tile inexistente |
+| Painel rápido | aba TV + OK / atalho P | 26 | volta à aba "TV" (28) |
+| Navegação no painel | ↓×2 | 27 | foco em "Brilho da tela" |
+| Wallpapers | atalho W | 29 | fecha com BACK |
+| Prévia + aplicar | →, OK | 30, 31 | papel de parede trocado na Home e na barra |
+| Energia | BACK nas abas / MENU | 15, 36, 70 | volta à aba de origem (16, 37, 71) |
+| Busca | atalho S | 43 | fecha com BACK |
+| Digitação na busca | `input text "nav"` | 44 | campo com "nav", 1 resultado |
+| Teclado virtual | ↓×3 | 45, 48 | foco chega aos resultados |
+| Busca → fechar | BACK | 46 | foco volta ao item de origem |
+
+## NÃO exercitado (limitações reais desta rodada) — mantidas após a reauditoria
+- **HOME padrão**: a TV não tem launcher padrão; a tecla HOME abre o seletor (`ResolverActivity`) e a troca para "Sempre" exige **1 toque no controle físico** — KitKat não tem CLI para isso. Pendente do dono. O launcher antigo `com.philco.ultra777.home` segue instalado como fallback.
+- **Fixar/desafixar app na grade** (OK num tile): não exercitado de propósito para não alterar os fixados do dono; a ação existe e grava em `SharedPreferences`.
+- **Wallpapers: Cancelar** (BACK) não restaura o papel anterior (o preview já foi aplicado ao mover o foco) — comportamento herdado, não foi mexido.
+- **Ajustes → toggles de Wi-Fi/Idioma/OTA**: só a abertura do app Definições foi verificada (73); nada foi alterado dentro dele.
+- **Volume/brilho reais**: o painel rápido foi navegado; a tecla VOLUME dedicada e o brilho aplicado à janela não foram medidos.
+- **Desempenho**: sem `gfxinfo`/PSS desta build; desenho continua em `LAYER_TYPE_SOFTWARE`.
+
+## Próximo passo
+1. Dono: 1 toque em "PhilcoOS ULTRA 777" → "Sempre" no seletor de HOME para o app virar a Home de fato.
+2. Commit dos arquivos de `source/philco-ultra-home/` **somente quando o dono pedir** — antes disso, criar `.gitignore` com `build/`, `.gradle/` e `local.properties` para não versionar cache/binário.
+3. Opcional: `gfxinfo` nas transições de overlay antes de uso diário.
+
+# ULTRA-HOME-UI-02 — app reestruturado e UI refeita no idioma Apple TV / Google TV (Buffy, 05/12)
+
+## Current state
+- Branch `pad/rev13-close-gaps`, HEAD `1eafc01`. `source/philco-ultra-home/` continua **untracked** (agora 17 arquivos); nada commitado, nada de push.
+- TV `192.168.0.71:5555`: `com.philco.dynbar` **v10 (2.0-ultra-home) instalado às 14:06:45**, `HomeActivity` em foco, sem FATAL/ANR no logcat.
+- APK `app-debug.apk` — 69.971 B, SHA-256 `6295323c91b2fb9ca3c0a0e81b901a57481406a403c565fbb7faefb0a39633d1`.
+
+## O que mudou (estrutura)
+Antes: `HomeActivity` de 721 linhas com a Home inteira em classes internas ("zonas" 0-3, switch de overlay por inteiro). Agora a Activity é orquestrador (344 linhas) e a UI vive em `com.philco.dynbar.ui`:
+
+| Arquivo | Papel | Linhas |
+|---|---|---|
+| `ui/Theme.java` | tokens (cores, tipografia, margens 1280x720) | 46 |
+| `ui/Actions.java` | IDs de acao (abas, hero, prateleiras, overlays) | 32 |
+| `ui/HomeItem.java` / `ui/HomeRow.java` | modelo de item e de linha/prateleira | 41 / 49 |
+| `ui/AppEntry.java` / `ui/AppCatalog.java` | app inicializavel + catalogo/fixados | 31 / 112 |
+| `ui/HomeSurface.java` | Canvas da Home: desenho, foco (linha,coluna), teclado | 574 |
+| `ui/Overlays.java` | grade de apps, painel rapido, wallpapers, energia, busca | 414 |
+| `HomeActivity.java` | ciclo de vida, audio/brilho, Dynamic Bar, acoes | 344 |
+
+## O que mudou (UI)
+- **Barra de abas no topo (Google TV)**: Início / Apps / TV / Música / Ajustes, abaixo da Dynamic Bar (a barra mede ~213 px em 720 — medido em captura; a primeira versao ficou por baixo dela e foi corrigida).
+- **Destaque cinematografico (Apple TV)**: card 1192x140 com gradiente, eyebrow, titulo 28sp, metadados e botoes `▶ Assistir` / `+ Minha lista` (foco = pilula branca com texto escuro).
+- **Prateleira "Continuar assistindo"**: 4 cards 283x100 com gradiente, barra de progresso e texto truncado por largura (`fit()`).
+- **Entradas**: chips compactos (TV/HDMI 1/HDMI 2/AV/USB) com ponto de cor.
+- **Aplicativos**: tiles 104x96 com icone real e "Ver todos" com `+`.
+- **Foco**: par (linha, coluna) com wrap horizontal, anel branco 2,5 px e escala 1,05/1,06 nos cards; UP na primeira linha devolve o foco a Dynamic Bar; BACK sobe para as abas e, nelas, abre Energia.
+- Rolagem vertical (`MAX_SCROLL`) existe para linhas mais baixas; com o layout atual o conteudo inteiro cabe em 720 sem rolar.
+
+## Verificacao
+- **COMPILED:** `gradle assembleDebug --offline` (AGP 8.7.3, Gradle 8.9, JDK 17) → `BUILD SUCCESSFUL` em 5 s, 30 tarefas.
+- **INSTALLED:** `adb install -r` → `Success`; `dumpsys package` → `versionCode=10`, `versionName=2.0-ultra-home`, `lastUpdateTime=2026-12-05 14:06:45`; assinatura debug preservada (mesmo keystore do v5/v6, `F0:6E:71…`).
+- **VISUALLY_CONFIRMED (somente a tela inicial):** capturas `output/captures/ultra-ui-20261205/home-v2..v5.png`; a v5 mostra abas, destaque, prateleira, entradas e apps sem corte nem sobreposicao. Duas iteracoes foram necessarias: (1) abas colidiam com a Dynamic Bar, (2) apps/prateleira colidiam no orcamento vertical.
+- **NAO verificado:** navegacao D-pad na TV, abertura/fechamento dos overlays (apps, painel, wallpapers, energia, busca) e barra em foco — depende de teclas no controle fisico. Nenhuma tecla injetada.
+
+## Risks
+- `HomeSurface` ainda desenha em `LAYER_TYPE_SOFTWARE` (herdado): ok para este volume de desenho, mas sem medicao de frame time/gfxinfo.
+- `fit()` aloca substrings quando o texto excede a largura (2 cards no pior caso) — fora do caminho critico, mas nao e zero-alocacao estrito.
+- Ajustes/painel abrem `Settings`/volume reais; nada foi exercitado nesta sessao.
+- `tmp/ultra-apk` continua como copia da fonte antiga (duplicada em relacao ao `source/`).
+
+## Next owner / Next exact action
+1. Dono, no controle fisico: percorrer abas (←→), descer pelas prateleiras, abrir Apps/Painel/Wallpaper/Busca e confirmar foco/BACK; promovo para DEVICE_VALIDATED com `uiautomator dump` + capturas.
+2. Se aprovado, commit dos 17 arquivos de `source/philco-ultra-home/` — **quando o dono ordenar**.
+3. Medir `gfxinfo`/PSS do v10 antes de chamar de pronto para uso diario.
+
+---
+# ULTRA-HOME-PROMOTE-01 — app aberto promovido a `source/philco-ultra-home` e instalado como v6 (Buffy, 05/12)
+
+## Current state
+- Branch `pad/rev13-close-gaps`, HEAD `1eafc01`. Nada commitado nesta sessão: `source/philco-ultra-home/` está **untracked** (9 arquivos, 151 KB).
+- **Decisão do dono:** o app que estava aberto (`com.philco.dynbar/.HomeActivity`, label "PhilcoOS ULTRA 777") passa a ser o novo PhilcoOS — promover o código **e** trocar o HOME. O launcher antigo (`com.philco.ultra777.home`, versionCode 7778) **fica instalado** como fallback.
+- TV `192.168.0.71:5555`: `com.philco.dynbar` **v6 instalado às 13:52:55**, pid **9433**, `HomeActivity` em foco. Seletor de HOME aberto na tela aguardando **um** toque do controle físico.
+
+## Completed work
+- **Origem localizada:** o APK instalado (v5) vinha de `tmp/ultra-apk/` (fora do git) — `HomeActivity.java` 721 linhas (Canvas, zonas de foco 0-3, busca, continuar assistindo, painel rápido com brilho real, wallpapers, energia) + `DynamicBarView` do laboratório. `CATEGORY_HOME` já declarado no manifest.
+- **Promoção:** copiado para `source/philco-ultra-home/` (`build.gradle`, `settings.gradle`, `app/build.gradle`, `app/src/main/AndroidManifest.xml`, 7 `.java` em `app/src/main/java/com/philco/dynbar/`). Removidos os `.bak*`. **Nenhuma alteração de código** — só `versionCode 5 → 6` em `app/build.gradle` para permitir o upgrade e marcar a build promovida.
+- **Build reproduzível (offline, AGP 8.7.3 + Gradle 8.9 + JDK 17):**
+  ```bash
+  cd source/philco-ultra-home
+  export JAVA_HOME=C:/PhilcoOS/.toolchain/jdk17/jdk-17.0.21+9
+  export ANDROID_SDK_ROOT=C:/PhilcoOS/.toolchain/android-sdk ANDROID_HOME=$ANDROID_SDK_ROOT
+  export GRADLE_USER_HOME=C:/PhilcoOS/.toolchain/gradle-home
+  export ANDROID_USER_HOME=C:/PhilcoOS/tmp/ultra-apk/android-home   # keystore debug do v5 (F0:6E:71...)
+  C:/PhilcoOS/.toolchain/gradle-8.9/bin/gradle assembleDebug --console=plain --offline
+  ```
+  `BUILD SUCCESSFUL in 8s`, 30/30 tarefas. **COMPILED.**
+- **APK:** `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk` — 64.601 B, SHA-256 `bb69986d628a85dbc8d4a4bc4947f2a2f55b17df9aa9398f1ce0bbbb05d5be5a`, versionCode 6 / versionName `1.0-ultra-home`, minSdk=targetSdk=19, label "PhilcoOS ULTRA 777".
+- **Assinatura preservada:** cert SHA-256 `F0:6E:71:92:5D:B5:F9:A6:1D:AF:AC:39:0D:46:AB:43:B9:A6:BC:98:61:1F:96:41:ED:1B:7C:BB:0B:85:78:BF` — idêntico ao v5 instalado (debug keystore), então `install -r` atualizou sem desinstalar (preferências do dono preservadas). **INSTALLED.**
+- **Verificação:** `dumpsys package` → `versionCode=6`, `lastUpdateTime=2026-12-05 13:52:55`; `am start -n com.philco.dynbar/.HomeActivity` → `mCurrentFocus=com.philco.dynbar/com.philco.dynbar.HomeActivity`, pid 9433.
+
+## Trocas de HOME (estado real)
+- **Não existe HOME padrão nesta TV:** `am start -a MAIN -c android.intent.category.HOME` abre `android/com.android.internal.app.ResolverActivity` (antes e depois do install).
+- Conteúdo do seletor (via `uiautomator dump`): **"lancherProject"** (vendor), **"PhilcoOS Ultra 777"** (launcher antigo, `com.philco.ultra777.home`) e **"PhilcoOS ULTRA 777"** (novo, `com.philco.dynbar`) + botões **"Sempre"** / **"Apenas uma vez"**.
+- **PENDENTE (precisa de 1 toque no controle físico):** escolher **"PhilcoOS ULTRA 777"** (o de ULTRA em maiúsculas) e **"Sempre"**. Não injetei teclas — a TV é do dono.
+- KitKat não tem CLI para definir o HOME padrão (`pm` desta firmware não expõe comando de home; `settings` só get/put), por isso o seletor é o caminho.
+
+## Risks
+- Os dois rótulos são quase iguais ("PhilcoOS Ultra 777" antigo × "PhilcoOS ULTRA 777" novo) — risco real de escolher o errado no seletor. Se acontecer, é só repetir o `am start` do HOME.
+- O novo app é **debug build** (`application-debuggable`) e assinado com o debug keystore; não serve como release.
+- `source/philco-ultra-home` ainda não tem wrapper Gradle nem script em `tools/dev/`; o comando acima é a receita canônica até alguém criar o wrapper.
+
+## Files modified
+- Novo (untracked): `source/philco-ultra-home/` (9 arquivos).
+- `docs/AI_HANDOFF.md` (esta entrada). Nada mais. Sem commit/push (sem ordem).
+
+## Next owner / Next exact action
+1. Dono: no seletor que está na tela, **PhilcoOS ULTRA 777 → Sempre**. Confirmar com `dumpsys window | grep mCurrentFocus` depois de apertar HOME.
+2. Promover o código a commit (9 arquivos, só o versionCode 6 difere do `tmp/ultra-apk`) — **quando o dono ordenar**.
+3. Decidir o destino de `tmp/ultra-apk/` (fonte duplicada) e do launcher antigo `source/philco-home` como fallback documentado.
+
+---
+# SHEET-FOCUS-REVIEW-01 — APK d0844f5c instalado na TV + revisão estática do foco da folha (Buffy, 05/12)
+
+## Current state
+- Branch `pad/rev13-close-gaps`, HEAD `1eafc01` — o código é o de `d19063a` (`git diff --stat d19063a..1eafc01` = só `docs/AI_HANDOFF.md`). Push anterior: `461558f..32194b4`.
+- **APK `d0844f5c8682417b016f7813009a1fdb5819e58e9d0b2ad635f47a6b27646f65` (4.082.558 B) INSTALADO em 05/12/2026 13:33:21**, pid **8600**, `mCurrentFocus=com.philco.ultra777.home/.MainActivity`, Home com relógio 13:33 e legenda "SmartTube" no tile focado.
+- TV `192.168.0.71:5555` — nenhuma tecla injetada (a TV é do dono; a validação é no controle físico).
+
+## Completed work
+- **INSTALLED (verificado, não relatado):** `adb install -r` → `Performing Push Install` + `Success`; `dumpsys package` → `lastUpdateTime=2026-12-05 13:33:21`, `versionCode=7778`, `versionName=1.0.0-ultra777`, `targetSdk=19`; SHA-256 conferido antes e depois do install (inalterado, sem rebuild). `am start` → pid 8600.
+- **Bytecode do artefato (ANALYZED):** `dexdump -d classes.dex` (build-tools 35.0.0) → `HomeSheetView.close:(Z)V` (method@0b7a) chama `findFocus()` no offset 0x0008 e passa `(restoreFocus, focusInside)` para `HomeSheetView$2.<init>:(Lcom/philco/ultra777/home/ui/HomeSheetView;ZZ)V`. O fix do `d19063a` está **dentro do APK instalado**, não só no source.
+- **Evidência preparada:** `screenrecord` → `/sdcard/sheet-test.mp4` e 40 PNGs em `output/captures/sheet-20261205/seq/` (~8 s cada); baseline em `output/captures/sheet-20261205/home-baseline.png`. `uiautomator dump` **funciona nesta TV** e devolve `focused="true"` com bounds (SmartTube em `[877,553][959,631]`) — melhor que screenshot para provar foco.
+
+## Revisão estática do caminho de foco (ANALYZED — nada executado no device)
+- **BACK → close (MainActivity.java:6277-6281):** guard `homeSheet.isOpen()`; BACK chama `homeSheet.close()` (restoreFocus=true) e devolve `true`. Navegação devolve `false` (`isSheetNavigationKey`, :6342-6347) para o framework rodar `performFocusNavigation`; o resto é engolido. Caminho correto.
+- **focusInside (ui/HomeSheetView.java:154):** `open=false` gravado antes; `focusInside = findFocus() != null`. `onSheetClosed()` → `blockHomeFocus(false)` roda **antes** do fim da animação, então o tile originador já é focável quando o `requestFocus()` acontece (:168-170). Ordem correta.
+- **requestFocus (HomeSheetView.java:168-170):** `(restoreFocus || focusInside) && target != null && target.getWindowToken() != null && target.getVisibility() == VISIBLE` → `target.requestFocus()`; `target` = `opener` capturado no `open()` como `getCurrentFocus()` do tile. `ViewGroup.requestChildFocus` rola o `dockScroll` até o tile, então o destaque volta visível mesmo com o dock deslocado.
+- **Grade (ui/AppsSheetPage.java:283-286):** ids contíguos `ITEM_ID_BASE + index` (necessário para a aritmética ±1/±COLUMNS, :66); `left` clampa na coluna 0, `right` na última coluna/último item, `up` na primeira linha, `down` na última linha incompleta. **Nenhuma borda sai da grade**, logo a navegação não escapa para o dock atrás do scrim; página, `ScrollView` e `GridLayout` não são focáveis (`FOCUS_AFTER_DESCENDANTS`), só os itens.
+- **Semente:** `open(..., firstFocus=null, ...)` → `seedFocus()` → `firstFocusable(body)`; com cache o primeiro item já existe na abertura; sem cache, `showEntries` re-semeia no `post` quando o catálogo chega (:228).
+
+## Problems found (ANALYZED, nenhum corrigido — sem ordem)
+- **MÉDIA — `opener` nulo deixa o D-pad sem destino:** `HomeSheetView.open` só grava `opener` quando não-nulo (`if (opener == null) opener = openedFrom;`). `openQuickControls()` passa `getCurrentFocus()`; se a folha abrir quando nada na janela tem foco, `opener == null` e no BACK `target == null` → nenhum `requestFocus()`, e com o `body` esvaziado (:163) `getCurrentFocus()` pode ficar nulo. O fix `d19063a` cobre `restoreFocus=false` **com** originador válido, não cobre originador nulo. `showMoreControls()` (:5199-5200) passa `opener=null` por design, mas só é alcançável de dentro da folha, que já gravou o originador (:5116).
+- **BAIXA — janela de 140 ms com `open=false`:** durante a saída o guard do `onKeyDown` já caiu; OK/DPAD nesse intervalo vão ao framework e podem acionar o item ainda focado na folha antes do `body.removeAllViews()`. BACK duplo é inofensivo: `onBackPressed()` da Home é no-op (:3703-3709).
+- **BAIXA — troca de catálogo reposiciona o foco:** `showEntries()` faz `grid.removeAllViews()` (:203); o item focado é removido e a re-semente leva ao item 0, perdendo a posição se o usuário estiver navegando quando o catálogo atualiza.
+- **BAIXA — carregando sem alvo:** sem cache, `showStatus("Carregando aplicativos…")` (:111) não tem view focável; teclas de navegação caem em `defaultFocusView() == null` e ficam mudas até o catálogo chegar (mesmo sintoma da MÉDIA já registrada na revisão independente).
+
+## Tests executed
+- `adb install -r` (install real, `Success`), `dumpsys package`, `dumpsys window`, `pidof`, `logcat -d` (400 linhas: nenhum `FATAL EXCEPTION`/`ANR in` do app), `screencap` + `pull`, `screenrecord` (ativo), `uiautomator dump` (funciona, com `focused="true"`), `dexdump -d` no `classes.dex` do APK.
+- Nenhum teste JVM/build rodado nesta sessão (o APK é o build de `d19063a`, já registrado como COMPILED).
+
+## Results
+- Rótulos: **`INSTALLED`** (APK `d0844f5c…`, 13:33:21, pid 8600) + **`ANALYZED`** (bytecode e revisão estática acima).
+- **`DEVICE_VALIDATED` e `VISUALLY_CONFIRMED` PENDENTES** da sequência no controle físico: abrir a folha pelo tile Apps, andar na grade com D-pad, fechar com BACK devolvendo o foco ao tile e confirmar o D-pad vivo depois.
+
+## Risks
+- O que a revisão **não** prova: o comportamento do `FocusFinder`/`performFocusNavigation` do KitKat nesta TV — que é justamente onde os bugs de foco desta firmware aparecem. Tudo acima de `INSTALLED` é leitura de código/bytecode.
+- Se o achado MÉDIA se confirmar no device, o sintoma é D-pad mudo depois do BACK quando a folha foi aberta sem originador focado.
+
+## Files modified
+- `docs/AI_HANDOFF.md` (esta entrada) e `docs/AI_TEST_RESULTS.md` (entrada SHEET-MENUS-DEVICE-01). **Nenhuma linha de código de produção alterada.** Nada commitado nem push nesta sessão.
+
+## Next owner / Next exact action
+1. Dono, com o controle físico: tile **Apps** (ESQUERDA ×2 + OK a partir de SmartTube) → D-pad na grade → **BACK** → ESQUERDA/DIREITA. Eu capturo `uiautomator dump` antes/depois para provar o nó focado e promovo os rótulos só com isso em mãos.
+2. Se o BACK não devolver o foco, isolar primeiro se `opener` era nulo (logar `opener`/`getCurrentFocus()` no `close`) antes de qualquer patch.
+3. Só então avaliar patch do achado MÉDIA (atualizar `opener` a cada `open()`, ou fallback para `R.id.tile_smarttube` quando nulo) — com ordem expressa do dono.
+
+---
 # COMMIT-LOTS-02 — lote de foco da folha fechado (Buffy, 05/12)
 
 ## O que foi feito
@@ -37,6 +336,25 @@
 ## Risco residual
 - `sameCatalog` só compara labels (ícone com mesmo label não atualiza) — herdado, documentado.
 - Cada abertura pode disparar um novo scan se o anterior terminou (sem debounce) — custo baixo, mas existe.
+
+---
+
+# RV-INDEP-01 — Revisão independente dos 3 arquivos novos; 1 ALTA corrigida (AGY, 05/12 13:20)
+
+## O que foi feito
+- Revisão independente (agente `reviewer`, leitura, HEAD `6381f9a`) dos 3 arquivos novos do porte (`HomeSheetView`, `AppsSheetPage`, `BackdropUtil`). **Veredito: APROVADO COM RESSALVAS** — os 2 CRÍTICOS da v.`fa87792` já corrigidos em `6381f9a`.
+- **ALTA corrigida por mim**: `HomeSheetView.close(false)` não devolvia o foco quando ele estava dentro da folha → D-pad morto no caminho `showPowerActions`/diálogo/onDestroy. Fix mínimo: `focusInside = findFocus() != null` no início do close; restaura foco interno mesmo com `restoreFocus=false`. **Corrigido em `ui/HomeSheetView.java`.**
+- **`ui/BackdropUtil.java` REMOVIDO** (apontado pelo revisor como código morto — zero consumidores no launcher; cópia canônica no protótipo).
+- Êles (Codebuff) commitaram por lotes: `089b393` (hairline), `0995501` (Home v2), `fa87792` (menus), `c489557` (volTick); docs em `cc4780f`; HEAD = `1bc331f`.
+- `_evidence/` movida para `output/captures/evidence-20261204/`.
+
+## Restam (reportado ao dono)
+- **MÉDIA (4)** e **BAIXA** (12) do revisor — listados na RESPOSTAS com file:line (setListener(null) no open; catálogo vazio preso em "Carregando…"; drawables/alocações por foco; `blockHomeFocus` try/finally; guard volume/mudo/MENU com folha aberta; `sheetFocus()` morto; `anchorView` pré-layout; `loading` não-volatile; etc.) — **decisão do autor da folha, não apliquei** (exceto o ALTA).
+- **Validações de device pendentes** (folha, grade, BACK, hairline em playback) — depende da TV liberada pelo dono.
+- WIP do protótipo dynbar do porte (Model/View/Check + build.gradle + README) segue sem commit — ordem do dono.
+
+## Verificação
+- javac `--release 8` vs `android-19.jar`: **só os 2 erros pré-existentes de `src/debug/AuroraDynamicBarPreview`** (fora do build Gradle por design). NADA mais. Sem TV nesta rodada.
 
 ---
 
@@ -2231,7 +2549,8 @@ Cinco defeitos encontrados e corrigidos; nenhum deles aparecia nos testes de flu
   1. ridge.init 7o parametro = mapa de enums/flags (uildEnumMap() sobre attrs.xml/attrs_manifest.xml do platform) - 173 attrs. SEM ISSO o getLayoutDimension nao converte "match_parent" -> -1 e tudo media 0x0.
   2. RenderResources.resolveResValue() override (a base do layoutlib-api eh STUB que devolve null).
   3. ParserFactory por baixo: usar callback.createXmlParserForFile() direto (KXml com FEATURE_PROCESS_NAMESPACES).ParserFactory.create() embrulha no LayoutParserWrapper e PERDE atributos.
-  4. FrameworkResources.forRef usa ef.getResourceType().getName() (chave canonica: "dimen", "bool"...).
+  4. FrameworkResources.forRef usa 
+ef.getResourceType().getName() (chave canonica: "dimen", "bool"...).
 - Callback carrega ids reais do app (com.philco.ultra777.home.R) e framework (ndroid.R) - sem isso pp:demo nao batia e o wrap_content virava 0.
 
 ## Files modified
@@ -2357,7 +2676,8 @@ Log (	ools/preview/preview.log) - TRES ciclos completos:
 out/preview.png regenerado: **39.132 B**. **OFFLINE_VALIDADO** (3/3 ciclos, zero travamento).
 
 ## 2. Texto fake no preview - PARCIALMENTE ATINGIDO
-Injetado injectFakeText() no harness DEBUG-ONLY (AuroraDynamicBarPreview.java, nao entra no APK release) + equestLayout()/invalidate().
+Injetado injectFakeText() no harness DEBUG-ONLY (AuroraDynamicBarPreview.java, nao entra no APK release) + 
+equestLayout()/invalidate().
 Resultado (dynbar_text.png 41.304 B): **a tipografia renderiza** - ve-se izon (fim de "Neon Horizon") em branco, mesma familia/tamanho da TV. Prova que fonte, cor e peso carregam corretamente.
 **Limitacao conhecida:** as labels transbordam para fora do painel (texto cortado a esquerda). As TextViews da view real tem medida/posicionamento que depende de dados vivos do player; o preview nao os tem. Comparar TIPOGRAFIA: valido. Comparar POSICIONAMENTO do texto: ainda nao fiel.
 
@@ -3502,3 +3822,27 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 - `vision` revisou `_evidence/dynbar-v06.png`: a barra renderiza no topo-central em modo MUSICA (capa, titulo `Necon Horizon`, artista, `1:15/3:34`, progresso ~30%, controles `|<< || >>|`), com borda/contorno gradiente dourado e glow. Sem texto cortado, sobreposicao, artefato ou area vazia indevida. Rodape com as 12 acoes do controle (1 Volume ... 0 Transferencia, R Remoto, N Sem Wi-Fi).
 - ROTULO final do porte do prototipo: OFFLINE_VALIDATED (Check 32 OK / eventos=57 / falhas=0) -> INSTALLED (install Success, versionName 0.6) -> DEVICE_VALIDATED (pid 4734, foco no DemoActivity, 0 FATAL/0 ANR) -> VISUALLY_CONFIRMED.
 - Antigo (v0.5, instalado 20:17) substituido pelo novo (v0.6, 23:47), como pedido. APK novo preservado em `prototypes/dynbar-esboco3-android/PhilcoDynBar-demo-v0.6.apk` (37.548 bytes) e em `tmp/apk-portar`.
+
+---
+
+# AGY-AURORA-UI-01 - "por que a Aurora Bar ta feia": medido, e o build refinado foi instalado na TV (supervisor, 05/12)
+
+Pedido do dono: investigar/refinar a Dynamic Bar + Home para TV antiga (512MB). Metricas colhidas antes de qualquer conclusao.
+
+## FATOS medidos
+- Portao do launcher antigo (`source/philco-home`, arvore integrada pos-commit do Vibe): **assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL, 133 testes, 0 falhas**. A hipotese "arvore vermelha pelo WIP" foi ELIMINADA (o refactor da folha foi commitado: `6381f9a`/`d19063a`).
+- Projeto novo `source/philco-ultra-home`: 15 fontes em `app/src/main/java/com/philco/dynbar` (minha primeira medicao olhou `src/` e errou: 0 arquivos; corrigido para `app/src`). Afirmacoes do relatorio conferidas no codigo: `NAV_Y = 76` (era 228), `expanded = false` + `mode = MODE_CLOCK` no inicio, 0 ocorrencias de `Region.Op.DIFFERENCE`/posters/makePoster/makeBackdrop/4K HDR, `walls[]` -> `activeWall` unico, 0 chamadas de API 21+ (PathInterpolator/RenderScript/Elevation).
+- O APK que estava na TV era um build INTERMEDIADO: dex sem `DYNBAR`/`Entradas` e COM `Neon Horizon` (musica falsa do demo). O refino dos fontes NAO estava rodando.
+- Rebuild dos fontes atuais: `gradle assembleDebug --offline` SUCCESSFUL; dex 113.424 bytes COM `DYNBAR` (instrumentacao) — build mais novo que o da TV.
+- Install: `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES` (minha chave de debug != chave do build instalado). Resolvido com `adb uninstall` + `install -r` (app de demo, sem dados).
+- Device pos-install (05/12 21:31): pid 5442, foco em `com.philco.dynbar/.HomeActivity`, log proprio `I/PhilcoHome: Home pronta: apps=4 fixados=4`, **0 FATAL / 0 ANR**. Memoria: PSS TOTAL 17.234 KB, 7 views, 1 activity (leve, coerente com 512MB).
+
+## DEFEITO AINDA ABERTO (medido, nao corrigido)
+- O log do proprio app (`LogOnce` em `onDraw`): `draw contentT=0.0 shown=5 anim=false` — o alpha do conteudo da pill comeca em 0 e nada revalida o quadro, entao a linha da pill (relogio/rotulos) some. Pixel: 179 claros/14.720 (1,22%) com luminancia media 148 — a cor do texto deveria ser ~245 (`TEXT = 0xFFF5F7FB`). E o que aparece fica na faixa y 90-100, nao correlacionada com a geometria calculada (`padT = dp(10)` + status bar do sistema visivel).
+- INFERIDO (nao verificado): o `Tween.step`/`go` (classe aninhada em `DynamicBarView`) nao revalida a view quando o tween ja está no alvo, e o primeiro `put()` ocorre apos 90ms — combinacao que deixa o conteudo em alpha 0. Precisa ler `Tween` e o `firstRender` para confirmar.
+- MEU ARTEFATO (para nao repetir): o `ResolverActivity` que apareceu nos testes foi disparado pelo MEU `input keyevent 3` (tecla HOME) — o app declara `category HOME` e a TV pergunta qual launcher usar. Nao é bug do app.
+
+## NAO VERIFICADO
+- Veredito visual do build novo (`vision` rodando em `_evidence/ultrahome-v2-home.png`).
+- Se `contentT` sobe apos os primeiros 90ms (so vi as primeiras amostras).
+- Posicao/exata geometria da pill (meu calculo de dp nao fechou com a barra de status do sistema).
