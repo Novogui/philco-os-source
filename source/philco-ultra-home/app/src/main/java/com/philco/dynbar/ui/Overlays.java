@@ -60,6 +60,7 @@ public final class Overlays {
     private final ArrayList<AppEntry> results = new ArrayList<AppEntry>();
     private int keyIndex, resultIndex;
     private String resultCount = "";                 // cache (evita concatenação por frame)
+    private static final Locale PT_BR = new Locale("pt", "BR");
     private final String[] keys = new String[29];
 
     public Overlays(Host host) {
@@ -220,9 +221,9 @@ public final class Overlays {
 
     private void refilter() {
         results.clear();
-        String q = query.toString().toLowerCase(new Locale("pt", "BR")).trim();
+        String q = query.toString().toLowerCase(PT_BR).trim();
         for (AppEntry a : host.apps()) {
-            if (q.length() == 0 || a.label.toLowerCase(new Locale("pt", "BR")).contains(q)) results.add(a);
+            if (q.length() == 0 || a.label.toLowerCase(PT_BR).contains(q)) results.add(a);
         }
         if (resultIndex >= results.size()) resultIndex = Math.max(0, results.size() - 1);
         resultCount = results.size() + " app(s)";

@@ -99,7 +99,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         xferCells = new String[][]{{"Velocidade", info.xferSpeed}, {"Restante", info.xferLeft}};
         remoteCells = new String[][]{{"Dispositivo", info.remoteDevice}, {"Expira em", info.remoteExpire}};
         nowifiCells = new String[][]{{"Rede", info.ssid}, {"Dica", "Verifique o roteador"}};
-        if (srcCells.length != model.sources.length) srcCells = new String[model.sources.length][2];
+        if (srcCells == null || srcCells.length != model.sources.length) srcCells = new String[model.sources.length][2];
     }
 
     /** Aplica o conteudo de `info` / dados do modelo (com o mesmo fade de troca de conteudo). */
