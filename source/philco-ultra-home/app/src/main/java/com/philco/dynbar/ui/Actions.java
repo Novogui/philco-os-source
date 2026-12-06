@@ -23,6 +23,12 @@ public final class Actions {
     public static final int OPEN_SEARCH = 54;
     public static final int OPEN_MUSIC = 55;
     public static final int TOGGLE_REMOTE = 56;
+    public static final int OPEN_TV = 57;
+
+    // Card de musica (condicional) da Home Ambiente.
+    public static final int MEDIA_TOGGLE = 60;
+    public static final int MEDIA_NEXT = 61;
+    public static final int MEDIA_PREV = 62;
 
     private Actions() { }
 }

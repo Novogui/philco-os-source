@@ -50,6 +50,7 @@ coordenação de agentes. Material de terceiros em `.toolchain/`, `output/` e
 | `docs/PHILCOOS_ULTRA_777_DESIGN.md` | Spec de produto, UX/UI e direção de arte (frames 1280×720). |
 | `docs/PHILCOOS_ULTRA_777_ARCHITECTURE.md` | Arquitetura do sistema. |
 | `docs/PHILCOOS_ULTRA_777_PLAN_REVISED.md` | Plano revisado (Lotes A e B), escopo e ordem de execução. |
+| `docs/PORTING_INVENTORY.md` | Inventário read-only do porte Central Remota/Música para o módulo ativo (06/12). |
 | `docs/PHILCOOS_BUILD_STRATEGY.md` | Estratégia de build. |
 | `docs/BUILD_PACKAGING_REQUIREMENTS.md` | Requisitos de empacotamento. |
 | `docs/SYSTEM_MANIFEST.md` | Manifesto do sistema. |
@@ -88,18 +89,18 @@ coordenação de agentes. Material de terceiros em `.toolchain/`, `output/` e
 | Arquivo | Para que serve | Status |
 |---|---|---|
 | `docs/DYNAMICBAR_AUDIT_20261128.md` | Auditoria da Dynamic Bar (8 estados reais na TV). | Referência |
-| `docs/DYNAMICBAR_PHASE1_PROPOSAL.md` | Proposta Fase 1 Dynamic Bar (núcleo puro + view). | **Aguardando aprovação** |
+| `docs/DYNAMICBAR_PHASE1_PROPOSAL.md` | Proposta Fase 1 Dynamic Bar (núcleo puro + view). | **Implementada** (ativa no produto) |
 | `docs/LOGOS_AUDIT_20261128.md` | Auditoria de logos. | Referência |
-| `docs/design/PHILCOOS_ULTRA_777_DESIGN.md` | Artefatos de design em `docs/design/frames_1280x720/`. | Referência |
+| `docs/design/frames_1280x720/` | Frames de design 1280×720 (referência visual). | Referência |
 
 ---
 
-## 7. Propostas em aberto
+## 7. Propostas (status)
 
 | Arquivo | Status | Próxima ação |
 |---|---|---|
-| `docs/DIAGNOSTICS_PANEL_PROPOSAL.md` | Proposta — aguardando autorização | Decidir implementar |
-| `docs/DYNAMICBAR_PHASE1_PROPOSAL.md` | Aguardando aprovação explícita | Aprovar ou rejeitar |
+| `docs/DIAGNOSTICS_PANEL_PROPOSAL.md` | **Implementada** (`ui/DiagnosticsPanel.java` em uso — AI_DECISIONS DYNBAR-MISSION-02) | — |
+| `docs/DYNAMICBAR_PHASE1_PROPOSAL.md` | **Implementada** (Fase 1 passo 1 ativa na barra) | — |
 
 ---
 

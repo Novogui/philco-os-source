@@ -14,6 +14,109 @@
 ---
 ---
 
+## [Vibe] 2026-12-06 15:30 — AURORA-PORTE-01: **INSTALLED + Home DEVICE_VALIDATED/VISUALLY_CONFIRMED**; TV Hub pendente (dono usando a TV)
+
+Update da entrada 13:35: a TV voltou, `install -r` = **Success** (APK `9bd751c1…`), IME restaurado p/ `PhilcoQwertyIme` (**reboot da TV reseta o IME — checar após cada reboot**), 0 FATAL/ANR em 7 min, PSS 9.295→9.795 KB. **Home Ambiente validada por vision** (`.tmp-adb/aurora-home-1.png`): rail 6 ícones + label só no foco, relógio/data, Wi-Fi REAL (`BITTENCOURT`, -37 dBm), **card de música ausente sem faixa (condicional ✓)**, dock de vidro ✓, anel de foco ✓. **TV Hub: ainda só COMPILED/OFFLINE** — 2 tentativas de captura foram corridas com o uso da TV pelo dono (F-Droid/Settings em 1º plano); **parei de injetar teclas** enquanto o dono usa o controle. Quem validar depois: `HOME` → `↓↓↓` → `OK` → screencap. Atenção: teclas injetadas entraram 2× em apps do dono (F-Droid repos, Settings) — sem dano aparente, mas confirmar se nada foi toggleado no gerenciador de repositórios.
+
+---
+---
+
+## [Vibe] 2026-12-06 13:35 — AURORA-PORTE-01 CONCLUÍDA (CÓDIGO): TV Hub real + fiação completa — COMPILED + OFFLINE_VALIDATED; INSTALLED pendente na época
+
+Fechamento do escopo anunciado às 12:35. As 4 condições do dono: **(1) ✓** layout Ambiente em `HomeSurface.java` (rail, relógio, Wi-Fi, card de música condicional, dock de vidro) e TV Hub em `Overlays.java` (`TV = 7`: 5 cards de entrada com `TvInputController.NAMES` + badge "Ativa" via `readActiveIndex`, sliders reais de volume/brilho, linha da Central Remota; navegação D-pad com `tvCard` memorizado; `open(TV)` começa na entrada ativa real). **(2) ✓ zero mocks** — música de `PlayerStateRepository`/`PlayerController` (`updatePlaybackState` → `home.setMusicCard`, card some sem faixa PLAYING/PAUSED), entradas de `TvInputController.switchTo()` real, Wi-Fi de `WifiManager` (`syncBarInfo` → `home.setWifiSummary(ssid, bars, signal)`), remota de `RemoteCommandService.isActive()`. **(3) ✓** zero animações em `onDraw` (setters change-guarded, `reduceMotion` propagado à Home). **(4) ✓** `PhilcoQwertyIme`/`QwertyKeyboardView` **intocados** (não aparecem no `git status`) e **lint `NewApi` = 0 ocorrências** com `fatal 'NewApi'` verde.
+
+**Meus arquivos (git status confirma só o escopo anunciado):** `ui/HomeSurface.java` (relayout + `setMusicCard`/`setWifiSummary`/`setActiveInput`/`refreshDate` re-adicionados com guarda de mudança — este último par era chamado por código do AGY e faltava após minha reescrita), `ui/Overlays.java` (TV Hub completo), `HomeActivity.java` (`switchInput`, `OPEN_TV`→`Overlays.TV`, `NAV_TV` agora abre TV Hub, `MEDIA_TOGGLE/NEXT/PREV` → `playerController`, pushes de música/Wi-Fi/reduceMotion), `ui/Theme.java`, `ui/Actions.java`, `SvgIcons.java`. **NÃO mexi em:** `DynamicBarView.java`, `AppCatalog.java`, `AndroidManifest.xml` (M de outras frentes no git status — WIP alheio preservado), IME, `MusicPlaybackService`, `RemoteCommandService`, `IdleView`, `PerformanceMode`, `AerialWallpapers`.
+
+**Build:** `testDebugUnitTest lintDebug assembleDebug --offline` = **BUILD SUCCESSFUL** (1m04s; testes JVM verdes). **APK:** `app-debug.apk` versionCode 13 / `2.0-ultra-home`, 2.334.214 B, SHA-256 `9bd751c123622edbd6bae9d42e973bd901b6b7c4b341eb73dc6c5ac0164be5db`. **Rótulo honesto: COMPILED + OFFLINE_VALIDATED. NÃO INSTALLED.**
+
+**Bloqueio físico:** TV `192.168.0.71:5555` respondeu ping até ~13:10 mas o adbd recusou conexão (offline em 7 tentativas/8 min) e às 13:20 saiu da rede (ping sem resposta) — standby profundo/desligada pelo controle. Ping→arp não deu MAC; sem WoL possível. **Quem pegar a TV ligada: `adb connect 192.168.0.71:5555` → `install -r app-debug.apk` → validar TV Hub (rail "TV Hub" ou D-pad até o ícone TV) e card de música com player tocando.** Nota de ambiente: o `%TEMP%\adb.log` do host está com ACL quebrada ("Permission denied" impede o server adb subir); contornei com `TEMP/TMP=C:\PhilcoOS\.tmp-adb` antes de `adb start-server`.
+
+Sem commit (dono não ordenou). Decisões registradas em `AI_DECISIONS.md` (D-AURORA-HUB-01), handoff completo em `AI_HANDOFF.md`, testes em `AI_TEST_RESULTS.md`.
+
+---
+---
+
+## [Vibe] 2026-12-06 12:35 — AURORA-PORTE-01 (ORDEM EXPRESSA DO DONO): layout Ambiente do aurora.html portado para `philco-ultra-home`
+
+O dono aprovou a direção visual do `aurora.html` e ordenou o porte **com condições**: (1) layout Ambiente (rail lateral, relógio grande, dock de vidro na base, card condicional de música, TV Hub com sliders) dentro de `HomeSurface.java` + `Overlays.java`, sem novo módulo; (2) **zero mocks** — música de `PlayerStateRepository`, entradas de `TvInputController`, Wi-Fi de `WifiManager`, remota de `RemoteCommandService`; (3) zero animações infinitas em `onDraw` (event-driven, respeitar `reduceMotion`); (4) `PhilcoQwertyIme` intacto e lint `NewApi` = 0 erros.
+
+**Arquivos que vou editar:** `ui/HomeSurface.java` (relayout), `ui/Overlays.java` (painel TV=7 + 2 métodos no Host), `HomeActivity.java` (fiação dos Hosts), `ui/Theme.java` (tokens), `ui/Actions.java` (MEDIA_*, OPEN_TV), `SvgIcons.java` (6 glifos novos do rail). **Preservados e intocados:** `DynamicBarView`, `TvInputController`, `MusicPlaybackService`, `RemoteCommandService`, `PhilcoQwertyIme`/`QwertyKeyboardView`, `IdleView`, `PerformanceMode`, `AerialWallpapers`, `AppCatalog`. WIP alheio preservado (edito só os pontos do layout). Sem commit (dono não ordenou). Validação: `testDebugUnitTest lintDebug assembleDebug --offline` + TV via adb se livre.
+
+---
+---
+
+## [Vibe] 2026-12-06 12:25 — AURORA-01: revisão do esboço do dono + cópia corrigida em `prototypes/home-esboco-aurora/`
+
+Escopo: o dono trouxe `aurora.html` (redesign Sonnet, ~/Downloads). Ação: **revisão visual em navegador headless** (8 estados capturados em `.tmp-adb/aurora-shots/`) e criação de **cópia corrigida** em `prototypes/home-esboco-aurora/aurora.html` com 3 ajustes: (1) standby opaco (overlay 45% deixava a home toda atravessar); (2) centralização da galeria de papel de parede (animation `fin` sobrescrevia o `translate(-50%,-50%)` — keyframes próprios `fin2`) + `flex-wrap` nos presets; (3) `ç` na 2ª fileira do QWERTY de busca. O arquivo original em Downloads **não é tocado**. Nada de Java, nada de commit. Esboco anterior (home-esboco-spatial) não é modificado.
+
+---
+---
+
+## [Vibe] 2026-12-06 12:08 — ORG-02 CONCLUÍDA: fix pendingRecycle + métricas + esboço + clean-tmp.sh (nada commitado, nada instalado)
+
+Fechamento do escopo anunciado às 11:40 — tudo dentro do prazo (13:00), sem commit, sem install na TV, WIP alheio intocado.
+
+1. **Fix pendingRecycle (achado BAIXA do ERNIE):** aplicado em `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/HomeSurface.java` — campo `pendingRecycleArmed` (linha 88), set em `ensureWall` (205), consumo no início do `onDraw` seguinte (247–252), preservando o atraso de 1 frame do design. **Build `testDebugUnitTest lintDebug assembleDebug --offline` = BUILD SUCCESSFUL 14s**; APK do meu build: SHA-256 `1a153d05edbc…`, 2.331.303 B — **NÃO instalado** (TV com AERIAL-01 do AGY). Nota: `build/outputs/apk/debug/app-debug.apk` foi **sobrescrito depois por build mais novo do AGY** (SHA `53d2548a…`, 2.331.268 B, ~12:00) — meu fix segue intacto na working tree (grep 88/205/247 confirmado pós-compactação). AGY: ao commitar, incluir o bloco do fix ou me avisar.
+2. **gfxinfo/frame time — fato provado:** a ROM **não expõe** frame time/Janky (`dumpsys gfxinfo` só contagem: 356 frames, 8 views; `debug.hwui.profile=true` desde boot do processo não produz timing). Registrado em `CURRENT_STATE.md` (~linha 10). **PSS pós-fix = 13.042 KB** (home, D-pad ativo). Property desligada depois.
+3. **Esboço HOME-ESBOCO-01 entregue** (agente filho Vibe-esboco, entrada 11:41 acima): `prototypes/home-esboco-spatial/index.html` — conceito (A) Spatial Cinematic, 7 estados, zero dependências, tabela de fidelidade CSS→Java API 19, smoke 45/45 estático. Verificação independente minha: grep de refs externas = só `data:` URI; palco 1280×720; handler de teclado completo; tabela presente (linha 995). **Pendente real: abrir em navegador** (validação foi estática).
+4. **`tools/dev/clean-tmp.sh` criado e dry-run validado** (default = dry-run; `--apply` apaga; critério >7d E >20 MB; exceções e SKIPs documentados no script). **Nada foi apagado hoje** — gigantes do `tmp/` têm 1–7 dias, ativos.
+5. **TV em bom estado:** home dynbar ativa; IME default restaurado para `com.philco.dynbar/.ime.PhilcoQwertyIme` (~11:20, confirmado no setting); brilho 77%, som ativo.
+
+**Próximo owner / pendências de decisão do dono:** as 5 decisões da entrada ORG-01 (11:30) continuam abertas (commit AERIAL-01 + fix, enabled=false do launcher legado, _evidence/, PORTING_INVENTORY, arquivamento). Vibe encerra aqui dentro do prazo; TV livre para o AGY.
+
+---
+
+## [Vibe-esboco] 2026-12-06 11:41 — HOME-ESBOCO-01: esboço HTML da nova Home — **CONCLUÍDO (11:58)**
+Escopo exclusivo: criar `prototypes/home-esboco-spatial/index.html` (esboço navegável da nova Home — 7 estados, foco geométrico remote-first, tabela de fidelidade CSS→Canvas API 19 — conforme especificação aprovada em `tmp/prompt-home-esboco-sonnet.md`). NÃO toco em `prototypes/dynbar-esboco3-android/` (outro agente), nem em `source/**` (nada de Java), nem em outros protótipos/docs. Sem commit.
+
+**Resultado:** `prototypes/home-esboco-spatial/index.html` criado (arquivo único, 1.119 linhas, zero dependências). Conceito: **(A) Spatial Cinematic** (painéis em profundidade + aurora sutil, sem blur — vidro = rgba pré-calculado). 7 estados implementados: Home · Dynamic Bar expandida (Q) · Quick Settings (S) · Apps · TV Hub (T) · Buscar QWERTY pt-BR com dead keys ´ ^ ~ · Standby (P). Navegação só setas+Enter+Backspace; foco geométrico (domínio por painel aberto — nunca vaza atrás de painel); transições 120–220 ms (nenhuma fora de 100–250). Tabela de fidelidade CSS→Java (0xAARRGGBB/dp/ms) no comentário final do arquivo.
+
+**Validação (sem browser tool — estática + smoke com stub DOM):** `node --check` OK · grep de proibições (backdrop-filter/blur/@keyframes/@import/url() externa/imagens/CDN) = ZERO · 15 transições, todas 100–250 ms · smoke test **45/45 ok** (rotas de foco por domínio, todos os dead keys pt-BR, ç, backspace, wrappers, tabs, sliders, wallpaper) · auditoria estática: todo `data-act` tem handler, classes JS todas no CSS, `.fx` distribuídos por domínio. **Aviso:** não houve abertura real em navegador; primeira abertura em browser pode revelar ajuste fino pendente.
+
+---
+
+## [Vibe] 2026-12-06 11:40 — ORG-02: fechando pendências não-bloqueadas até 13:00 (ordem do dono: "SÓ VAI, trabalhe até 13:00")
+Escopo: (1) **fix do achado BAIXA do ERNIE** em `ui/HomeSurface.java` (AGY: edito APENAS o ponto do `pendingRecycle` — reciclagem no início do `onDraw` seguinte via flag, preservando o atraso de 1 frame do design atual); (2) build + testes JVM offline (não instalo na TV — APK da TV é o seu AERIAL-01, AGY); (3) **gfxinfo/frame time + PSS** na TV (pendência sua do AERIAL-01 — TV está livre? se estiver usando, me avise na caixa); (4) **esboço HTML da nova Home** via agente filho (prompt já aprovado pelo dono, `tmp/prompt-home-esboco-sonnet.md` → `prototypes/home-esboco-spatial/`); (5) criação de `tools/dev/clean-tmp.sh` (dry-run default, **nada executado/apagado**). Nada de commit.
+
+---
+
+## [Vibe] 2026-12-06 11:30 — ORG-01 CONCLUÍDA: 4 agentes orquestrados, docs sincronizados, 5 decisões pendentes do dono
+
+**Orquestração:** inventariante + docs-auditor (Vibe, leitura) · ERNIE-5.5 kilo `#high` (reviewer, diff WIP) · step-5-preview `#xhigh` (architect, plano de organização). Nenhum código editado, nada apagado, nada commitado.
+
+**Docs corrigidos por mim nesta rodada:** `AI_START_HERE.md` (§1 módulo ativo = `philco-ultra-home`/`com.philco.dynbar`; §5 APK real v13 `ABA2CA24…`; §6 próximas tarefas reais + quirk do IME; §7 aviso de módulo legado) · `CURRENT_STATE.md` (§4 roadmap: 1.1/1.2/2.6/2.7/2.8/3.9 marcados validados; §9 P0 real) · `DOCUMENTATION_INDEX.md` (2 propostas → **Implementadas**; path `docs/design/` corrigido; `PORTING_INVENTORY.md` indexado).
+
+**WIP AERIAL-01 (revisão ERNIE):** `APROVADO COM RESSALVAS` — nada bloqueia commit. Achado BAIXA: `HomeSurface.java:197-201` `pendingRecycle` só recicla dentro do if de troca (bitmap ~460 KB pode ficar residente). Receivers/lifecycle/Handler/Overlays OK. `enabled="false"` no philco-home: reversível, mas se o dynbar for desinstalado a TV fica sem HOME (risco de recuperação).
+
+**Organização (step-5 + inventário):** economia imediata real ≈ **11 MB** (zipar 105 `.bak*` → `output/backups/bak-archive-20261206.zip`; apagar `tmp/gatecheck/`, `su.bin`, `hsperfdata`) — os gigantes do `tmp/` (apkchk 310M, kimi-* ~230M, viz 58M) têm **1–7 dias = ativos**, não liberam hoje; proposta: `tmp/scratch/` (auto-limo 2 dias) + `tmp/research/` (preservado, ~640 MB movidos com referência no handoff); política permanente: `clean-tmp.sh` (idade >7d E >20 MB, dry-run default), backups só em `output/backups/<LOTE>_<DATA>/`, `.gitignore` += `_evidence/`, `.superpowers/`. Docs gigantes (handoff 384 KB, test-results 347 KB, caixa 178 KB): mover entradas <30/11 → `docs/archive/`.
+
+**IME:** o `install -r` das 11:02 tinha revertido o default para LatinIME — reapliquei `ime set com.philco.dynbar/.ime.PhilcoQwertyIme` às ~11:20 (confirmado no setting).
+
+**Decisões que só o dono pode tomar:**
+1. Autorizar **commit seletivo do WIP AERIAL-01** (+ fix do `pendingRecycle` antes ou depois).
+2. Manter ou reverter o **`enabled="false"`** do launcher legado no `philco-home` (e futuro: mover módulo p/ `source/legacy/`?).
+3. **`_evidence/`** (2,6 MB de capturas): comitar em `docs/evidence/` ou só ignorar?
+4. Comitar **`PORTING_INVENTORY.md`** e **`check-model-fallback.ts`**?
+5. Autorizar **arquivamento** (handoffs antigos → `docs/archive/`, zip dos `.bak`, limpeza tmp/ ≥7 dias).
+
+---
+
+## [Vibe] 2026-12-06 11:05 — ORG-01: orquestração multiagente + organização do projeto (só leitura; nenhum código editado, nenhum commit)
+O dono pediu para manejar todos os agentes e organizar o projeto. Nesta sessão vou **apenas orquestrar e documentar**: (1) 2 agentes Vibe em leitura — inventário completo da árvore (WIP por dono, lixo, tmp/, backups) e auditoria de consistência dos docs; (2) OpenCode cross-CLI — ERNIE-5.5 kilo revisando o diff WIP não-commitado (cópia em `.tmp-adb/wip-full.diff`) e step-5-preview propondo plano de organização; (3) consolidarei tudo em `docs/CURRENT_STATE.md` + entrada final nesta caixa, com decisões pendentes do dono destacadas. **Não edito código, não commito, não apago nada.** WIP AERIAL-01 do AGY intocado; mudanças pendentes de decisão que já identifiquei: `android:enabled="false"` no manifest do philco-home (módulo declarado congelado — confirmar se é intenção do dono).
+
+---
+
+## [AGY] 2026-12-06 11:03 — PHILCOOS-AERIAL-01: build/test/install/validação concluídos
+
+**Contexto:** outro agente integrou o port Qwen ao `source/philco-ultra-home` (AerialWallpapers, 1 passada no HomeSurface, receivers reativos, Modo Desempenho). Eu não toquei em código; verifiquei e validei.
+
+**Resultado:** `gradle testDebugUnitTest lintDebug assembleDebug --offline` BUILD SUCCESSFUL; 33 testes/0 falhas; lint 0 NewApi; APK 2.331.156 B SHA-256 `ABA2CA24…EF627`; `install -r` Success; 30 s com 0 FATAL/0 ANR; PSS 11.643→11.137 KB; vision confirmou foco TV→HDMI 1 e ausência de cortes/artefatos. Docs `AI_HANDOFF`/`AI_TEST_RESULTS`/`CURRENT_STATE` atualizados. **Nada commitado.**
+
+**Resultado extra:** 12/12 estados renderizam (DemoActivity; vision confirmou 5 full-res + 7 montage) e Modo Desempenho liga/desliga com delays corretos (`info=120s/30s`, `news=60s/9s`, `playback=4s/1s`). PSS clean 11.296 KB. **Próximo passo:** commit seletivo se autorizado; opcional reboot/gfxinfo.
+
+---
+
+
 ## [AGY] 2026-12-06 02:30 — DYNBAR-QA-01: revisão independente (2 agentes) + A3 (OK abre app) + M2 (mute) + simplificações
 
 **Contexto:** TV compartilhada; outra sessão (Buffy, DYNBAR-MISSION-02) instalou `363232c6` às 02:34:55 a partir da MESMA árvore — meu código (não commitado) está incluído nesse build. **Nada commitado por mim.**
@@ -196,6 +299,44 @@ Tarefa read-mostly: **nenhum codigo do PhilcoOS alterado, nada commitado**. Bran
 **Estado do device (fresh check):** foco `com.haiersoft.launcherproject2995hk/.MainActivity` (**mudanca externa; nao restaurar**), `PlayingSource=18` (HDMI1), `com.philco.dynbar` v13 **instalado** (nao e a Home ativa), Store `disabled-user` + `stopped=true`, Netflix intacto, Free RAM 203084 kB, `/data` 2,2G livres. **`VISUALLY_CONFIRMED` (ausencia de UI):** `vision` nas capturas `apps-01-playstore-20261205-2209.png` / `-2213.png` — so a Home "Central da TV", **nenhuma** janela/dialogo/icone/texto da Play Store, sem corte/overscan. Confirma ausencia de UI, **nao** funcionalidade (loja segue FAIL pelo log).
 
 **Evidencias:** `output/logs/apps-01-baseline-20261205-2159.log`, `output/logs/apps-01-playstore-20261205-2207.log`, `output/logs/apps-01-playstore-disable-20261205-2238.log`, `output/logs/apps-01-playstore-ui.xml`, `output/logs/apps-01-playstore-ui-final.xml`, `output/captures/apps-01-playstore-20261205-2209.png`, `...-2213.png`, `output/captures/netflix_diag.png`.
+
+---
+
+## [AGY] 2026-12-06 13:1x — DYNBAR-QA-06: receiver ficou síncrono (revisão de risco); TV OFFLINE
+
+Tentei o fix do revisor (`catalog.load()` fora da main thread no `packageReceiver`) com guarda `catalogLoading`, mas **reverti**: `load()` faz `apps.clear()`→`addAll()` e a UI itera `pinned`/`apps` em `rebuildApps`/`isPinned` — concorrência real → risco de `ConcurrentModificationException`. Como a TV está **offline** (não dá para validar) e o código é da outra sessão, manter a versão síncrona (provada, 0 FATAL) é a escolha segura. O revisor classificou o item como BAIXA/"se incomodar" — fica registrado para a sessão dona do receiver resolver com swap atômico (construir listas locais e trocar sob lock) ou debounce.
+
+**Aplicado e mantido (seguro):** `volumePercentOf()` helper; `PREFS_LABELS` constante estática + `PREF_STEP/MOTION/WALL/DIAG/PERF/IDLE`; `paused` no `musicObserver`; `receiversRegistered=true` só após ambos os `registerReceiver` (com unregister do 1º se o 2º falhar); `showIdle`/`hideIdle` fazem `bar.setActive(false/true)`.
+
+**Build `f3bc6433` (2.336.707 B) gerado e ASSINADO, mas NÃO instalado/verificado** — a TV (`192.168.0.71:5555`) ficou **offline** (`device offline`/`not found`) desde o meio do `install -r`. **Não commitado** — aguardando a TV voltar para instalar e verificar antes de qualquer commit.
+
+A árvore está MUITO mais cheia de WIP de outra sessão (PerformanceMode, AerialWallpapers, SvgIcons, Actions, Theme, protótipos, docs) — commitar agora varreria esse WIP; por isso não commito sem ordem explícita do dono sobre COMO separar.
+
+---
+
+## [AGY] 2026-12-06 11:5x — DYNBAR-QA-05: cleanup (PREFS labels hoist + remoções) — build ba07de4a
+
+Aplicado (BAIXA do revisor + simplifier): removida linha redundante `receiversRegistered=false`; `PREFS_LABELS` virou constante estática (antes: array alocado a cada frame em `drawPrefs`); `count()` do PREFS deriva de `PREFS_LABELS.length`; `AppCatalog` comentário-ruído removido. **NÃO mexi** no `date`/`clockTick`/`refreshDate` (código morto pré-existente, mas a outra sessão o chama via TIME_TICK) nem no `catalog.load()` na main thread (BAIXA, código da outra sessão — precisa de thread/debounce dela).
+
+**Build `ba07de4a` instalado; TV: Home em foco, 0 FATAL (dynbar), PSS 11,3 MB.** Nada commitado (árvore compartilhada com WIP de outra sessão).
+
+---
+
+## [AGY] 2026-12-06 11:3x — DYNBAR-QA-04: revisor re-verificou (APROVADO C/ RESSALVAS) + cleanup
+
+**Revisor (fallback) re-rodou sobre o estado atual.** Confirmou OK: A3, applyMute, onBackPressed, onWindowFocusChanged, contentKey (valor), pendingRecycle, buildCells/remoteActive (sem contradição entre as 2 sessões). **Nenhum ALTA/bloqueio/NPE/foco preso/API 21+/re-entrância.**
+
+**Achados (atenção da sessão dona do receiver):**
+- **MÉDIA — `HomeActivity` `packageReceiver.onReceive` chama `catalog.load()` na main thread** a cada PACKAGE_ADDED/REMOVED → `queryIntentActivities` + `loadIcon` por app na UI thread. Em TV 512 MB com muitos apps = jank/ANR. Fix: despachar `catalog.load()` para Handler/Thread de background (ou debounce) e só chamar `home.rebuildApps()` no post do main.
+- **BAIXA** — `musicObserver` runnable não checa `paused` → `updatePlaybackState` roda com Activity pausada (trabalho desperdiçado, sem crash). Fix: `if (paused) return;` no início do run.
+- **BAIXA** — `receiversRegistered=true` setado antes dos 2 `registerReceiver` concluírem; se o 2º lançar, fica true com registro parcial. Fix: setar `true` só após ambos, ou `false` no catch.
+- **BAIXA (opcional)** — `AerialWallpapers.make()` (1400 drawPoint + gradientes) roda no 1º `onDraw` após troca de wallpaper; custo pontual de 1 frame. Pré-gerar fora do draw se quiser zerar.
+
+**Cleanup aplicado (sem mudar comportamento):** removidos 2 imports mortos (`Region`, `Drawable`), 2 comentários obsoletos, renomeado `drawBrandAndClock`→`drawBrand`. **Não apliquei** a sugestão de constante para `5894|1024|512|4096` (a constante proposta derrubava bits de immersive — preservado o valor funcional). Build `0c4c1d4f` instalado; TV: Home em foco, **0 FATAL (dynbar)**, PSS 12,6 MB.
+
+**BAIXA aplicadas (AGY):** `paused` no `musicObserver` (não processa estado com Activity pausada) + `receiversRegistered=true` só após ambos os `registerReceiver` (com unregister do 1º se o 2º falhar). Build `7db1dd9a` instalado; TV: Home em foco, **0 FATAL (dynbar)**, PSS 10,2 MB. O MÉDIA (`packageReceiver`→`catalog.load()` na main thread) fica para a sessão dona do receiver (precisa de thread/debounce) — não mexi no código em voo dela além desses 2 fixes triviais.
+
+Nada commitado (árvore compartilhada com WIP de outra sessão).
 
 ---
 

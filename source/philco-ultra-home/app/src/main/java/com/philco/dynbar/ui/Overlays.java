@@ -3,19 +3,21 @@ package com.philco.dynbar.ui;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.drawable.Drawable;
 import android.view.KeyEvent;
+
+import com.philco.dynbar.TvInputController;
 
 import java.util.ArrayList;
 import java.util.Locale;
 
 /**
- * Overlays da Home (grade de apps, painel rapido, wallpapers, energia, busca).
- * Desenho e navegacao proprios; efeitos colaterais passam pelo {@link Host}.
+ * Overlays da Home (grade de apps, painel rapido, wallpapers, energia, busca,
+ * TV Hub). Desenho e navegacao proprios; efeitos colaterais passam pelo {@link Host}.
  */
 public final class Overlays {
 
-    public static final int NONE = 0, APPS = 1, QUICK = 2, WALL = 3, POWER = 4, SEARCH = 5, PREFS = 6;
+    public static final int NONE = 0, APPS = 1, QUICK = 2, WALL = 3, POWER = 4, SEARCH = 5, PREFS = 6,
+            TV = 7;
 
     public interface Host {
         ArrayList<AppEntry> apps();
@@ -40,14 +42,23 @@ public final class Overlays {
         void setReduceMotion(boolean on);
         int idleMinutes();
         void setIdleMinutes(int minutes);
+        boolean performanceMode();
+        void setPerformanceMode(boolean on);
         void openDiagnostics();
         void closeOverlay();
         void toast(String message);
+
+        // TV Hub: entrada Realtek ativa (-1 = firmware nao informou) e troca real.
+        int activeInput();
+        void switchInput(int index);
     }
 
     private static final int KEY_SPACE = 26, KEY_DEL = 27, KEY_CLEAR = 28;
     private static final int RESULT_COLS = 6;
     private static final String[] WALL_NAMES = {"Aurora", "P\u00f4r do sol", "Oceano", "Floresta", "Grafite"};
+    private static final String[] PREFS_LABELS = {"Passo", "Anima\u00e7\u00f5es", "Papel", "Diagn\u00f3stico", "Modo desempenho", "Repouso"};
+    private static final int PREF_STEP = 0, PREF_MOTION = 1, PREF_WALL = 2,
+            PREF_DIAG = 3, PREF_PERF = 4, PREF_IDLE = 5;
     private static final String[] QUICK_ROWS = {"Volume do sistema", "Mudo", "Brilho da tela",
             "Papel de parede", "Central Remota", "Prefer\u00eancias", "Diagn\u00f3stico",
             "Configura\u00e7\u00f5es do Android", "Sobre o PhilcoOS"};
@@ -62,6 +73,7 @@ public final class Overlays {
     private int current = NONE;
     private int index;
     private boolean inResults;
+    private int tvCard;             // coluna memorizada na fileira de entradas do TV Hub
 
     // Wallpaper de origem (preview nao confirmado). -1 = nada a restaurar.
     private int wallOrigin = -1;
@@ -98,6 +110,12 @@ public final class Overlays {
             wallOrigin = host.wallpaper();
             index = wallOrigin;
         }
+        if (which == TV) {
+            // Comeca na entrada ativa real (quando o firmware informa).
+            int at = host.activeInput();
+            tvCard = at < 0 ? 0 : Math.min(at, 4);
+            index = tvCard;
+        }
         if (which == SEARCH) {
             query.setLength(0);
             keyIndex = 0;
@@ -128,22 +146,23 @@ public final class Overlays {
         int count = count();
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { horizontal(-1); return true; }
         if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { horizontal(1); return true; }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (current == APPS) {
-                int cols = appsCols();
-                if (index - cols >= 0) index -= cols;
-            } else {
-                index = Math.max(0, index - 1);
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            final boolean up = keyCode == KeyEvent.KEYCODE_DPAD_UP;
+            if (current == TV) {
+                // Fileiras: 0 = entradas (5 cards), 1 = volume, 2 = brilho, 3 = remota.
+                int row = index < 5 ? 0 : index - 4;
+                int col = index < 5 ? index : tvCard;
+                row = up ? Math.max(0, row - 1) : Math.min(3, row + 1);
+                index = row == 0 ? Math.min(col, 4) : 4 + row;
+                if (index < 5) tvCard = index;
+                return true;
             }
-            if (current == WALL) host.previewWallpaper(index);
-            return true;
-        }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
             if (current == APPS) {
-                int cols = appsCols();
-                if (index + cols < host.apps().size()) index += cols;
+                final int cols = appsCols();
+                if (up) { if (index - cols >= 0) index -= cols; }
+                else if (index + cols < host.apps().size()) index += cols;
             } else {
-                index = Math.min(count - 1, index + 1);
+                index = up ? Math.max(0, index - 1) : Math.min(count - 1, index + 1);
             }
             if (current == WALL) host.previewWallpaper(index);
             return true;
@@ -163,7 +182,8 @@ public final class Overlays {
         if (current == APPS) return Math.max(1, host.apps().size());
         if (current == WALL) return WALL_NAMES.length;
         if (current == QUICK) return QUICK_ROWS.length;
-        if (current == PREFS) return 5;
+        if (current == PREFS) return PREFS_LABELS.length;
+        if (current == TV) return 8;   // 5 entradas + volume + brilho + remota
         return POWER_ROWS.length;
     }
 
@@ -188,9 +208,13 @@ public final class Overlays {
         int count = count();
         if (current == QUICK && index == 0) host.nudgeVolume(dir * host.volumeStep());
         else if (current == QUICK && index == 2) host.nudgeBrightness(0.05f * dir);
-        else if (current == PREFS && index == 0) cycleVolumeStep(dir);
-        else if (current == PREFS && index == 1) host.setReduceMotion(!host.reduceMotion());
-        else if (current == PREFS && index == 4) cycleIdleMinutes(dir);
+        else if (current == TV && index < 5) { tvCard = wrap(index + dir, 5); index = tvCard; }
+        else if (current == TV && index == 5) host.nudgeVolume(dir * host.volumeStep());
+        else if (current == TV && index == 6) host.nudgeBrightness(0.05f * dir);
+        else if (current == PREFS && index == PREF_STEP) cycleVolumeStep(dir);
+        else if (current == PREFS && index == PREF_MOTION) host.setReduceMotion(!host.reduceMotion());
+        else if (current == PREFS && index == PREF_PERF) host.setPerformanceMode(!host.performanceMode());
+        else if (current == PREFS && index == PREF_IDLE) cycleIdleMinutes(dir);
         else index = wrap(index + dir, count);
         if (current == WALL) host.previewWallpaper(index);
     }
@@ -237,7 +261,16 @@ public final class Overlays {
             else if (index == 1) host.setReduceMotion(!host.reduceMotion());
             else if (index == 2) open(WALL);
             else if (index == 3) host.openDiagnostics();
+            else if (index == 4) host.setPerformanceMode(!host.performanceMode());
             else cycleIdleMinutes(1);
+            return;
+        }
+        if (current == TV) {
+            // Entradas: troca real via TvInputController. Volume/brilho: OK = +1 passo.
+            if (index < 5) host.switchInput(index);
+            else if (index == 5) host.nudgeVolume(host.volumeStep());
+            else if (index == 6) host.nudgeBrightness(0.1f);
+            else if (index == 7) host.toggleRemote();
             return;
         }
         if (current == POWER) {
@@ -343,6 +376,7 @@ public final class Overlays {
         else if (current == PREFS) drawPrefs(c);
         else if (current == WALL) drawWalls(c, left, top);
         else if (current == SEARCH) drawSearch(c);
+        else if (current == TV) drawTv(c, left, top);
         else drawPower(c, left, top);
     }
 
@@ -352,6 +386,7 @@ public final class Overlays {
         if (current == PREFS) return "Prefer\u00eancias";
         if (current == WALL) return "Papel de parede";
         if (current == SEARCH) return "Buscar aplicativos";
+        if (current == TV) return "TV Hub";
         return "Energia";
     }
 
@@ -415,14 +450,14 @@ public final class Overlays {
     }
 
     private void drawPrefs(Canvas c) {
-        String[] labels = {"Passo de volume", "Anima\u00e7\u00f5es", "Papel de parede", "Diagn\u00f3stico", "Repouso"};
         String[] values = {host.volumeStep() + " n\u00edvel(is)", host.reduceMotion() ? "desligadas" : "ligadas",
-                "abrir", "abrir", host.idleMinutes() == 0 ? "desligado" : host.idleMinutes() + " min"};
-        for (int i = 0; i < labels.length; i++) {
-            float y = 160 + i * 70;
+                "abrir", "abrir", host.performanceMode() ? "ligado" : "desligado",
+                host.idleMinutes() == 0 ? "desligado" : host.idleMinutes() + " min"};
+        for (int i = 0; i < PREFS_LABELS.length; i++) {
+            float y = 150 + i * 62;
             boolean focused = i == index;
             tile(c, 136, y, 908, 56, focused);
-            label(c, labels[i], 164, y + 36, 18, Theme.TEXT, Theme.MED);
+            label(c, PREFS_LABELS[i], 164, y + 36, 18, Theme.TEXT, Theme.MED);
             label(c, values[i], 920, y + 36, 15, Theme.ACCENT, Theme.BOLD);
         }
         label(c, "\u2190 \u2192 altera \u00b7 OK abre/aplica", 600, 540, 12, Theme.TEXT_FAINT, Theme.REG);
@@ -514,6 +549,54 @@ public final class Overlays {
         } else if (results.size() > RESULT_COLS) {
             label(c, "+" + (results.size() - RESULT_COLS) + " outros \u2014 refine a busca", 136, 520, 12, Theme.TEXT_FAINT, Theme.REG);
         }
+    }
+
+    private void drawTv(Canvas c, float left, float top) {
+        // Fileira de entradas: as 5 fontes reais do TvInputController (USB orienta app).
+        int active = host.activeInput();
+        for (int i = 0; i < TvInputController.NAMES.length; i++) {
+            float x = left + 36 + i * 205;
+            boolean focused = i == index;
+            tile(c, x, top + 84, 185, 150, focused);
+            label(c, TvInputController.NAMES[i], x + 16, top + 116, 20, Theme.TEXT, Theme.BOLD);
+            String state;
+            int stateColor;
+            if (i == active) { state = "Ativa"; stateColor = Theme.ACCENT; }
+            else if (i == 4) { state = "via app de m\u00eddia"; stateColor = Theme.TEXT_FAINT; }
+            else if (active < 0) { state = "\u2014"; stateColor = Theme.TEXT_FAINT; }
+            else { state = "dispon\u00edvel"; stateColor = Theme.TEXT_MUTED; }
+            label(c, state, x + 16, top + 142, 12, stateColor, Theme.REG);
+            label(c, "OK troca", x + 16, top + 216, 11, focused ? Theme.ACCENT : Theme.TEXT_FAINT, Theme.REG);
+        }
+        if (active < 0) {
+            label(c, "Firmware n\u00e3o informou a entrada ativa \u2014 troque e o estado atualiza.",
+                    left + 36, top + 262, 12, Theme.TEXT_FAINT, Theme.REG);
+        }
+
+        // Sliders reais (mesmos controles do Painel r\u00e1pido).
+        sliderRow(c, top + 292, "Volume", host.volumePercent(), index == 5);
+        sliderRow(c, top + 356, "Brilho", Math.round(host.brightness() * 100), index == 6);
+
+        // Central Remota: estado real do servi\u00e7o.
+        boolean rem = host.remoteActive();
+        tile(c, left + 36, top + 420, 908, 42, index == 7);
+        label(c, "Central Remota", left + 60, top + 446, 15, Theme.TEXT, Theme.MED);
+        label(c, rem ? "ativa \u00b7 OK desliga" : "desligada \u00b7 OK liga", 940, top + 446, 13,
+                rem ? Theme.ACCENT : Theme.TEXT_MUTED, Theme.REG);
+    }
+
+    private void sliderRow(Canvas c, float y, String name, int pctVal, boolean focused) {
+        tile(c, 136, y, 908, 42, focused);
+        label(c, name, 164, y + 28, 15, Theme.TEXT, Theme.MED);
+        float pct = pctVal / 100f;
+        float bx = 520, bw = 440, by = y + 17, bh = 8;
+        box.set(bx, by, bx + bw, by + bh);
+        fill.setColor(0x22FFFFFF);
+        c.drawRoundRect(box, bh / 2f, bh / 2f, fill);
+        box.set(bx, by, bx + bw * pct, by + bh);
+        fill.setColor(Theme.ACCENT);
+        c.drawRoundRect(box, bh / 2f, bh / 2f, fill);
+        label(c, pctVal + "%", 1000, y + 28, 14, Theme.ACCENT, Theme.BOLD);
     }
 
     // ------------------------------------------------------------- utilitarios

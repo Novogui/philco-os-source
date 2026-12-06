@@ -1,3 +1,22 @@
+## D-AURORA-HUB-01 — TV Hub do Ambiente com dados reais e sem mocks; OK nos sliders = nudge (06/12 2026)
+- **Contexto:** condição 2 do dono (zero mocks) para o porte do `aurora.html`; o TV Hub precisava de entradas de TV, volume, brilho e Central Remota sem inventar estado.
+- **Opções:** A) renderizar entradas/estados fixos ("Neon Horizon", "AO VIVO") como no esboço HTML; B) ler tudo de `TvInputController`/`WifiManager`/`RemoteCommandService` e mostrar estado honesto quando o firmware não informa.
+- **Escolha:** B — cards usam `TvInputController.NAMES`, badge "Ativa" só quando `readActiveIndex() >= 0`, senão "—" + aviso "Firmware não informou a entrada ativa"; USB mostra "via app de mídia" (o firmware não tem ID de fonte USB); remota reflete `RemoteCommandService.isActive()`.
+- **Custo/consequência:** `host.activeInput()` é consultado a cada draw do overlay (binder leve via `Settings.System` + reflexão só no fallback) — aceitável porque o overlay só redesenha em evento de tecla; mesmo padrão de `host.volumePercent()` no Painel rápido.
+- **Semântica de OK:** volume/brilho = nudge (+1 passo / +0.1), igual ao Painel rápido; OK na remota alterna o serviço; OK em entrada chama `TvInputController.switchTo` (real, com fallback ao seletor OEM).
+- **Contrato preservado:** `HomeSurface.setActiveInput`/`refreshDate` re-adicionados (change-guarded) porque código do AGY os chama; `refreshDate` delega a `refreshClock` (relógio e data atualizam juntos no TIME_TICK).
+- **Reversível?** sim — nada commitado; base `bda8b7c`.
+- **Fonte:** ordem do dono 06/12 (aurora.html com 4 condições); esboço `prototypes/home-esboco-aurora/aurora.html`.
+
+## PHILCOOS-AERIAL-01 — port Qwen integrado ao módulo oficial, não em projeto autônomo (06/12 2026)
+- **Contexto:** o dono pediu para continuar/melhorar o redesign da Home; o port Java do Qwen estava solto em Downloads (`com.philcoos.ultra777.home`) e não compunha com o módulo ativo `com.philco.dynbar`.
+- **Opções:** A) criar projeto Gradle autônomo em `redesign home`; B) integrar as partes úteis ao `source/philco-ultra-home` (HEAD `bda8b7c`), preservando o WIP.
+- **Escolha:** B, porque o módulo oficial já tem Dynamic Bar, mídia/controles remotos, IME, repouso e catálogo; um projeto paralelo duplicaria tudo e não seria a Home da TV. O HTML fica como referência visual.
+- **Custo/consequência:** `AerialWallpapers` (5 papéis 640×360 RGB_565, scrims baked) substitui o `makeWall` do `HomeSurface`; `drawBackdrop` cai para 1 passada; `pendingRecycle` evita reciclar bitmap no draw; receivers de tempo/conectividade/pacotes e `PerformanceMode` entram no ciclo existente.
+- **Reversível?** sim — WIP não commitado; HEAD `bda8b7c` recupera o estado anterior.
+- **Fonte:** relatório do agente executor + validação AGY em 06/12 11:01–11:03 (build 33 testes, APK `ABA2…EF627`, 0 FATAL/ANR, vision TV→HDMI 1).
+
+---
 ## DYNBAR-MISSION-02 — Preferências leves, repouso nativo, catálogo sem MATCH_DEFAULT_ONLY e apps oficiais (06/12 2026)
 - **Contexto:** Home API 19/512 MB já sem mocks; faltavam controles do dono, proteção de tela, acesso ao diagnóstico e apps de mídia/arquivos.
 - **Decisões:**

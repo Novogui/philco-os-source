@@ -83,7 +83,7 @@ public final class AppCatalog {
         Set<String> added = new HashSet<String>();
         if (order.length() > 0) {
             for (String key : order.split("\\|")) {
-                if (saved.contains(key) && addPinned(key, added)) { /* added */ }
+                if (saved.contains(key)) addPinned(key, added);
             }
         }
         for (String key : saved) {

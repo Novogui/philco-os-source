@@ -1,12 +1,12 @@
 # PhilcoOS Ultra 777 — Estado atual (resumo curto)
 
-**Data de referência:** 06/12/2026 02:42
+**Data de referência:** 06/12/2026 11:03
 **Branch:** `pad/rev13-close-gaps`
-**HEAD:** `fe15d02` + commit seletivo desta sessão (árvore suja preservada)
-**Últimos commits:** `fe15d02` (wire media/remote) · `cee6e36` (port classes) · `666e08b` (manifest/perms) · `824ad95` (cleanup)
-**Árvore:** `source/philco-ultra-home/` é a **Home oficial ativa**; `source/philco-home/` **congelado (legado)**, sem edição nesta tarefa. WIP local inclui Preferências, repouso, diagnóstico na Home, catálogo de 16 apps e os apps leves Kodi/VLC/Total Commander.
-**APK ativo (build local):** versionCode 13 / `2.0-ultra-home`, 2.326.824 B, SHA-256 `363232c62c085c67d8a703db39014629c217889cf83301bbe360cd21477a69ea`; `adb install -r` Success em 06/12 02:34:55.
-**Métricas da rodada:** PSS `10.322 KB`; `/data` 1,9 GB livres; `MemFree 10.248 kB` / `Cached 190.124 kB`; 0 FATAL/ANR do dynbar; 2 reboots completos, HOME/IME/fonte preservados; 16 apps / 6 fixados.
+**HEAD:** `bda8b7c` (WIP preservado; **nada commitado** nesta rodada)
+**Últimos commits:** `bda8b7c` (flicker A_DATA/timers/simplifier) · `d54eae9` (preferências/repouso/diagnóstico/apps) · `fe15d02` (media/remote) · `cee6e36` (port classes)
+**Árvore:** `source/philco-ultra-home/` é a **Home oficial ativa**; `source/philco-home/` **congelado (legado)**. WIP inclui `ui/AerialWallpapers.java` (novo), `PerformanceMode.java` (novo), `HomeSurface`/`DynamicBarView`/`HomeActivity`/`Overlays` modificados, `PerformanceModeTest.java` (novo).
+**APK ativo (build local):** 2.331.156 B, SHA-256 `ABA2CA24FFAF7725E0D340DD8C9CE8B64488E9EABA430F67DC4DE6FADD1EF627`; `adb install -r` Success em 06/12 11:02.
+**Métricas da rodada:** 33 testes/0 falhas; lint 0 NewApi; 30 s com 0 FATAL/0 ANR; PSS `11.643 → 11.137 KB` (clean pós-restart `11.296 KB`); 12/12 estados da Dynamic Bar renderizam (vision) e Modo Desempenho liga/desliga com delays corretos; capturas `output/captures/redesign-{compact,dpad}-20261206-110226.png`, `aerial-states-montage-20261206-111036.png`, `aerial-perf-{on,off}-20261206-111135.png`. `gfxinfo`/frame time **não exposto pela ROM** (ORG-02, 06/12 ~11:50: `dumpsys gfxinfo` só dá contagem — 356 frames, 8 views — e `debug.hwui.profile=true` desde o boot do processo não produz timing; provado, não suposto). PSS pós-fix ORG-02 = 13.042 KB (home, D-pad ativo). Fix `pendingRecycle` ORG-02: build/testes/lint verdes, APK `1a153d05…` **não instalado** (TV com seu AERIAL-01).
 
 > Este arquivo é o "resumo de bolso" para agentes novos. O histórico completo e a
 > evidência ficam em `docs/AI_HANDOFF.md`, `docs/AI_DECISIONS.md` e
@@ -31,8 +31,8 @@ Dynamic Bar; controle de fonte Realtek, volume/mudo, Central Remota HTTP na LAN.
 |-------|-------|
 | **App ativo (HOME padrão)** | `com.philco.dynbar` (`source/philco-ultra-home/`) — única HOME ativa (sem chooser) |
 | `versionCode` / `versionName` | `13` / `2.0-ultra-home` |
-| SHA-256 | `363232c62c085c67d8a703db39014629c217889cf83301bbe360cd21477a69ea` (build DYNBAR-MISSION-02, `app-debug.apk`, 2.326.824 B) |
-| Status na TV | `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED` (`output/captures/dynbar-mission-20261206/*`; 0 FATAL/ANR do dynbar; 2 reboots) |
+| SHA-256 | `ABA2CA24FFAF7725E0D340DD8C9CE8B64488E9EABA430F67DC4DE6FADD1EF627` (build PHILCOOS-AERIAL-01, `app-debug.apk`, 2.331.156 B) |
+| Status na TV | `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED` (`output/captures/redesign-{compact,dpad}-20261206-110226.png`; 0 FATAL/ANR do dynbar em 30 s; PSS 11.643→11.137 KB) |
 | Launchers fallback | `com.philco.ultra777.home` (v7778) e `com.haiersoft.launcherproject2995hk` desabilitados (`pm disable-user`, reversível) |
 | Middleware Realtek | `com.tsb.tv` intacto |
 
@@ -68,7 +68,9 @@ Dynamic Bar; controle de fonte Realtek, volume/mudo, Central Remota HTTP na LAN.
 
 > **Foco único:** `source/philco-ultra-home/` (`com.philco.dynbar`). `source/philco-home/` fica congelado como referência/fallback.
 
-### Marco 1 — Base, Redesign da Home, Dados Reais & 512 MB (próximo passo)
+> **Sync ORG-01 (06/12 ~11:25):** itens 1.1, 1.2, 2.6, 2.7, 2.8 e 3.9 abaixo já estão `DEVICE_VALIDATED` (§3 + DYNBAR-MISSION-01/02 + AERIAL-01). Pendências reais: orçamento memória/gfxinfo (1.3), auditoria D-pad (1.4), testes JVM extras (1.5), reboot/IME (3.11), assistente offline (3.12) — e o commit seletivo do WIP, que aguarda ordem do dono.
+
+### Marco 1 — Base, Redesign da Home, Dados Reais & 512 MB
 1. **Redesign final da Home (`HomeSurface` + `Overlays`) + Apps da TV:** acabamento visual do launcher, fixação/curadoria de apps reais leves para API 19 (ex.: SmartTube 480p, Kodi 16.1, VLC 3.7.2, Total Commander 3.62) e remoção de resquícios mockados.
 2. **Provedores reais na `DynamicBarView` (`Info` / `applyInfo()`):** conectar música real (`MusicPlaybackService` / `MediaStore`), Wi-Fi real, fonte Realtek real, estado da `RemoteCommandService` (PIN/porta) e clima (se leve/sem travar UI).
 3. **Orçamento de memória e frame time (512 MB):** medir PSS, `gfxinfo`, decode de bitmaps e comportamento `reduceMotion`; manter `wallCache` único em `HomeSurface` e enxugar modos mortos da barra.
@@ -148,4 +150,4 @@ ANALYZED → IMPLEMENTED → COMPILED → OFFLINE_VALIDATED → INSTALLED → DE
 
 ## 9. Próximo passo concreto
 
-**Home nova (`philco-ultra-home`) já é a HOME padrão e única** (Haier + philco-home desabilitados; `com.tsb.tv` intacto). Overlays polidos e verificados por visão (grade de apps adaptativa, busca compacta, painel rápido com barras) — `DYNBAR-HOME-02`. **P0 do dono:** usar no dia a dia com o controle e aprovar. Próxima ação exata sempre no topo do `docs/AI_HANDOFF.md`.
+**Home nova (`philco-ultra-home`) já é a HOME padrão e única** (Haier + philco-home desabilitados; `com.tsb.tv` intacto). Overlays polidos e verificados por visão (grade de apps adaptativa, busca compacta, painel rápido com barras) — `DYNBAR-HOME-02`. **P0 do dono (sync ORG-01, 06/12):** (1) revisar o diff AERIAL-01 — revisão ERNIE cross-CLI: APROVADO COM RESSALVAS (`pendingRecycle` BAIXA em `HomeSurface.java:197-201`) — e autorizar o commit seletivo; (2) decidir o `android:enabled="false"` no manifest do `philco-home` (reversível; risco de recuperação: desinstalar o dynbar deixa a TV sem HOME); (3) autorizar arquivamento/limpeza (~11 MB de lixo seguro imediato; plano tmp/research na caixa, ORG-01). Próxima ação exata sempre no topo do `docs/AI_HANDOFF.md`.

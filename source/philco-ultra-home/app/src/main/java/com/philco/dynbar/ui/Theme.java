@@ -32,6 +32,17 @@ public final class Theme {
     public static final int RING = 0xFFFFFFFF;
     public static final int ACCENT = 0xFFFFD25E;
 
+    /** Acentos do layout Ambiente (aurora.html): champagne, gelo, menta, rosa. */
+    public static final int AMBER = 0xFFE8C97A;
+    public static final int ICE = 0xFF7FD8E8;
+    public static final int MINT = 0xFF70DCB2;
+    public static final int ROSE = 0xFFF27A9D;
+
+    /** Vidro (aurora.html .glass): preenchimento, fio de borda e brilho superior. */
+    public static final int GLASS = 0x17FFFFFF;
+    public static final int GLASS_LINE = 0x24FFFFFF;
+    public static final int GLASS_HI = 0x33FFFFFF;
+
     /** Margens da grade de 1280x720. */
     public static final int PAD_X = 44;
     public static final int CONTENT_W = W - PAD_X * 2;

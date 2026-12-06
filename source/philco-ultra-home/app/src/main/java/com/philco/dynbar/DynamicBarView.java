@@ -11,7 +11,6 @@ import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Region;
 import android.graphics.Shader;
 import android.graphics.SweepGradient;
 import android.graphics.Typeface;
@@ -82,8 +81,8 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
                 forecastRange = "Sem dados de clima";
         public String[][] forecast = {{"Agora", "—"}};    // 1..4 itens
         public String output = "Alto-falantes da TV", alarm = "Nenhum alarme", timezone = "—";
-        public String xferName = "Nenhuma transferência ativa", xferSpeed = "—", xferLeft = "—";
-        public String remoteDevice = "Desligado", remotePin = "------", remoteExpire = "—";
+        public String xferName = "Nenhuma transferência ativa";
+        public String remotePin = "------", remoteExpire = "—";
         public boolean remoteActive;
         public String gameLatency = "—", gamePost = "Não disponível", gameRate = "60 Hz";
     }
@@ -116,6 +115,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     private OnBarChangeListener host;
     private boolean reduceMotion;
     private boolean reduceMotionOverride;
+    private boolean performanceMode;
 
     private int shown = MODE_MUSIC;               // modo cujo conteudo esta na tela (troca 90ms depois do modelo)
     private long lastKey = Long.MIN_VALUE;
@@ -317,6 +317,19 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     public void setVolume(int percent) { vol(percent); }
     public void setReduceMotion(boolean on) { reduceMotionOverride = true; reduceMotion = on; invalidate(); }
 
+    /** Atualiza hora imediatamente (ex.: ACTION_TIME_TICK / TIME_CHANGED). */
+    public void refreshClock() { updateClock(); invalidate(); }
+
+    /** Alterna o Modo Desempenho; reagenda o ciclo de noticias apenas se os timers estiverem ativos. */
+    public void setPerformanceMode(boolean on) {
+        if (performanceMode == on) return;
+        performanceMode = on;
+        if (active) {
+            handler.removeCallbacks(newsRun);
+            handler.postDelayed(newsRun, newsDelay());
+        }
+    }
+
     /**
      * Backdrop pre-borrado (ver BackdropUtil). O bitmap deve representar a JANELA inteira (refW x refH em px).
      * Passe null para voltar ao vidro solido (#1B1E26), o mesmo fallback do @supports do CSS.
@@ -335,7 +348,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         @Override public void run() { model.tick(0.5f); handler.postDelayed(this, 500); }
     };
     private final Runnable newsRun = new Runnable() {
-        @Override public void run() { if (model.mode == MODE_NEWS) model.stepNews(1); handler.postDelayed(this, 9000); }
+        @Override public void run() { if (model.mode == MODE_NEWS) model.stepNews(1); handler.postDelayed(this, newsDelay()); }
     };
     private final Runnable clockRun = new Runnable() {
         @Override public void run() { updateClock(); invalidate(); handler.postDelayed(this, 1000); }
@@ -363,11 +376,15 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         if (model.bumpActive) handler.postDelayed(restoreRun, 2000);
     }
 
-    @Override protected void onDetachedFromWindow() {
-        // A View não deve manter ciclos, ações longas ou referências agendadas fora da janela.
+    private void cancelPress() {
         down = false;
         longFired = false;
         touchBtn = -1;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        // A View não deve manter ciclos, ações longas ou referências agendadas fora da janela.
+        cancelPress();
         handler.removeCallbacksAndMessages(null);
         super.onDetachedFromWindow();
     }
@@ -386,9 +403,12 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
 
     private void startTimers() {
         handler.postDelayed(tickRun, 500);
-        handler.postDelayed(newsRun, 9000);
+        handler.postDelayed(newsRun, newsDelay());
         handler.postDelayed(clockRun, 1000);
     }
+
+    /** Delay do ciclo de noticias: 9000 ms normal, 60000 ms no modo desempenho. */
+    private long newsDelay() { return PerformanceMode.delay(9000L, performanceMode); }
 
     @Override protected void onFocusChanged(boolean gained, int direction, Rect prev) {
         super.onFocusChanged(gained, direction, prev);
@@ -399,9 +419,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
         if (!hasWindowFocus) {          // B1: evita OK "preso" se o key-up se perdeu
-            down = false;
-            longFired = false;
-            touchBtn = -1;
+            cancelPress();
             handler.removeCallbacks(longRun);
         }
     }
@@ -445,18 +463,35 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         final DynamicBarModel s = model;
         long detail;
         switch (s.mode) {
-            case MODE_MUSIC:
+            case MODE_MUSIC: {
                 detail = s.track * 2L + (s.playing ? 1 : 0);
-                detail = detail * 31 + (s.tracks == null ? 0 : System.identityHashCode(s.tracks));
+                DynamicBarModel.Track[] tr = s.tracks;
+                if (tr != null && s.track >= 0 && s.track < tr.length && tr[s.track] != null) {
+                    detail = detail * 31 + (tr[s.track].title == null ? 0 : tr[s.track].title.hashCode());
+                    detail = detail * 31 + (tr[s.track].artist == null ? 0 : tr[s.track].artist.hashCode());
+                    detail = detail * 31 + tr[s.track].dur;
+                }
                 break;
-            case MODE_NEWS:
+            }
+            case MODE_NEWS: {
                 detail = ((long) s.news * 100000L + s.rot) * 2L + (s.fresh ? 1 : 0);
-                detail = detail * 31 + (s.newsList == null ? 0 : System.identityHashCode(s.newsList));
+                String[] nl = s.newsList;
+                if (nl != null && nl.length > 0) {
+                    int i = ((s.news + s.rot) % nl.length + nl.length) % nl.length;
+                    String h = nl[i];
+                    detail = detail * 31 + (h == null ? 0 : h.hashCode());
+                }
                 break;
-            case MODE_SOURCE:
+            }
+            case MODE_SOURCE: {
                 detail = s.src;
-                detail = detail * 31 + (s.sources == null ? 0 : System.identityHashCode(s.sources));
+                String[] srcs = s.sources;
+                if (srcs != null && s.src >= 0 && s.src < srcs.length) {
+                    String src = srcs[s.src];
+                    detail = detail * 31 + (src == null ? 0 : src.hashCode());
+                }
                 break;
+            }
             default:
                 detail = 0;
         }
@@ -887,10 +922,8 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
             right -= dp(10);
         }
         if (chipKind != CHIP_NONE) {
-            final String ct = chipKind == CHIP_TEXT && shown == MODE_VOLUME ? volStr
-                    : (chipKind == CHIP_TEXT && shown == MODE_TRANSFER ? xferStr : chipText);
-            final float cw = chipWidth(chipKind, ct);
-            drawChip(c, right - cw, midY, cw, ct);
+            final float cw = chipWidth(chipKind, chipText);
+            drawChip(c, right - cw, midY, cw, chipText);
             right -= cw + dp(10);
         }
 

@@ -1,3 +1,38 @@
+## 2026-12-06 · PHILCOOS-AURORA-PORTE-01 — layout Ambiente + TV Hub real (Vibe)
+- Task: PHILCOOS-AURORA-PORTE-01. Agente: Vibe. Branch `pad/rev13-close-gaps`, base `bda8b7c` (sem commit — dono não ordenou). Device `192.168.0.71:5555` — **offline/standby durante toda a validação**.
+- **COMPILED** — `gradle testDebugUnitTest lintDebug assembleDebug --offline --no-daemon` em `source/philco-ultra-home`: **BUILD SUCCESSFUL** (1m04s). 1ª passada falhou com 4 erros (`refreshDate`/`setActiveInput` ausentes em `HomeSurface` após a reescrita) — corrigidos re-adicionando os métodos com guarda de mudança.
+- **OFFLINE_VALIDATED (JVM)** — suíte de testes verde (33 testes do baseline; nenhum novo — código novo é UI/Canvas).
+- **OFFLINE_VALIDATED (lint)** — `lintDebug` verde; **0 `NewApi`** (`app/build/reports/lint-results-debug.html`); `fatal 'NewApi'` ativo no `build.gradle`.
+- **OFFLINE_VALIDATED (APK)** — 2.334.214 B; SHA-256 `9bd751c123622edbd6bae9d42e973bd901b6b7c4b341eb73dc6c5ac0164be5db`.
+- **NÃO INSTALLED (13:20–15:20)** — TV em standby; dono ligou (~15:2x); `adb connect` OK após boot.
+- **INSTALLED** — `install -r app-debug.apk` → **Success** (15:2x). IME restaurado pós-boot: `default_input_method = com.philco.dynbar/.ime.PhilcoQwertyIme` (reboot da TV tinha voltado ao LatinIME).
+- **DEVICE_VALIDATED (30 s+)** — 0 FATAL / 0 ANR (logcat 7 min); PSS 9.295 → 9.795 KB; fonte ativa `PlayingSource=27` (TV/AIR).
+- **DEVICE_VALIDATED + VISUALLY_CONFIRMED (Home Ambiente)** — `C:/PhilcoOS/.tmp-adb/aurora-home-1.png` + laudo vision-aurora: rail 6 ícones ✓, label só no foco ("Início") ✓, relógio 14:08 + data ✓, Wi-Fi REAL ("BITTENCOURT", -37 dBm) ✓, **card de música ausente sem faixa (condicional = zero mocks) ✓**, dock de vidro com fixados + "Ver todos" ✓, anel de foco ✓. Wallpaper aéreo não aparece no `screencap` (limitação conhecida de captura desta ROM — não é regressão comprovada).
+- **VISUALLY_CONFIRMED (TV Hub): PENDENTE** — 2 tentativas de captura corridas com o uso da TV pelo dono (F-Droid/Settings em primeiro plano; teclas injetadas competiram com o controle). Evidência atual: COMPILED + OFFLINE_VALIDATED. Teste de 6 s quando a TV estiver livre: HOME → ↓↓↓ no rail → OK → captura.
+- **Não testado em device:** TV Hub overlay (visual), troca real de entrada, card de música COM faixa tocando, PSS sob navegação do hub.
+- **Backups:** nenhum `.bak` desta tarefa; originais recuperáveis em `git HEAD bda8b7c`. Nada commitado.
+- **Nota de ambiente:** `%TEMP%\adb.log` com ACL quebrada bloqueia `adb start-server`; contorno `TEMP/TMP=C:\PhilcoOS\.tmp-adb`.
+
+---
+
+## 2026-12-06 · PHILCOOS-AERIAL-01 — AerialWallpapers + receivers + Modo Desempenho
+- Task: PHILCOOS-AERIAL-01. Agente: AGY (supervisão/validação). Branch `pad/rev13-close-gaps`, HEAD `bda8b7c`, árvore suja preservada. Device `192.168.0.71:5555`, Android 4.4.2/API 19.
+- **COMPILED** — `gradle testDebugUnitTest lintDebug assembleDebug --offline`: `BUILD SUCCESSFUL`.
+- **OFFLINE_VALIDATED (JVM)** — 33 testes, 0 failures/errors (DynamicBarModel 4, PlaybackQueue 11, PlaybackState 4, PlayerFormatter 3, VolumeMath 5, PerformanceMode 6).
+- **OFFLINE_VALIDATED (lint)** — `lintDebug`: `BUILD SUCCESSFUL`; 0 `NewApi`.
+- **OFFLINE_VALIDATED (APK)** — 2.331.156 B; SHA-256 `ABA2CA24FFAF7725E0D340DD8C9CE8B64488E9EABA430F67DC4DE6FADD1EF627`; `install -r` **Success**.
+- **DEVICE_VALIDATED (30 s)** — `output/logs/run-20261206-110226.log`: 0 FATAL / 0 ANR; foco `com.philco.dynbar/.HomeActivity`.
+- **DEVICE_VALIDATED (D-pad)** — `redesign-compact-...png` foco em “TV”; `redesign-dpad-...png` foco em “HDMI 1”; 1280×720.
+- **VISUALLY_CONFIRMED** — vision: sem corte/sobreposição; Dynamic Bar, relógio/data, dock e papel de parede íntegros; sem artefatos.
+- **PERF** — PSS antes/depois: 11.643 KB → 11.137 KB.
+- **DEVICE_VALIDATED (12 estados)** — DemoActivity: 12/12 renderizam; vision confirmou ícones/textos; anel de foco visível em 5 full-res; 7 restantes sem confirmação de foco por resolução do montage.
+- **DEVICE_VALIDATED (Modo Desempenho)** — PREFS linha 5: desligado→ligado→desligado; log `info=120000/30000ms news=60000/9000ms playback=4000/1000ms`; capturas `aerial-prefs-20261206-111135.png`, `aerial-perf-on-20261206-111135.png`, `aerial-perf-off-20261206-111135.png`.
+- **PERF clean** — após force-stop/restart: PSS `11.296 KB`; foco `com.philco.dynbar/.HomeActivity`.
+- **Não testado:** `gfxinfo`/Janky frames (API 19 só retornou display ops), reboot, `remoteDevice` removido.
+- **Backups:** `.bak` não localizados; originais em `git HEAD bda8b7c`. Nada commitado.
+
+---
+
 ## DYNBAR-MISSION-02 — Preferências, repouso, diagnóstico, LAN real e apps leves (06/12 2026)
 - Task: DYNBAR-MISSION-02. Agente: Buffy. Branch `pad/rev13-close-gaps`, base `fe15d02` + commit seletivo. Device `192.168.0.71:5555`, Android 4.4.2/API 19.
 - **COMPILED** — `:app:compileDebugJavaWithJavac` offline: `BUILD SUCCESSFUL`.

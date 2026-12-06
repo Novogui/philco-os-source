@@ -34,7 +34,7 @@
 Launcher premium para TV Philco PH42F10DSGWAVA (Android 4.4.2 / API 19, Realtek RTD298X, 1280×720): Home com dock, clima, notícias, mini-player, Dynamic Bar; controle de fonte Realtek, volume/mudo, Central Remota HTTP na LAN (porta 8766).
 
 - Workspace: `C:\PhilcoOS` (nunca clone em outro lugar)
-- Módulo: `source/philco-home` · pacote `com.philco.ultra777.home`
+- Módulo ativo: `source/philco-ultra-home` · pacote `com.philco.dynbar` (Home padrão e única na TV) · `source/philco-home` congelado (legado/fallback)
 - Alvo: 1280×720, 160 dpi, API 19, Java 8, Views + Canvas nativas
 - **Proibido:** Compose, WebView como launcher, frameworks pesados, APIs > 19
 
@@ -89,23 +89,25 @@ ANALYZED → IMPLEMENTED → COMPILED → OFFLINE_VALIDATED → INSTALLED → DE
 | Mini-player (foco D-pad) | `DEVICE_VALIDATED` | `♫ \|◀ ▶ ▶\|` |
 | Logos dock + engrenagem/paisagem/power/vinil | `VISUALLY_CONFIRMED` | Screenshots |
 | Dynamic Bar Fase 0 + Fase 1 passo 1 | `COMPILED` + harness 32/32 | `tools/dynbar_harness` |
-| Central Remota (6 correções) | `INSTALLED` | `/api/ping` + 401 OK via curl |
-| **Falta:** teste visual diálogo Central Remota | — | Próxima ação |
+| Central Remota | `DEVICE_VALIDATED` | start/stop no Painel Rápido, PIN real na barra (DYNBAR-MISSION-01/02) |
+| Modo Desempenho / Aerial / Preferências / Diagnóstico / Repouso | `DEVICE_VALIDATED` | PHILCOOS-AERIAL-01 (06/12 11:02) |
 
-**Último APK:** `versionCode=7778`, `SHA-256=a5d9bc7ba432dd998df4349c1913dfdc70363bad58307ec1cc1ef40416d3a59c`
+**Último APK (06/12 11:02):** `com.philco.dynbar` v13 / `2.0-ultra-home`, SHA-256 `ABA2CA24FFAF7725E0D340DD8C9CE8B64488E9EABA430F67DC4DE6FADD1EF627` (2.331.156 B). Estado completo: `docs/CURRENT_STATE.md`.
 
 ---
 
 ## 6. Próximas tarefas (ordem sugerida)
 
-1. **Validar diálogo Central Remota na TV** — abrir, iniciar, fechar, reabrir; desligar servidor → texto muda sozinho (`ACTION_STATE`); nenhum PIN morto na tela.
-2. **Testar no navegador** — PIN errado → mensagem; 5 erros → "Aguarde N s"; PIN antigo após reboot → "Código expirado" sem consumir tentativa.
-3. **Dynamic Bar Fase 1 passo 2** — ver `docs/DYNAMICBAR_PHASE1_PROPOSAL.md` (Apêndice A).
-4. **Pendências antigas** — pill "Favoritar" inalcançável por D-pad; manchete política passando por `isNoise`.
+1. **Revisar diff AERIAL-01 e commitar seletivamente** — WIP validado no device, aguardando ordem do dono (revisão ERNIE cross-CLI: APROVADO COM RESSALVAS; único achado BAIXA relevante: `HomeSurface.pendingRecycle` só recicla dentro do if de troca).
+2. **Medir gfxinfo/frame time + validar comportamento pós-reboot** — pendências reais do AERIAL-01 (12 estados e Modo Desempenho já validados 06/12 ~11:10).
+3. **Quirk do IME:** após cada `install -r`/reboot, reaplicar `ime set com.philco.dynbar/.ime.PhilcoQwertyIme` (IMMS KitKat reescreve o default). Com `android:process=":ime"` o teclado sobrevive à morte do processo do launcher (IME-PROCESS-01, validado).
+4. **Organização do repo (ORG-01, 06/12):** plano de arquivo/limpeza e decisões pendentes do dono no topo de `docs/RESPOSTAS_AGENTES.md`.
 
 ---
 
 ## 7. Onde as coisas estão (referência rápida)
+
+> **Atenção (ORG-01):** os caminhos abaixo são do módulo **legado** (`philco-home`, congelado). No módulo ativo (`philco-ultra-home`, pacote `com.philco.dynbar`): `HomeActivity.java`, `ui/HomeSurface.java`, `ui/Overlays.java`, `ui/AerialWallpapers.java`, `PerformanceMode.java`, `DynamicBarView.java`, `ime/PhilcoQwertyIme.java`, `ui/{IdleView,AppCatalog,DiagnosticsPanel}.java`.
 
 | Assunto | Arquivo |
 |---|---|

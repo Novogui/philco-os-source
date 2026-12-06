@@ -1,3 +1,97 @@
+# PHILCOOS-AURORA-PORTE-01 — layout Ambiente (aurora.html) em HomeSurface + TV Hub real em Overlays (docs+impl, 06/12 13:35)
+
+**Task-ID:** PHILCOOS-AURORA-PORTE-01 · **Branch:** `pad/rev13-close-gaps` · **HEAD de base:** `bda8b7c` (sem commit novo — dono não ordenou) · **Árvore:** suja preservada (WIP do AGY em `DynamicBarView.java`/`AppCatalog.java`/manifest do philco-home intocado) · **APK:** `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk` (versionCode 13 / `2.0-ultra-home`, 2.334.214 B) · **SHA-256:** `9bd751c123622edbd6bae9d42e973bd901b6b7c4b341eb73dc6c5ac0164be5db` · **Device:** `192.168.0.71:5555` — **INSTALLED** (Success pós-boot; dono ligou a TV ~15:2x) · **HOME:** `com.philco.dynbar/.HomeActivity` · **IME:** restaurado `PhilcoQwertyIme` (reboot tinha resetado p/ LatinIME) · **Fonte ativa:** `PlayingSource=27` (TV/AIR, dono assistindo).
+
+## Current state
+- Home do módulo `philco-ultra-home` no layout **Ambiente** do `aurora.html` aprovado: rail lateral (6 ações), relógio fino + data, Wi-Fi real à direita, card de música **condicional** (some sem faixa), dock de vidro na base. TV Hub completo em `Overlays.TV` (5 entradas `TvInputController` + badge "Ativa" real, sliders volume/brilho, linha Central Remota, `tvCard` memorizado no D-pad).
+- WIP alheio preservado; nada commitado.
+
+## Completed work
+- **IMPLEMENTED:** `Overlays.java` — casos TV em `horizontal()`/`activate()`, roteamento `drawTv()` + `sliderRow()`, `title()` → "TV Hub"; `open(TV)` inicia na entrada ativa real. `HomeActivity.java` — `switchInput()` (troca real via `TvInputController.switchTo`), `OPEN_TV`→`Overlays.TV` (e `NAV_TV` agora abre o hub), `MEDIA_TOGGLE/NEXT/PREV` → `playerController` (play/pause/skip reais), push `setMusicCard` a partir de `updatePlaybackState` (só PLAYING/PAUSED com faixa), push `setWifiSummary` em `syncBarInfo`, `reduceMotion` propagado à Home (onCreate + setter). `HomeSurface.java` — `setActiveInput`/`refreshDate` re-adicionados (eram chamados por código do AGY e faltavam após minha reescrita; change-guarded).
+- **4 condições do dono:** ✓ (1) layout em `HomeSurface`/`Overlays` sem novo módulo; (2) zero mocks (música=`PlayerStateRepository`, entradas=`TvInputController`, Wi-Fi=`WifiManager`, remota=`RemoteCommandService`); (3) zero animações em `onDraw` (event-driven + `reduceMotion`); (4) `PhilcoQwertyIme`/`QwertyKeyboardView` intocados (ausentes do `git status`) e lint `NewApi` = **0** com `fatal 'NewApi'`.
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/Overlays.java` (TV Hub completo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/HomeSurface.java` (relayout Ambiente + setters re-adicionados)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeActivity.java` (fiação dos dois Hosts + pushes)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/Theme.java`, `ui/Actions.java`, `SvgIcons.java` (tokens, ações, glifos do rail)
+- `docs/RESPOSTAS_AGENTES.md`, `docs/AI_HANDOFF.md`, `docs/AI_TEST_RESULTS.md`, `docs/AI_DECISIONS.md` (documentação)
+
+## Tests executed
+- **COMPILED + OFFLINE_VALIDATED** — `gradle.bat testDebugUnitTest lintDebug assembleDebug --offline --no-daemon` em `source/philco-ultra-home` (JAVA_HOME/SDK/GRADLE_HOME do `.toolchain`) → **BUILD SUCCESSFUL** (1m04s; 1ª passada pegou 4 erros de símbolo ausente e foram corrigidos).
+- **OFFLINE_VALIDATED (lint)** — `lintDebug` verde; `NewApi` = 0 ocorrências no `app/build/reports/lint-results-debug.html`.
+- **OFFLINE_VALIDATED (JVM)** — suíte de testes passou (33 testes conforme baseline AERIAL-01; nenhum teste novo adicionado — comportamento novo é de UI/Canvas, não coberto por JVM).
+
+## Results
+- **Maior rótulo sustentado: DEVICE_VALIDATED + VISUALLY_CONFIRMED (Home Ambiente).** TV Hub: COMPILED + OFFLINE_VALIDATED (captura pendente — TV em uso pelo dono).
+- **Não verificado:** TV Hub overlay em tela (2 capturas corridas com o uso da TV pelo dono), troca real de entrada, card de música com faixa tocando, PSS sob navegação do hub.
+
+## Problems found
+- `%TEMP%\adb.log` do host com ACL quebrada impede `adb start-server` ("Permission denied"); contorno: `export TEMP/TMP=C:\PhilcoOS\.tmp-adb` antes do `start-server`.
+- Reboot da TV **reseta o IME default** para `LatinIME` — restaurado para `PhilcoQwertyIme` pós-install (checar após cada reboot).
+- Dono usando a TV durante os testes: teclas injetadas competiram com o controle (F-Droid/Settings em 1º plano nas capturas). Não injetar teclas enquanto o dono estiver usando.
+
+## Risks
+- TV Hub depende de `TvInputController` reflexivo (IDs do SourceMenu de fábrica) — troca real ainda não exercitada em device.
+- Árvore sob edição concorrente (AGY): reler arquivos antes de editar; `DynamicBarView.java`/`AppCatalog.java` têm M de outras frentes.
+
+## Next owner
+- Vibe (quando a TV estiver livre) ou o dono direto no controle.
+
+## Next exact action
+1. Confirmar TV livre (foco na Home, dono sem o controle).
+2. `HOME` → `↓ ↓ ↓` no rail (foco em "TV Hub") → `OK` → `screencap /sdcard/aurora-tvhub4.png` + pull → vision.
+3. Opcional: tocar uma faixa no app Música → voltar à Home → conferir card com faixa real.
+4. Registrar os rótulos finais em `AI_TEST_RESULTS.md` e fechar a entrada no `RESPOSTAS_AGENTES.md`.
+
+---
+
+# PHILCOOS-AERIAL-01 — port Java do Qwen integrado ao módulo oficial (papéis de parede aéreos, 1 passada, receivers) (docs, 06/12 11:0x)
+
+**Task-ID:** PHILCOOS-AERIAL-01 · **Branch:** `pad/rev13-close-gaps` · **HEAD de base:** `bda8b7c` (sem commit novo) · **Árvore:** suja preservada · **APK:** `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk` (versionCode 13 / `2.0-ultra-home`, 2.331.156 B) · **SHA-256:** `ABA2CA24FFAF7725E0D340DD8C9CE8B64488E9EABA430F67DC4DE6FADD1EF627` · **Device:** `192.168.0.71:5555` · **HOME:** `com.philco.dynbar/.HomeActivity` · **Fonte:** não alterada (baseline `PlayingSource=18`).
+
+## Current state
+- O port Java do Qwen foi integrado ao módulo oficial `source/philco-ultra-home`: novo `ui/AerialWallpapers.java` (5 papéis 640×360 RGB_565, scrims baked), `HomeSurface` passou a 1 passada de `drawBitmap` com `pendingRecycle`, `DynamicBarView` ganhou `refreshClock`/`setPerformanceMode`/`newsDelay`, `HomeActivity` ganhou receivers de tempo/conectividade/pacotes e `PerformanceMode`.
+- WIP existente de outras frentes preservado; nada commitado; nenhum código tocado nesta tarefa (só docs).
+
+## Completed work
+- Integração do port ao módulo oficial (código da responsabilidade de outro agente; esta entrada é só o registro de handoff/resultados).
+- Build, testes, lint, install e validação de device executados e medidos por mim (docs).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/AerialWallpapers.java` (novo — integração de outro agente)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/HomeSurface.java` (integração de outro agente)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/DynamicBarView.java` (integração de outro agente)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeActivity.java` (integração de outro agente)
+- `docs/AI_HANDOFF.md`, `docs/AI_TEST_RESULTS.md`, `docs/CURRENT_STATE.md`, `docs/RESPOSTAS_AGENTES.md` (somente documentação, esta tarefa)
+
+## Tests executed
+- **COMPILED + OFFLINE_VALIDATED** — em `source/philco-ultra-home` com `JAVA_HOME=.toolchain/jdk17/jdk-17.0.21+9`, `ANDROID_SDK_ROOT=.toolchain/android-sdk`, `GRADLE_USER_HOME=.toolchain/gradle-home`: `gradle.bat testDebugUnitTest lintDebug assembleDebug --offline --console=plain` → **BUILD SUCCESSFUL**.
+- **OFFLINE_VALIDATED (JVM)** — 33 testes, 0 falhas / 0 erros (DynamicBarModel 4, PlaybackQueue 11, PlaybackState 4, PlayerFormatter 3, VolumeMath 5, PerformanceMode 6).
+- **OFFLINE_VALIDATED (lint)** — `lintDebug` passou; sem `NewApi`.
+- **INSTALLED** — `adb -s 192.168.0.71:5555 install -r ...` → **Success**.
+- **DEVICE_VALIDATED (30 s)** — log `output/logs/run-20261206-110226.log`: 0 FATAL / 0 ANR; foco `com.philco.dynbar/.HomeActivity`.
+- **PERF** — PSS antes/depois `11.643 KB` → `11.137 KB`.
+- **VISUALLY_CONFIRMED** — capturas 1280×720 `output/captures/redesign-compact-20261206-110226.png` e `redesign-dpad-20261206-110226.png`; vision confirmou halo de foco mudou de "TV" para "HDMI 1"; sem texto cortado/sobreposto; Dynamic Bar, relógio/data, dock e papel de parede íntegros; sem artefatos.
+
+- **DEVICE_VALIDATED (12 estados)** — DemoActivity: 12/12 renderizam; vision confirmou ícones/textos; anel de foco visível em 5 full-res; 7 restantes sem confirmação de foco por resolução do montage.
+- **DEVICE_VALIDATED (Modo Desempenho)** — PREFS linha 5: desligado→ligado→desligado; log `info=120000/30000ms news=60000/9000ms playback=4000/1000ms`; capturas `aerial-prefs-20261206-111135.png`, `aerial-perf-on-20261206-111135.png`, `aerial-perf-off-20261206-111135.png`.
+
+## Results
+- **COMPILED + INSTALLED + DEVICE_VALIDATED + VISUALLY_CONFIRMED** (maior rótulo sustentado).
+- **Não verificado:** gfxinfo/Janky frames (API 19 só listou display ops), remoção de `remoteDevice`, comportamento após reboot. **12 estados e Modo Desempenho testados às 11:10–11:12 (ver AI_TEST_RESULTS).**
+- **Backups .bak não localizados; originais recuperáveis em git HEAD `bda8b7c`.**
+
+## Risks
+- `gfxinfo`/janky frames não expostos por esta ROM (API 19); fluidez validada por frames renderizados e inspeção visual, não por percentile.
+- Modo desempenho exercitado (on/off, delays 120s/30s, 60s/9s, 4s/1s); receivers de tempo/conectividade/pacotes exercitados.
+- Árvore suja sob edição concorrente; validar estado antes de qualquer ação futura.
+
+## Next exact action
+- Dono/revisor: revisar o diff de `source/philco-ultra-home` (AerialWallpapers/HomeSurface/DynamicBarView/HomeActivity) e, se aprovado, commitar seletivamente (sem tocar em `source/philco-home`). Opcional: reboot e medir gfxinfo.
+
+---
+
 # DYNBAR-MISSION-02 — Preferências, repouso, diagnóstico, LAN real e apps leves (Buffy, 06/12 02:42)
 
 **Task-ID:** DYNBAR-MISSION-02 · **Branch:** `pad/rev13-close-gaps` · **HEAD de base:** `fe15d02` + commit seletivo desta sessão · **Árvore:** suja preservada (legado `source/philco-home/AndroidManifest.xml` intocado) · **APK:** `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk` (versionCode 13 / `2.0-ultra-home`, 2.326.824 B) · **SHA-256:** `363232c62c085c67d8a703db39014629c217889cf83301bbe360cd21477a69ea` · **Device:** `192.168.0.71:5555` · **HOME:** `com.philco.dynbar/.HomeActivity` · **IME:** `com.philco.dynbar/.ime.PhilcoQwertyIme` · **Fonte:** `PlayingSource=18` (HDMI1).

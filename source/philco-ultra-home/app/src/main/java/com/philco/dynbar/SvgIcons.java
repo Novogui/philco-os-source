@@ -11,7 +11,8 @@ import android.graphics.RectF;
  */
 public final class SvgIcons {
     public static final int VOL = 0, MUTE = 1, WIFI = 2, NOWIFI = 3, SUN = 4, NEWS = 5, SRC = 6, GAME = 7,
-            XFER = 8, LOCK = 9, OUT = 10, PLAY = 11, PAUSE = 12, PREV = 13, NEXT = 14, COUNT = 15;
+            XFER = 8, LOCK = 9, OUT = 10, PLAY = 11, PAUSE = 12, PREV = 13, NEXT = 14,
+            HOME = 15, SEARCH = 16, GRID = 17, TVSET = 18, NOTE = 19, GEAR = 20, COUNT = 21;
 
     /** stroke = contorno (stroke-width 1.7); fill = preenchimento (icones "f" e o pontinho do Wi-Fi). */
     public static final class Icon {
@@ -58,6 +59,15 @@ public final class SvgIcons {
         parse("M8 5.5h3v13H8zM13 5.5h3v13h-3z", a[PAUSE].fill);
         parse("M7 5.5h2.5v13H7zM19 5.5v13L10 12z", a[PREV].fill);
         parse("M14.5 5.5H17v13h-2.5zM5 5.5v13L14 12z", a[NEXT].fill);
+
+        // Glifos do rail da Home Ambiente (aurora.html): 24x24, so contorno.
+        parse("M4 12L12 4l8 8M6.5 10.5V19h11v-8.5", a[HOME].stroke);
+        parse("M4 10.5A6.5 6.5 0 1117 10.5 6.5 6.5 0 114 10.5zM15.2 15.2L20.5 20.5", a[SEARCH].stroke);
+        parse("M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z", a[GRID].stroke);
+        parse("M3.5 6h17v10.5h-17zM9.5 20h5", a[TVSET].stroke);
+        parse("M9.5 18V5.5L19 3.5v12M4 18a2.75 2.75 0 105.5 0 2.75 2.75 0 10-5.5 0zM13.5 15.5a2.75 2.75 0 105.5 0 2.75 2.75 0 10-5.5 0z", a[NOTE].stroke);
+        a[GEAR].stroke.addCircle(12f, 12f, 3.5f, Path.Direction.CW);
+        parse("M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.4 5.4l1.7 1.7M16.9 16.9l1.7 1.7M18.6 5.4l-1.7 1.7M7.1 16.9l-1.7 1.7", a[GEAR].stroke);
         return a;
     }
 
