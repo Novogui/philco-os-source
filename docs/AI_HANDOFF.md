@@ -1,3 +1,100 @@
+# PHILCOOS-APPS-01 — apps de terceiros na TV: Play Store INSTALLED -> DISABLED_USER (mitigacao); Netflix bloqueado por Widevine (AGY, 05/12 22:5x)
+
+## Current state
+- Branch `pad/rev13-close-gaps`; **base da tarefa `db204a549ac7fc61442dbf08b0624df8f43242b7`**; HEAD final `72215ad4bb4073a745510f703234ad89f7f99493` — **commit externo de outro agente durante a tarefa, nao atribuido a PHILCOOS-APPS-01**. **Nenhum commit nosso e nenhuma alteracao de codigo do PhilcoOS**; arvore suja preservada.
+- TV `192.168.0.71:5555`: Android 4.4.2 / API 19 / `armeabi-v7a` / RTD298X (`ro.build.fingerprint realtek/rtd298x_tv001/...:4.4.2/KOT49H/...:eng/test-keys`), RAM total **456492 kB**, `/data` 3,9G com **2,3G livres** antes da instalacao (`df /data` = 1.7G used / 2.3G free).
+- **Play Store oficial instalada:** `com.android.vending` 33.1.16-19 [0] [PR] 487270566, `versionCode 83311600`, minSdk 19 / targetSdk 33 (aapt), APK **27.613.741 B**, SHA-256 `46754259352de5e86466a017640e06a767da69922e3ddf4396d5ae29d7501e17`, assinatura Google v1+v2+v3 valida (cert SHA-256 `f0fd6c5b...`). `adb install` -> **Success** em 2026-12-05 22:06:45, em `/data/app/com.android.vending-1.apk`. Fonte: APKMirror, variant minapi-19.
+- **Mitigacao aplicada (reversivel):** `pm disable-user --user 0 com.android.vending` -> `disabled-user`; `User 0: installed=true blocked=false stopped=true enabled=3` (COMPONENT_ENABLED_STATE_DISABLED_USER); `pm path` ainda `/data/app/com.android.vending-1.apk`; processo ausente; APK identico (MD5 device = local `b06d28269b2d67a5bc6a228c0cc899c5`, mesmos 27.613.741 B). Pacote aparece em `pm list packages -d`. Reverter: `pm enable com.android.vending`. Evidencia `output/logs/apps-01-playstore-disable-20261205-2238.log`.
+- **Superficie de privilegio medida:** 49 `grantedPermissions` no vending, incluindo `INSTALL_PACKAGES`, `DELETE_PACKAGES`, `REBOOT`, `FORCE_STOP_PACKAGES`, `WRITE_SECURE_SETTINGS`, `WRITE_SETTINGS`, `CHANGE_COMPONENT_ENABLED_STATE`, `MANAGE_USERS`, `PACKAGE_VERIFICATION_AGENT`, `DUMP`, `GET_APP_OPS_STATS`, `READ_SMS`/`SEND_SMS`, `AUTHENTICATE_ACCOUNTS`. Pacote nao e inerte; o force-stop anterior nao era "limpeza".
+- **A loja nao e funcional:** nenhuma janela criada (`ViewRootImpl: 0`, `Total Views: 0` no gfxinfo; `dumpsys window` sem janela de vending; UI dump com `package="com.philco.dynbar"`), `Accounts: 0`, `Finsky AuthenticatorException: bind failure. Finishing.` Login **nao testado** (sem conta, sem GMS).
+- Netflix `com.netflix.mediaclient` **4.8.4 build 9676** intacto em `/data/app/com.netflix.mediaclient-1.apk` (instalado 2021-01-04, `targetSdk=24`, libs em `/data/app-lib/com.netflix.mediaclient-1`).
+- Device fresh check do supervisor (pos-tarefa): foco `com.haiersoft.launcherproject2995hk/.MainActivity` (**mudanca externa; nao restaurar, nao alterar**), `PlayingSource=18` (HDMI1), `com.philco.dynbar` v13 segue **instalado** (nao e a Home ativa no fresh check), `com.android.vending` `disabled-user` + `stopped=true`, Free RAM 203084 kB, `/data` 2,2G livres.
+- Sem GMS/GSF/Vending previos, sem Widevine. **Root via adb e pre-existente** (`uid=0`, `/system` montado `rw`, `ro.secure=0`, `test-keys`), mas esta tarefa **nao usou `su`/root explicito nem escreveu em `/system` ou `/vendor`**; nada desinstalado.
+- Achado separado (nao corrigido, fora do escopo): `com.google.android.youtube` e um **stub de 10.322 B** (`versionName 1.0`, `versionCode 1`, `targetSdk 21`, instalado 2020-03-07) em `/data/app/com.google.android.youtube-1.apk`. Remocao exige aprovacao do dono; **nao removido, nao alterado**.
+
+## Completed work
+- Baseline read-only (`apps-01-baseline-20261205-2159.log`, blocos B1..H1): inventario de pacotes, `pm path`/`dumpsys` dos alvos, `/system/app` e `/system/priv-app`, features declaradas, permissions xml, varredura de DRM/Widevine, conectividade TCP 443 com controle de porta fechada, props, storage, memoria.
+- Instalacao **user-space** da Play Store oficial (sem GMS/GSF, sem `su`/root explicito, sem tocar `/system` ou `/vendor`): `adb install` Success, primeiro `firstInstallTime` 2026-12-05 22:06:45.
+- Tentativa de abertura + coleta: `logcat` Finsky, `dumpsys window`, `uiautomator dump`, `meminfo`, `gfxinfo`, `dumpsys account`, integridade final, force-stop (`apps-01-playstore-20261205-2207.log`).
+- Revisao com aapt do APK Netflix instalado: **minSdk 19 / targetSdk 24** (derruba a tese antiga de "exige Android 5").
+- Pesquisa de shortlist compativel com API 19 (sem instalar nada): Kodi 16.1, VLC 3.7.2 (F-Droid), Total Commander 3.62, Firefox 68.11, SmartTube (ja instalado).
+- **Revisao + mitigacao (pos-reviewer):** auditoria dos `grantedPermissions` do vending (49 grants, incluindo `INSTALL_PACKAGES`/`DELETE_PACKAGES`/`REBOOT`/`FORCE_STOP_PACKAGES`/`WRITE_SECURE_SETTINGS`), confirmada pelo `tester`; aplicado `pm disable-user --user 0 com.android.vending` -> `disabled-user`, com verificacao de integridade do APK (MD5 device = local) e ausencia de processo. Sem `su`, sem escrita em `/system`/`/vendor`, sem alterar ADB/mount.
+- **Corrigenda de entradas antigas (sem reescreve-las):** `AI_HANDOFF.md` "Netflix/Widevine/GMS diagnostic — 2026-12-01", `AI_TEST_RESULTS.md` "2026-12-01 — NETFLIX/WIDEVINE/GMS diagnostic" e `AI_DECISIONS.md` "NETFLIX-WIDEVINE-GMS-01" afirmam que o Netflix instalado "exige APIs > 19 / Android 5.0+". **Errado por medicao:** o 4.8.4 build 9676 instalado declara `minSdk 19`; o bloqueio comprovado e **ausencia de Widevine**, nao o minSdk. As referencias a `getPackageInstaller`/`setLetterSpacing` (API 21+) sao de classes do GMS referenciadas pelo app, nao pre-requisito de instalacao.
+
+## Files modified
+- `docs/AI_HANDOFF.md`, `docs/AI_DECISIONS.md`, `docs/AI_TEST_RESULTS.md`, `docs/RESPOSTAS_AGENTES.md` (somente documentacao).
+- Nenhum arquivo de `source/`, `res/`, `AndroidManifest.xml` ou `build.gradle` tocado; nenhum APK do PhilcoOS gerado.
+- Fora do repo: APK staged `tmp/apk-install/playstore/playstore-33.1.16-19-83311600.apk` (SHA-256 acima).
+- Device: `com.android.vending` instalado em `/data/app/com.android.vending-1.apk` (nao desinstalado) e agora em `disabled-user` (`pm enable com.android.vending` reverte).
+
+## Tests executed
+- `output/logs/apps-01-baseline-20261205-2159.log` — baseline read-only (8 pacotes de terceiros, 0 GMS/GSF/Vending, 0 Widevine; `nc` 443 -> rc 0 em clients3/google/netflix/play.googleapis, controle porta fechada rc 1).
+- `output/logs/apps-01-playstore-20261205-2207.log` — install Success + execucao (Finsky, janelas, meminfo, gfxinfo, accounts, force-stop, integridade).
+- `output/logs/apps-01-playstore-disable-20261205-2238.log` — `grantedPermissions` (49), estado antes/depois do `pm disable-user`, `pm list packages -d`, MD5 device x local, processo ausente, estado final (Netflix intacto, foco Haier, Free RAM 203084 kB, `/data` 2,2G livres).
+- `output/logs/apps-01-playstore-ui.xml` e `output/logs/apps-01-playstore-ui-final.xml` — UI dump sem nenhum no de `com.android.vending`.
+- Capturas `output/captures/apps-01-playstore-20261205-2209.png` e `...-2213.png` — tela na Home (dynbar), sem janela de loja. Captura historica do Netflix: `output/captures/netflix_diag.png` (2026-12-01).
+- Fresh check do supervisor: `pm path`/versao/hash/`stopped=true` do vending; foco, `PlayingSource`, Home.
+
+## Results
+- **Play Store: `INSTALLED` + `DISABLED_USER` (mitigacao).** Pacote presente, assinado e integro (MD5 device = local `b06d2826...`, 27.613.741 B), `stopped=true` e `enabled=3`; reversivel com `pm enable com.android.vending`. **Nao e pacote inerte:** 49 `grantedPermissions` de sistema (inclui `INSTALL_PACKAGES`, `DELETE_PACKAGES`, `REBOOT`, `FORCE_STOP_PACKAGES`, `WRITE_SECURE_SETTINGS`).
+- **UI/login da Play Store: `FAIL`** — processo sobe, nao cria janela (`ViewRootImpl 0`), `Accounts 0`, `AuthenticatorException: bind failure` (sem GMS/GSF), 0 FATAL/ANR em 30s. Credenciais **nao testadas**.
+- **Netflix: `DEVICE_VALIDATED` apenas como diagnostico de ausencia de DRM** — **playback nao validado e inviavel sem Widevine**. Sem Widevine: `/system/lib/drm` so tem `libfwdlockengine.so`, `/vendor/lib/mediadrm` inexistente, `find /system /vendor` por `*widevine*`/`*wvdrm*`/`libwv*` = vazio. App antigo (4.8.4 e 4.16.1) **nao resolve DRM**.
+- **`VISUALLY_CONFIRMED` (ausencia de UI da loja):** `vision` analisou `output/captures/apps-01-playstore-20261205-2209.png` e `output/captures/apps-01-playstore-20261205-2213.png` — ha **somente a Home "Central da TV"**; **nenhuma janela, dialogo, icone ou texto da Google Play Store**; sem corte/overscan. Confirma a **ausencia de UI**, **nao** a funcionalidade da loja (que segue `FAIL` pelo log).
+- PSS do vending antes do force-stop: ~52,8 MB (53948/54035 kB); `df /data` apos install 1.8G used / 2.2G free.
+
+## Problems found
+- Play Store depende de `com.google.android.gms`/`gsf` para o fluxo de conta: sem eles o `Finsky` encerra no `AuthenticatorException bind failure` e nao ha UI.
+- Netflix instalado e compativel com API 19 (`minSdk 19`), portanto a justificativa antiga ("exige Android 5") estava errada — corrigenda acima.
+- Features da TV nao declaram `android.software.leanback` nem `android.hardware.ethernet` (`tv_core_hardware.xml` presente, `pm list features` sem leanback); rede ativa e `wlan0` (SSID BITTENCOURT), `eth0` UP sem DHCP (`dhcp.eth0.result=failed`).
+- Aptoide TV 2.2.6 (`cm.aptoidetv.pt.changhong_philco_44`, `/system/priv-app/aptoide.apk`, targetSdk 24) existe mas estava **disabled** e tem telemetria documentada.
+- **Risco de seguranca (mitigado, nao eliminado):** o vending retem 49 `grantedPermissions` — `INSTALL_PACKAGES`, `DELETE_PACKAGES`, `REBOOT`, `FORCE_STOP_PACKAGES`, `WRITE_SECURE_SETTINGS`, `WRITE_SETTINGS`, `CHANGE_COMPONENT_ENABLED_STATE`, `MANAGE_USERS`, `PACKAGE_VERIFICATION_AGENT`, `DUMP`, `GET_APP_OPS_STATS`, `READ_SMS`/`SEND_SMS`, `AUTHENTICATE_ACCOUNTS` — e o APK continua em `/data/app` (`pm list packages -d`). Mitigacao atual: `disabled-user`.
+- **Achado separado, nao corrigido:** `com.google.android.youtube` e stub de 10.322 B (`versionName 1.0`, `versionCode 1`, `targetSdk 21`) com UID de sistema. **Nao removido** — remocao exige aprovacao do dono; escopo nao ampliado.
+- **Superficie do host/device:** ADB TCP entrega `uid=0` e `/system` esta montado `rw` (`ro.secure=0`, `test-keys`). Nenhuma mudanca de ADB ou de mount foi feita nesta tarefa.
+
+## Risks
+- **GMS/GSF: decisao e NAO instalar.** GMS/GSF completos em 456 MB de RAM e `/data` 2,2G livres degradariam a Home e o player, e nao ha prova de que a loja passaria a funcionar. A opcao de "autorizar teste com GMS/GSF" foi **removida** da decisao.
+- **Widevine:** a escrita em `/vendor`/`/system` seria **tecnicamente possivel** pelo `adb root` + `/system` `rw` ja existentes, mas **nao resolveria** o problema: faltam CDM/keybox, provisioning e certificacao de dispositivo — nao e caminho recomendado. Caminho real de Netflix: **dongle/box certificado em HDMI** (source atual ja e HDMI1, `PlayingSource=18`).
+- Play Store `disabled-user` mantem o APK e os 49 grants no device; reverter exige decisao do dono (`pm enable com.android.vending`) e remover de vez exige `adb uninstall com.android.vending`. Enquanto desabilitada, o risco e residual (processo ausente, `stopped=true`).
+- Habilitar Aptoide como "solucao automatica" nao e recomendado (telemetria + pacote de fabrica desabilitado de proposito).
+- Firefox 68.11 e EOL e touch/mouse: nao usar para banco/senhas. VLC 3.7.2 e Total Commander 3.62 tem D-pad **nao validado**.
+
+## Next owner
+- Dono (decisao de produto: manter `disabled-user`, desinstalar, ou aprovar remocao do stub `com.google.android.youtube`).
+
+## Next exact action
+- Dono decide entre (a) manter `com.android.vending` em `disabled-user` (estado atual) ou (b) `adb uninstall com.android.vending`. **Nao instalar GMS/GSF.** Para video: SmartTube (480p); para DRM/Netflix: dongle/box certificado em HDMI. O stub `com.google.android.youtube` (10.322 B, UID de sistema) fica **intocado** ate aprovacao explicita do dono. Nenhum build/commit pendente desta tarefa.
+
+---
+
+# DYNBAR-REVIEW-01 — revisao de codigo (HomeSurface, Overlays, HomeActivity, DynamicBarView) (Buffy, 06/12)
+
+## Current state
+- Revisao "olhos frescos" aplicada sem commit. Simplificacoes seguras + remocao de estado redundante. Build verde, APK reinstalado e validado na TV.
+
+## Completed work
+- `ui/Overlays.java`: extraidos `QUICK_ROWS`, `POWER_ROWS`, `RESULT_COLS` (constantes) — antes os contadores (6/4) estavam duplicados entre `count()` e os `draw*`; agora uma unica fonte. `drawSearch` passou a usar `RESULT_COLS` em vez de literais `6`.
+- `ui/Overlays.java`: par `wallOrigin`/`wallApplied` simplificado para um unico `wallOrigin` (-1 = nada a restaurar). `activate()` WALL limpa `wallOrigin` apos commit; `close()` restaura se `wallOrigin>=0`. Adicionado restore tambem em `open()` ao sair do WALL sem confirmar (caminho antes nao coberto).
+- `ui/HomeSurface.java`: removido campo redundante `activeSection` (derivavel: destaque accent na aba "Inicio" quando `focusRow != ROW_NAV`). Eliminadas 2 atribuicoes e o campo.
+- `ui/Actions.java`: ja estava enxuto (HERO_PLAY/HERO_LIST/CARD_DEMO/NAV_MUSIC ja haviam sido removidos em rodada anterior); nenhuma mudanca adicional.
+- Removidos backups `.bak-*` da arvore de source.
+
+## Apontamentos (complexidade que nao vale / a considerar)
+- `DynamicBarView` (~1277 linhas) carrega modos nao usados pela Home (transferencia, controle remoto, jogo, news/weather). Se o produto final e so a barra compacta, ~60% do arquivo pode ser descartado. Mantido por ser feature da barra.
+- `Info` tem campos para modos nao usados (xfer*, remote*, game*). Idem.
+- `makeWall` aloca shaders dentro de `Bitmap.createBitmap` (nao por frame) — ok, mas poderia cachear os 5 wallpapers em vez de regenerar a 640x360 a cada troca. Trade-off RAM vs CPU; em 512 MB manter 1 ativo e regenerar e defensavel.
+- `HomeSurface` mantem `focusVisible` e `scale/ox/oy` — necessarios.
+- Overlays ainda tem `measureText` duplicando configuracao de `label` (setTextSize/setTypeface). Cosmetico; baixo ganho.
+
+## Tests executed / Results
+- `assembleDebug` verde (offline, JDK 17, AGP 8.7.3).
+- APK reinstalado (uninstall+install por mudanca de certificado) e Home iniciada; captura `tmp/adb-tmp/final.png` 1280x720 sem erro.
+- Teste de cancelamento do overlay de wallpapers: borda identica antes/depois (MD5 `932fe19...`) — restore funciona.
+- Estado de launchers: `com.philco.ultra777.home` desabilitado novamente; `com.haiersoft.launcherproject2995hk` ja estava desabilitado.
+
+## Risks
+- Uninstall+reinstall pode ter resetado a escolha de HOME padrao: o dono pode precisar apertar HOME e escolher "PhilcoOS ULTRA 777 -> Sempre" novamente.
+- Nada commitado; arvore segue untracked.
+
 # DYNBAR-HOME-02 — nova Home vira a unica HOME da TV + pilula abre com rotulo (Buffy, 05/12 21:36)
 
 ## Current state
@@ -28,6 +125,81 @@
 
 ## Next exact action
 - Dono: validar no controle a Home nova no dia a dia; quando ordenar, commit de `source/philco-ultra-home/`.
+
+# DYNBAR-HOME-05 — Correções da auditoria: BACK, grade, energia, contraste (AGY, 05/12 22:1x)
+
+## Current state
+- A2 (ALTA): `HomeActivity.onBackPressed()` — BACK não finaliza a Home (fecha overlay e fica).
+- A1 (ALTA): grade de apps `tileH 128`/`rowGap 12`/ícone 56 — cabe 3 linhas sem vazar.
+- V2: energia distribuída; V3: `TEXT_FAINT` 55%.
+- M1: `clockTick` só invalida quando a data muda (fim do redraw 1280x720 a cada 15s).
+- M3: títulos das seções já em caixa alta (sem `toUpperCase` por frame).
+- M2: removido `LAYER_TYPE_SOFTWARE` (GPU compõe; vision confirmou visual idêntico, sem artefato).
+- APK `73db6b3f…` instalado, 0 FATAL, PSS 14.6 MB.
+
+## Files modified
+- `HomeActivity.java`, `ui/Overlays.java`, `ui/Theme.java`.
+
+## Tests executed
+- build-install.sh → Success (APK final `62df4050`); vision: v2-apps/v2-power/v2-home OK, home 9/10.
+- A2: BACK com foco na barra → foco permanece dynbar (sem finish), 0 FATAL — bug corrigido.
+- Abas: "TV & Som" abre painel rápido; "Buscar" abre busca; "Ajustes" abre com.android.settings — OK, 0 FATAL.
+- Soak: CPU idle ~0,95% · PSS 11,7 MB após 15 ciclos · 0 FATAL. M2 (camada GPU) idêntico visualmente.
+- Wallpapers: 5 (Aurora/Pôr do sol/Oceano/Floresta/Grafite) trocam e revertem, 0 FATAL.
+- Painel rápido: Volume (0→3%) e Mudo (mudo↔som ativo) respondem; estado restaurado.
+- Perf ①②: Home não redesenha em A_TICK (onBarChanged); arrays constantes hoisted (zero-alloc/frame). APK `9b9cdffc`, 0 FATAL.
+- A1/M1 (auditoria profunda): timers da barra param em onPause (`setActive`) + `syncBarInfo` no onResume (barra não congela). APK `1e22be2b`, 0 FATAL. Validado: voltar de outro app → pílula com hora/data, 0 FATAL.
+- B1: reset `down`/`longFired` em `onWindowFocusChanged` (OK não fica preso). APK `2401f663`, PSS 9,7 MB, 0 FATAL.
+- B2: `LEANBACK_LAUNCHER` como literal (API 19 estrita). APK `1cf1b465`, 0 FATAL.
+
+## Results
+- Fixes seguros aplicados e validados (A1/A2/V2/V3/M1); home 9/10, sem regressão.
+
+## Next exact action
+- Dono validar; itens A3/A4/M1-M6 ficam para decisão (comportamento/perf).
+
+---
+
+# DYNBAR-HOME-04 — Relógio duplicado removido; hora só na pílula (AGY, 05/12 21:5x)
+
+## Current state
+- `ui/HomeSurface.java`: `drawBrandAndClock` não desenha mais o relógio grande do canto direito (hora só na Dynamic Bar central; data pequena à direita). Vision aprovou (menos duplicação, composição mais limpa). APK `64c2213e…`, 0 FATAL.
+
+## Files modified
+- `source/philco-ultra-home/.../ui/HomeSurface.java`.
+
+## Tests executed
+- build-install.sh → Success; vision comparou home-veil vs home-noclock.
+- CPU em repouso: 3 ticks / 5 s (~0,6% CPU, CLK_TCK=100) — home event-driven, ~0% idle.
+- Busca: digitar "V" filtra p/ Navegador (1 app) — filtro OK. Fixar/desafixar: FIXADO→OK fixa/desafixa→FIXADO (toasts) — OK.
+
+## Results
+- Topo sem relógio duplicado (hora só na pílula); data mantida à direita (removê-la também desequilibrou — vision pediu reverter). Home leve (PSS ~15 MB, CPU idle ~0,6%). Busca e fixar/desafixar validados. APK final `03cf8da1`.
+
+## Next exact action
+- Dono validar; medição de CPU em repouso em curso (perf-cpu).
+
+---
+
+# DYNBAR-HOME-03 — Véu do backdrop reduzido; wallpaper mais vivo (AGY, 05/12 22:4x)
+
+## Current state
+- `ui/HomeSurface.java`: shaders `scrimSh`/`vignetteSh` com opacidades reduzidas (véu). Wallpaper aparece mais; legibilidade mantida (vision). APK `5129fb8a…` instalado, 0 FATAL.
+- Nota: outro agente refatorou `HomeSurface` (shaders como campos, zero-alloc) — minha mudança é sobre esse estado; backup em `.bak-veil-20261205`.
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/HomeSurface.java` (+ backup).
+
+## Tests executed
+- build-install.sh → Success; vision comparou final-home vs home-veil (mais vivo, legível).
+
+## Results
+- Fundo mais vivo sem perda de legibilidade.
+
+## Next exact action
+- Dono validar no dia a dia; próxima iteração segura se necessário (ex.: relógio duplicado no topo).
+
+---
 
 # DYNBAR-HOME-02 — Polimento dos overlays (grade de apps, busca, painel rápido) (AGY, 05/12 21:5x)
 
@@ -3924,3 +4096,57 @@ Pedido do dono: investigar/refinar a Dynamic Bar + Home para TV antiga (512MB). 
   2. O icone do Navegador aparece como `QJY` (placeholder do catalogo de icones).
   3. Contraste da pill `Painel Rapido` (texto branco sobre fundo claro) pode dificultar a leitura.
 - Estado: branch `70ee9db`; TV com o build refinado (lastUpdateTime 05/12 21:31), pid 5442, 0 FATAL/0 ANR, PSS 17 MB.
+
+---
+
+# AGY-DIVISAO-MULTIAGENTE-01 — plano de divisao + tarefa delegada ao agente de build (supervisor, 05/12 22:52)
+
+Skill: `colaboracao-multiagente`. Pedido do dono: "faça com o agente build" + entregar plano, tarefas com aceite e revisão do que voltar.
+
+## MEDICAO ANTES DE DIVIDIR (anti-clobber)
+- Frente `source/philco-ultra-home` **ATIVA de outro agente**: `HomeSurface.java` mtime 22:37:54, `AppCatalog.java` 22:46:49 (< 10 min). Portanto **nada de delegar codigo para essa frente agora**.
+- TV (192.168.0.71:5555) livre — recurso unico, uso serializado pelo agente de build.
+
+## PLANO DE DIVISAO (quem faz o quê)
+| Papel | Quem | Escopo | Estado |
+|---|---|---|---|
+| Coordenacao/revisao/handoff | AGY (eu) | plano, criterio de aceite, revisao da saida, handoff, commit so de docs | ativo |
+| Build/install/TV | `tester` (agente build) | compilar fontes atuais, instalar, capturar, medir estabilidade e os 3 defeitos visuais — SEM editar fonte | DELEGADO (PHILCOOS-BUILD-001) |
+| Codigo (3 fixes visuais) | `general` | foco inicial, icone `Navegador` = `QJY`, contraste `Painel Rapido` | BLOQUEADO ate a frente do Vibe soltar (serializado por anti-clobber) |
+
+## TAREFA DELEGADA — PHILCOOS-BUILD-001 (agente de build)
+Compilar `source/philco-ultra-home` (gradle 8.9 do toolchain, `assembleDebug --offline`), instalar na TV, abrir `com.philco.dynbar/.HomeActivity`, medir estabilidade e os 3 defeitos. Restricoes: sem editar fonte, sem commit, sem uninstall.
+Criterio de aceite (verificaveis por mim):
+- A1 build com linha crua + caminho/tamanho/SHA do APK
+- A2 resultado cru do install (Success ou falha exata; `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES` -> PARAR, nao desinstalar)
+- A3 pid + `mCurrentFocus` em `.HomeActivity`
+- A4 contagem numerica de `FATAL EXCEPTION` / `ANR in com.philco` + linhas de log `DYNBAR`/`PhilcoHome`
+- A5 2 screenshots existindo (caminho + bytes): estado inicial e pos D-pad
+- A6 PSS TOTAL numerico
+- A7 veredito dos 3 defeitos visuais COM evidencia da captura (ou "nao verificado")
+
+## O QUE A REVISAO VAI CHECAR (checklist da skill)
+`git status --short` do projeto (so mudou build artifact? nenhum fonte editado?), escopo da tarefa, numeros reproduziveis, e devolucao com arquivo:linha se algo falhar.
+
+## TAREFA PRONTA MAS NAO DISPARADA (para quando a frente liberar)
+PHILCOOS-UI-FIX-002 (`general`): (1) indicador de foco no estado inicial da Home (`HomeSurface` — `resetFocus`/foco inicial); (2) icone placeholder `QJY` do Navegador (`AppCatalog`/`AppEntry` — provavel `loadIcon` falhando -> fallback de texto); (3) contraste da pill `Painel Rapido` (texto claro sobre fundo claro — `Theme`/`HomeSurface`). Aceite: build SUCCESSFUL, 0 FATAL/0 ANR apos install, e os 3 itensconfirmados por captura.
+
+---
+
+# AGY-REVISAO-BUILD-001 — revisao da saida do agente de build + re dispatch (supervisor, 05/12 23:10)
+
+## O que voltou (sessao `PHILCOOS-BUILD-001`)
+- **A1 PASS**: build SUCCESSFUL (BUILD SUCCESSFUL in 3s), APK 76.822 bytes, SHA-256 F560035EA5D5ED73D021277A42D8A7A09BAE4D36647B1D5A08A44F6C03680680.
+- **A2 FAIL (bloqueio real)**: Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES] — o APK instalado na TV (22:50) tem chave diferente do build local.
+- **A3..A7 nao verificados** — o agente parou corretamente e NAO desinstalou nada sem ordem. Zero alucacoes no relatorio.
+
+## Revisao (checklist da skill `colaboracao-multiagente`)
+- **Escopo respeitado**: `git status` nao mostra nenhum fonte editado pelo agente — os `M` sao da frente ativa do Vibe (que commitou `72215ad` e criou `ime/PhilcoQwertyIme.java`). Nenhum arquivo indevido criado em `_evidence`.
+- **Numeros reproduziveis**: confirmei no host — o APK existe com 76.822 bytes e o SHA identico ao reportado. Aprovado.
+- **Ponto exato do bloqueio**: assinatura. Decisao do supervisor (app de demo, sem dados, autorizacao maxima do dono): autorizar uninstall+install.
+
+## Re-dispatch
+- A sessao original nao pode ser continuada (o harness truncava o `sessionID`). Disparei **nova sessao do mesmo papel** (`tester`) com o contexto completo: uninstall autorizado + install + A3..A7 (launch/foco, estabilidade FATAL/ANR + logs, 2 capturas, PSS, veredito dos 3 defeitos visuais).
+
+## Pendente da revisao final
+- A2..A7 da nova sessao; e a verificacao independente dos numeros que ela voltar (hash, contagens, bytes dos screenshots) antes de fechar.
