@@ -1,0 +1,1247 @@
+package com.philco.dynbar.remote;
+
+import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.media.MediaScannerConnection;
+import android.net.Uri;
+import android.os.Environment;
+import android.os.IBinder;
+import android.os.StatFs;
+import android.provider.MediaStore;
+import android.util.Log;
+
+import com.philco.dynbar.media.PlayerController;
+import com.philco.dynbar.media.PlaybackState;
+import com.philco.dynbar.media.VolumeMath;
+import com.philco.dynbar.media.PlayerStateRepository;
+import com.philco.dynbar.media.Track;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLDecoder;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Centro de Comando remoto (Etapa 7B do plano master).
+ *
+ * Extende a Etapa 7 (transferencia Wi-Fi) sem substituir o receiver da MusicActivity:
+ * uma pagina unica no navegador do celular controlavolume, musica, arquivos e energia.
+ *
+ * Seguranca: PIN de sessao de 6 digitos exibido apenas na TV, bloqueio apos 5 erros,
+ * escuta somente na rede local, um upload por vez, limite de 250 MB, Sanitizacao de nomes,
+ * dentro de pastas publicas de midia, e confirmacao explicita para desligar/reiniciar.
+ */
+final class RemoteCommandServer implements Runnable {
+    private static final String TAG = "PhilcoRemote";
+    private static final int PORT = 8766;
+    private static final long MAX_UPLOAD_BYTES = 250L * 1024L * 1024L;
+    private static final int MAX_HEADER_BYTES = 16384;
+    // [vibe AUDIT-EXTERNO-01 H1] Prazo TOTAL para ler os headers: o soTimeout
+    // do socket e por leitura, entao 1 byte a cada 7,9s segurava o accept loop
+    // unico (slowloris) indefinidamente. 8s no total bastam para cliente LAN.
+    private static final int HEADER_TOTAL_MS = 8000;
+    private static final int MAX_FORM_BYTES = 65536;
+    // Desliga a Central Remota apos 7 horas sem atividade (pedido do dono; antes 30 min).
+    private static final int INACTIVITY_TIMEOUT_MS = 7 * 60 * 60 * 1000;
+    private static final int CHECK_INTERVAL_MS = 10000;
+    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final long LOCKOUT_MS = 60000L;
+
+    private final Context context;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final SecureRandom random = new SecureRandom();
+    private final List<Runnable> pendingPlayerActions = new ArrayList<Runnable>();
+
+    private volatile boolean running;
+    private volatile boolean uploading;
+    private volatile String pin;
+    /** Identificador aleatorio da sessao atual; o PIN nao e revelado ao navegador. */
+    private volatile String sessionId;
+    private volatile long lastActivityMs;
+    private volatile int failedAttempts;
+    private volatile long lockedUntilMs;
+
+    private ServerSocket server;
+    private Thread acceptThread;
+    private PlayerController player;
+    private boolean playerBound;
+
+    private final Runnable inactivityCheck = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            long now = System.currentTimeMillis();
+            if (!uploading && now - lastActivityMs >= INACTIVITY_TIMEOUT_MS) {
+                Log.i(TAG, "Remote command idle timeout; stopping service");
+                RemoteCommandService.stop(context);
+                return;
+            }
+            mainHandler.postDelayed(this, CHECK_INTERVAL_MS);
+        }
+    };
+
+    private final ServiceConnection playerConnection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            if (player != null) player.attach(binder);
+            playerBound = true;
+            List<Runnable> pending = new ArrayList<Runnable>(pendingPlayerActions);
+            pendingPlayerActions.clear();
+            for (Runnable action : pending) mainHandler.post(action);
+        }
+        @Override public void onServiceDisconnected(ComponentName name) {
+            playerBound = false;
+        }
+    };
+
+    RemoteCommandServer(Context context) {
+        this.context = context.getApplicationContext();
+    }
+
+    static int getPort() { return PORT; }
+
+    synchronized void start() throws IOException {
+        if (running) return;
+        pin = String.format(Locale.US, "%06d", Integer.valueOf(100000 + random.nextInt(900000)));
+        sessionId = Long.toHexString(random.nextLong());
+        // A fresh session clears any previous lockout: restarting the Central
+        // Remota on the TV must always let the new PIN be used immediately.
+        failedAttempts = 0;
+        lockedUntilMs = 0L;
+        lastActivityMs = System.currentTimeMillis();
+        server = new ServerSocket(PORT, 4, InetAddress.getByName("0.0.0.0"));
+        server.setSoTimeout(1000);
+        running = true;
+        acceptThread = new Thread(this, "PhilcoRemoteHttp");
+        acceptThread.setDaemon(true);
+        acceptThread.start();
+        ensurePlayerBound();
+        mainHandler.postDelayed(inactivityCheck, CHECK_INTERVAL_MS);
+        RemoteCommandService.publishState();
+    }
+
+    synchronized void stop() {
+        if (!running) return;
+        running = false;
+        mainHandler.removeCallbacks(inactivityCheck);
+        try { if (server != null) server.close(); } catch (IOException ignored) { }
+        if (acceptThread != null) acceptThread.interrupt();
+        server = null;
+        acceptThread = null;
+        if (player != null && playerBound) {
+            try { context.unbindService(playerConnection); } catch (Throwable ignored) { }
+        }
+        player = null;
+        playerBound = false;
+        pendingPlayerActions.clear();
+        // PIN e sessao morrem com o servidor: nada de codigo/expirado na tela.
+        pin = null;
+        sessionId = null;
+        failedAttempts = 0;
+        lockedUntilMs = 0L;
+        Log.i(TAG, "Remote command listener stopped");
+    }
+
+    boolean isRunning() { return running; }
+    boolean isUploading() { return uploading; }
+    String getPin() { return pin; }
+
+    /** null quando nao ha IP de LAN: 127.0.0.1 nao serve para o celular. */
+    String getAddress() {
+        String ip = localAddress();
+        if (ip == null || "0.0.0.0".equals(ip)) return null;
+        return ip + ":" + PORT;
+    }
+
+    @Override public void run() {
+        while (running && server != null && !server.isClosed()) {
+            Socket socket = null;
+            try {
+                socket = server.accept();
+                // [review] Reforco "LAN-only": continua escutando em 0.0.0.0 (alcance
+                // preservado em qualquer interface: o celular alcanca por onde estiver),
+                // mas rejeita peers fora da rede privada (site-local). finally fecha o socket.
+                if (socket != null && !isLanPeer(socket)) {
+                    Log.w(TAG, "Peer fora da LAN rejeitado: " + socket.getInetAddress());
+                    continue;
+                }
+                // [vibe] Servidor single-threaded: um cliente lento segura o loop
+                // inteiro. 8s basta para qualquer cliente LAN legítimo e limita
+                // a janela de slowloris antes do PIN (revisão 27/11, item ALTO).
+                socket.setSoTimeout(8000);
+                handle(socket);
+            } catch (java.net.SocketTimeoutException ignored) {
+            } catch (Exception error) {
+                if (running) Log.w(TAG, "Remote request failed", error);
+            } finally {
+                if (socket != null) try { socket.close(); } catch (IOException ignored) { }
+            }
+        }
+    }
+
+    /** [review] LAN-only: so aceita peers na rede privada (site-local 10/172.16/192.168). */
+    private static boolean isLanPeer(Socket socket) {
+        InetAddress peer = socket.getInetAddress();
+        return peer != null && peer.isSiteLocalAddress();
+    }
+
+    private void handle(Socket socket) throws Exception {
+        // [vibe AUDIT-EXTERNO-01 H1] Entrada com buffer: readHeaders varre byte
+        // a byte, mas de memoria (sem syscall por byte); bytes do corpo que
+        // vierem no mesmo segmento TCP ficam preservados para readBody.
+        InputStream input = new java.io.BufferedInputStream(socket.getInputStream(), 8192);
+        OutputStream output = socket.getOutputStream();
+        String raw = readHeaders(input, socket, HEADER_TOTAL_MS);
+        socket.setSoTimeout(8000);
+        String[] lines = raw.split("\\r?\\n");
+        if (lines.length == 0) {
+            respond(output, 400, "Bad Request", jsonError("Solicitacao invalida"));
+            return;
+        }
+        String[] request = lines[0].split(" ");
+        if (request.length < 2) {
+            respond(output, 400, "Bad Request", jsonError("Solicitacao invalida"));
+            return;
+        }
+        String method = request[0];
+        String target = request[1];
+
+        // Caminho e query separados ANTES do roteamento: o navegador chama
+        // /api/ping?_=... (cache-buster) e a comparacao com o alvo inteiro
+        // fazia o ping cair na autenticacao (401) e travar o login.
+        String path = target;
+        Map<String, String> query = new HashMap<String, String>();
+        int question = target.indexOf('?');
+        if (question >= 0) {
+            path = target.substring(0, question);
+            query = parseForm(target.substring(question + 1));
+        }
+
+        // /api/ping: handshake publico e barato. Nao renova o timeout de
+        // inatividade e nao conta tentativa de PIN; serve para o navegador
+        // saber se o servidor esta vivo e se a sessao (PIN) ainda e a atual.
+        if ("/api/ping".equals(path)) {
+            if (!"GET".equals(method)) {
+                respond(output, 405, "Method Not Allowed", jsonError("Metodo nao permitido"));
+                return;
+            }
+            JSONObject info = new JSONObject();
+            info.put("ok", true);
+            info.put("active", running);
+            info.put("session", sessionId == null ? JSONObject.NULL : sessionId);
+            respond(output, 200, "OK", info.toString(), "application/json; charset=utf-8");
+            return;
+        }
+        if ("OPTIONS".equals(method)) {
+            respond(output, 204, "No Content", "");
+            return;
+        }
+        if ("GET".equals(method) && "/".equals(path)) {
+            // A pagina em si e publica (so o PIN habilita as rotas /api/).
+            // [vibe AUDIT-EXTERNO-01 M1] A pagina publica NAO renova a sessao de
+            // 7h: so requisicao autenticada renova (o comentario la embaixo ja
+            // dizia isso; o codigo aqui contradizia). Recarregar a pagina nao
+            // pode manter o servidor vivo no lugar de quem tem o PIN.
+            respond(output, 200, "OK", page(), "text/html; charset=utf-8");
+            return;
+        }
+
+        if (!path.startsWith("/api/") && !"/upload".equals(path)) {
+            respond(output, 404, "Not Found", jsonError("Rota nao encontrada"));
+            return;
+        }
+
+        // PIN somente no header: query string vaza em logs de proxy/navegador
+        // e fica no histórico do lado cliente. A página embutida usa o header
+        // (hdr()) em todas as chamadas.
+        String token = headerValue(lines, "x-philco-pin");
+        if (!authorize(token, output)) return;
+        // So requisicao autenticada renova a sessao: um estranho na rede nao
+        // consegue manter o servidor ligado tentando PINs errados.
+        lastActivityMs = System.currentTimeMillis();
+
+        if ("/upload".equals(path)) {
+            if (!"POST".equals(method)) {
+                respond(output, 405, "Method Not Allowed", jsonError("Metodo nao permitido"));
+                return;
+            }
+            handleUpload(input, output, lines, query);
+            return;
+        }
+
+        Map<String, String> form = new HashMap<String, String>();
+        if ("POST".equals(method)) form = parseForm(readBody(input, lines));
+        JSONObject result;
+        try {
+            result = dispatch(path, method, form);
+        } catch (Throwable error) {
+            Log.e(TAG, "Command failed: " + path, error);
+            result = jsonError("O comando falhou na TV");
+        }
+        if (result == null) {
+            respond(output, 404, "Not Found", jsonError("Rota nao encontrada"));
+            return;
+        }
+        respond(output, 200, "OK", result.toString(), "application/json; charset=utf-8");
+    }
+
+    private JSONObject dispatch(String path, String method, Map<String, String> form) throws Exception {
+        if ("/api/status".equals(path) && "GET".equals(method)) return status();
+        if ("/api/storage".equals(path) && "GET".equals(method)) return storage();
+        if ("/api/tracks".equals(path) && "GET".equals(method)) return tracks();
+        if ("/api/files".equals(path) && "GET".equals(method)) return files();
+        if ("/api/volume".equals(path) && "POST".equals(method)) return setVolume(form);
+        if ("/api/mute".equals(path) && "POST".equals(method)) return setMute(form);
+        if ("/api/playback".equals(path) && "POST".equals(method)) return playback(form);
+        if ("/api/seek".equals(path) && "POST".equals(method)) return seek(form);
+        if ("/api/play".equals(path) && "POST".equals(method)) return playTrack(form);
+        if ("/api/delete".equals(path) && "POST".equals(method)) return deleteFiles(form);
+        if ("/api/move".equals(path) && "POST".equals(method)) return moveFiles(form);
+        if ("/api/power".equals(path) && "POST".equals(method)) return power(form);
+        return null;
+    }
+
+    private boolean authorize(String token, OutputStream output) throws Exception {
+        long now = System.currentTimeMillis();
+        // A CORRECT PIN is always honored, even while a lockout is active. The
+        // lockout only protects against WRONG guesses; a valid token proves the
+        // user has the code shown on the TV, so it must never be blocked by a
+        // lockout that was triggered by stale stored PINs or other clients.
+        // Previously the lockout check ran first, so a legitimate user could be
+        // stuck re-entering the correct code and always getting 429.
+        if (pinMatches(pin, token)) {
+            failedAttempts = 0;
+            lockedUntilMs = 0L;
+            return true;
+        }
+        // Wrong (or missing) PIN: if a lockout is active, report the remaining
+        // time without extending it.
+        if (now < lockedUntilMs) {
+            long seconds = Math.max(1L, (lockedUntilMs - now + 999L) / 1000L);
+            respond(output, 429, "Too Many Requests",
+                    jsonError("Muitas tentativas. Aguarde " + seconds + " s."));
+            return false;
+        }
+        failedAttempts++;
+        if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+            lockedUntilMs = now + LOCKOUT_MS;
+            failedAttempts = 0;
+            Log.w(TAG, "Remote PIN locked after repeated failures");
+        }
+        respond(output, 401, "Unauthorized", jsonError("Codigo incorreto"));
+        return false;
+    }
+
+    /**
+     * Comparacao do PIN em tempo constante: varre sempre todo o token
+     * (tamanho fixo de varredura), sem early-return por byte — evita que um
+     * cliente na rede meca quanto acertou pelo tempo de resposta.
+     */
+    private static boolean pinMatches(String expected, String provided) {
+        if (expected == null || provided == null || expected.length() == 0) return false;
+        int diff = expected.length() ^ provided.length(); // [review] comprimentos diferentes ja reprovam
+        int n = Math.max(expected == null ? 0 : expected.length(),
+                provided == null ? 0 : provided.length());
+        for (int i = 0; i < n; i++) {
+            char e = (expected == null || i >= expected.length()) ? 0x2A : expected.charAt(i);
+            char p = (provided == null || i >= provided.length()) ? 0x2B : provided.charAt(i);
+            diff |= e ^ p;
+        }
+        return diff == 0;
+    }
+
+    private JSONObject status() throws Exception {
+        JSONObject out = ok();
+        out.put("ip", localAddress());
+        out.put("port", PORT);
+        out.put("uploading", uploading);
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        out.put("volume", audio == null ? 0 : Math.round(audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f
+                / Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))));
+        out.put("muted", isMusicMuted(audio));
+        out.put("wifi", wifiName());
+        PlaybackState state = PlayerStateRepository.get().getState();
+        out.put("track", state != null && state.track != null ? state.track.title : "");
+        out.put("playback", state == null ? "IDLE" : state.status.name());
+        // Posicao/duracao da faixa para o painel mostrar o tempo e validar o seek.
+        out.put("positionMs", state == null ? 0 : state.positionMs);
+        out.put("durationMs", state == null ? 0 : state.durationMs);
+        return out;
+    }
+
+    private JSONObject storage() throws Exception {
+        JSONObject out = ok();
+        JSONArray items = new JSONArray();
+        addStorage(items, "Memoria interna", "/data");
+        addStorage(items, "Armazenamento compartilhado", Environment.getExternalStorageDirectory().getAbsolutePath());
+        out.put("items", items);
+        return out;
+    }
+
+    private void addStorage(JSONArray items, String label, String path) {
+        try {
+            StatFs stat = new StatFs(path);
+            long block = stat.getBlockSizeLong();
+            long total = stat.getBlockCountLong() * block;
+            long free = stat.getAvailableBlocksLong() * block;
+            JSONObject entry = new JSONObject();
+            entry.put("label", label);
+            entry.put("total", total);
+            entry.put("free", free);
+            entry.put("used", Math.max(0L, total - free));
+            items.put(entry);
+        } catch (Throwable ignored) { }
+    }
+
+    private JSONObject tracks() throws Exception {
+        JSONObject out = ok();
+        JSONArray items = new JSONArray();
+        List<Track> loaded = new ArrayList<Track>();
+        ContentResolver resolver = context.getContentResolver();
+        android.database.Cursor cursor = resolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
+                        MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION,
+                        MediaStore.Audio.Media.DATA},
+                MediaStore.Audio.Media.IS_MUSIC + "!=0", null,
+                MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC");
+        if (cursor != null) {
+            try {
+                while (cursor.moveToNext()) {
+                    long id = cursor.getLong(0);
+                    String title = text(cursor.getString(1), "Faixa sem titulo");
+                    String artist = text(cursor.getString(2), "Artista desconhecido");
+                    long duration = 0L;
+                    try { duration = cursor.getLong(3); } catch (Throwable ignored) { }
+                    String data = text(cursor.getString(4), "");
+                    Uri uri = Uri.parse("content://media/external/audio/media/" + id);
+                    loaded.add(new Track(uri, title, artist));
+                    JSONObject item = new JSONObject();
+                    item.put("id", id);
+                    item.put("title", title);
+                    item.put("artist", artist);
+                    item.put("durationMs", duration);
+                    item.put("path", data);
+                    // [review] UI pode desabilitar o checkbox de itens que /api/delete
+                    // recusaria (fora de PhilcoOS/), evitando a falha silenciosa.
+                    item.put("deletable", isDeletable(new File(data)));
+                    items.put(item);
+                }
+            } finally {
+                cursor.close();
+            }
+        }
+        if (items.length() > 0) cachedTracks = loaded;
+        out.put("items", items);
+        return out;
+    }
+
+    private volatile List<Track> cachedTracks = new ArrayList<Track>();
+
+    private JSONObject files() throws Exception {
+        JSONObject out = ok();
+        JSONArray items = new JSONArray();
+        List<File> found = new ArrayList<File>();
+        File[] roots = transferRoots();
+        for (File root : roots) {
+            File[] children = root.listFiles();
+            if (children == null) continue;
+            for (File child : children) {
+                if (child.isFile() && isAllowedMedia(child)) found.add(child);
+            }
+        }
+        Collections.sort(found, new Comparator<File>() {
+            @Override public int compare(File a, File b) {
+                long delta = b.lastModified() - a.lastModified();
+                return delta > 0 ? 1 : delta < 0 ? -1 : a.getName().compareTo(b.getName());
+            }
+        });
+        int limit = Math.min(found.size(), 200);
+        for (int i = 0; i < limit; i++) {
+            File file = found.get(i);
+            JSONObject item = new JSONObject();
+            item.put("name", file.getName());
+            item.put("path", file.getAbsolutePath());
+            item.put("size", file.length());
+            item.put("modified", file.lastModified());
+            item.put("kind", kindOf(file));
+            item.put("deletable", isDeletable(file));
+            items.put(item);
+        }
+        out.put("items", items);
+        return out;
+    }
+
+    private JSONObject setVolume(Map<String, String> form) throws Exception {
+        int level = parseInt(form.get("level"), -1);
+        if (level < 0 || level > 100) return jsonError("Volume deve estar entre 0 e 100");
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return jsonError("Audio indisponivel");
+        int max = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        // Arrastar o volume com a TV muda nao pode deixar o slider em 50 e o som
+        // em zero: no KitKat setStreamMute(true) zera o stream e esconde o valor.
+        if (isMusicMuted(audio)) audio.setStreamMute(AudioManager.STREAM_MUSIC, false);
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, VolumeMath.percentToIndex(level, max), 0);
+        RemoteCommandService.publishState();
+        JSONObject out = ok();
+        out.put("volume", level);
+        return out;
+    }
+
+    private JSONObject setMute(Map<String, String> form) throws Exception {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return jsonError("Audio indisponivel");
+        String value = form.get("muted");
+        boolean muted = "toggle".equals(value)
+                ? !isMusicMuted(audio)
+                : "true".equals(value) || "1".equals(value);
+        audio.setStreamMute(AudioManager.STREAM_MUSIC, muted);
+        RemoteCommandService.publishState();
+        JSONObject out = ok();
+        out.put("muted", isMusicMuted(audio));
+        return out;
+    }
+
+    /**
+     * Substituto KitKat de AudioManager.isStreamMute() (metodo @hide ate a API 23;
+     * NoSuchMethodError em runtime no device-alvo). No KitKat, setStreamMute(true)
+     * zera o volume do stream guardando o ultimo valor audivel, entao volume 0 == mudo.
+     * REAPLICADO 14:58 — o overwrite de 14:27 (edicao concorrente) restaurou as
+     * chamadas antigas; nao remover este helper sem substituir por equivalente KitKat.
+     */
+    private static boolean isMusicMuted(AudioManager audio) {
+        if (audio == null) return false;
+        try {
+            return audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
+        } catch (Throwable error) {
+            return false;
+        }
+    }
+
+    private JSONObject playback(Map<String, String> form) throws Exception {
+        final String action = form.get("action");
+        if (action == null) return jsonError("Acao informada");
+        runWithPlayer(new Runnable() {
+            @Override public void run() {
+                if (player == null) return;
+                if ("pause".equals(action)) player.pause();
+                else if ("resume".equals(action)) player.resume();
+                else if ("next".equals(action)) player.skipNext();
+                else if ("previous".equals(action)) player.skipPrevious();
+            }
+        });
+        return ok();
+    }
+
+    private JSONObject seek(Map<String, String> form) throws Exception {
+        final int deltaMs = parseInt(form.get("delta"), 0);
+        if (deltaMs == 0) return jsonError("Delta invalido");
+        runWithPlayer(new Runnable() {
+            @Override public void run() {
+                if (player == null) return;
+                PlaybackState state = player.getState();
+                if (state == null || state.track == null || state.durationMs <= 0) return;
+                int target = Math.max(0, Math.min(state.durationMs, state.positionMs + deltaMs));
+                player.seekTo(target);
+            }
+        });
+        return ok();
+    }
+
+    private JSONObject playTrack(Map<String, String> form) throws Exception {
+        final long id = parseLong(form.get("id"), -1L);
+        if (id < 0) return jsonError("Faixa invalida");
+        if (cachedTracks.isEmpty()) tracks();
+        final int index = indexOfTrack(id);
+        if (index < 0) return jsonError("Faixa nao encontrada na biblioteca");
+        runWithPlayer(new Runnable() {
+            @Override public void run() {
+                if (player == null) return;
+                player.setQueue(cachedTracks, false, 0);
+                player.playQueueIndex(index, true);
+            }
+        });
+        JSONObject out = ok();
+        out.put("message", "Faixa enviada para a TV");
+        return out;
+    }
+
+    private int indexOfTrack(long id) {
+        for (int i = 0; i < cachedTracks.size(); i++) {
+            String last = cachedTracks.get(i).uri.getLastPathSegment();
+            if (last != null && parseLong(last, -1L) == id) return i;
+        }
+        return -1;
+    }
+
+    private JSONObject deleteFiles(Map<String, String> form) throws Exception {
+        String[] paths = splitList(form.get("paths"));
+        int deleted = 0, skipped = 0;
+        for (String path : paths) {
+            File file = new File(path);
+            if (!isDeletable(file)) { skipped++; continue; }
+            if (file.delete()) {
+                deleted++;
+                removeFromMediaStore(file);
+            } else skipped++;
+        }
+        JSONObject out = ok();
+        out.put("deleted", deleted);
+        // [review] antes a negacao era SILENCIOSA ("0 arquivo(s) excluido(s)"): agora o
+        // painel informa quantos ficaram de fora (fora de PhilcoOS/ ou falha de delete).
+        out.put("skipped", skipped);
+        out.put("message", deleted + " arquivo(s) excluido(s)"
+                + (skipped > 0 ? " · " + skipped + " fora da pasta PhilcoOS/ (nao excluido)" : ""));
+        return out;
+    }
+
+    private JSONObject moveFiles(Map<String, String> form) throws Exception {
+        File destination = destinationFor(form.get("dest"));
+        if (destination == null) return jsonError("Destino invalido");
+        if (!destination.exists() && !destination.mkdirs()) return jsonError("Nao foi possivel criar a pasta de destino");
+        String[] paths = splitList(form.get("paths"));
+        String destinationPath = destination.getCanonicalPath();
+        int moved = 0, skipped = 0;
+        int alreadyThere = 0;
+        for (String path : paths) {
+            File source = new File(path);
+            if (!isDeletable(source)) { skipped++; continue; }
+            File sourceParent = source.getParentFile();
+            // Mover para a propria pasta nao deve renomear o arquivo: sem esta
+            // guarda, o alvo existia (era o proprio arquivo) e o uniqueFile()
+            // gerava " (2)" a cada clique em Mover (ex.: "nome (2) (2).txt").
+            if (sourceParent != null && sourceParent.getCanonicalPath().equals(destinationPath)) {
+                alreadyThere++;
+                continue;
+            }
+            File target = new File(destination, source.getName());
+            if (target.exists()) target = uniqueFile(destination, source.getName());
+            if (source.renameTo(target)) moved++; else skipped++; // [review] renameTo pode falhar (cross-FS)
+        }
+        JSONObject out = ok();
+        out.put("moved", moved);
+        out.put("alreadyThere", alreadyThere);
+        // [review] nao falhar em silencio: informa o que ficou de fora (fora de PhilcoOS/ ou renameTo falhou).
+        out.put("skipped", skipped);
+        out.put("message", moved + " arquivo(s) movido(s)"
+                + (alreadyThere > 0 ? " (" + alreadyThere + " ja estava(m) no destino)" : "")
+                + (skipped > 0 ? " · " + skipped + " fora da pasta PhilcoOS/ (nao movido)" : ""));
+        return out;
+    }
+
+    private JSONObject power(Map<String, String> form) throws Exception {
+        String action = form.get("action");
+        String confirm = form.get("confirm");
+        // [fiscal] Trilha de auditoria: toda acao de energia (maior poder destrutivo,
+        // executada via su/reinicio) fica registrada para diagnostico pos-evento.
+        Log.w(TAG, "Central Remota requisitou acao de energia: " + action + " (confirm=" + confirm + ")");
+        if ("standby".equals(action)) {
+            if (!"STANDBY".equals(confirm)) return jsonError("Confirmacao invalida");
+            String method = standby();
+            if (method == null) { Log.w(TAG, "Central Remota: " + action + " recusado pela TV"); return jsonError("A TV recusou o standby"); }
+            Log.i(TAG, "Central Remota: " + action + " executado via " + method);
+            return powerResult(action, method);
+        }
+        if ("reboot".equals(action)) {
+            if (!"REINICIAR".equals(confirm)) return jsonError("Confirmacao invalida");
+            String method = shell("reboot", 5000L) ? "su" : null;
+            if (method == null && hasDevicePower()) {
+                method = powerManager("reboot") ? "PowerManager" : null;
+            }
+            if (method == null) { Log.w(TAG, "Central Remota: " + action + " falhou"); return jsonError("Nao foi possivel reiniciar a TV"); }
+            Log.i(TAG, "Central Remota: " + action + " executado via " + method);
+            return powerResult(action, method);
+        }
+        if ("shutdown".equals(action)) {
+            if (!"DESLIGAR".equals(confirm)) return jsonError("Confirmacao invalida");
+            String method = shell("reboot -p", 5000L) ? "su" : null;
+            if (method == null) method = shell("setprop sys.powerctl shutdown", 5000L) ? "sys.powerctl" : null;
+            if (method == null) { Log.w(TAG, "Central Remota: " + action + " recusado"); return jsonError("Desligamento recusado. Use o botao fisico da TV."); }
+            Log.i(TAG, "Central Remota: " + action + " executado via " + method);
+            return powerResult(action, method);
+        }
+        return jsonError("Acao de energia desconhecida");
+    }
+
+    private String standby() {
+        if (hasDevicePower() && powerManager("goToSleep")) return "PowerManager";
+        return shell("input keyevent 26", 5000L) ? "keyevent" : null;
+    }
+
+    private boolean hasDevicePower() {
+        return context.checkCallingOrSelfPermission("android.permission.DEVICE_POWER")
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean powerManager(String action) {
+        try {
+            android.os.PowerManager manager = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            if (manager == null) return false;
+            if ("reboot".equals(action)) {
+                android.os.PowerManager.class.getMethod("reboot", String.class).invoke(manager, "PhilcoOS");
+            } else {
+                android.os.PowerManager.class.getMethod("goToSleep", Long.TYPE)
+                        .invoke(manager, Long.valueOf(System.currentTimeMillis()));
+            }
+            return true;
+        } catch (Throwable error) {
+            Log.w(TAG, "PowerManager " + action + " refused", error);
+            return false;
+        }
+    }
+
+    private boolean shell(String command, long timeoutMs) {
+        Process process = null;
+        try {
+            process = Runtime.getRuntime().exec(new String[]{"su", "-c", command});
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            while (System.currentTimeMillis() < deadline) {
+                try {
+                    return process.exitValue() == 0;
+                } catch (IllegalThreadStateException waiting) {
+                    try { Thread.sleep(50L); } catch (InterruptedException interrupted) { return false; }
+                }
+            }
+            return false;
+        } catch (Throwable error) {
+            Log.w(TAG, "su command failed: " + command, error);
+            return false;
+        } finally {
+            if (process != null) process.destroy();
+        }
+    }
+
+    private void handleUpload(InputStream input, OutputStream output, String[] lines,
+                              Map<String, String> query) throws Exception {
+        String expect = headerValue(lines, "expect").toLowerCase(Locale.US);
+        if (expect.contains("100-continue")) {
+            output.write("HTTP/1.1 100 Continue\r\n\r\n".getBytes("ISO-8859-1"));
+            output.flush();
+        }
+        long length = contentLength(lines);
+        String rawName = query.get("name");
+        String name = sanitize(rawName);
+        if (name == null) {
+            respond(output, 400, "Bad Request", jsonError("Nome de arquivo invalido"));
+            return;
+        }
+        if (length <= 0 || length > MAX_UPLOAD_BYTES) {
+            respond(output, 413, "Payload Too Large", jsonError("Arquivo vazio ou maior que 250 MB"));
+            return;
+        }
+        if (uploading) {
+            respond(output, 503, "Service Unavailable", jsonError("Aguarde o envio anterior"));
+            return;
+        }
+        File parent = parentFor(name);
+        if (parent == null) {
+            respond(output, 415, "Unsupported Media Type", jsonError("Envie audio, imagem, video ou documento"));
+            return;
+        }
+        if (!parent.exists() && !parent.mkdirs()) {
+            respond(output, 507, "Insufficient Storage", jsonError("Nao foi possivel criar a pasta"));
+            return;
+        }
+        StatFs stat = new StatFs(parent.getAbsolutePath());
+        long free = stat.getAvailableBlocksLong() * stat.getBlockSizeLong();
+        if (free < length + 8L * 1024L * 1024L) {
+            respond(output, 507, "Insufficient Storage", jsonError("Pouco espaco livre na TV"));
+            return;
+        }
+        File partial = new File(parent, name + ".part");
+        uploading = true;
+        RemoteCommandService.publishState();
+        try {
+            copyExactly(input, partial, length);
+            File destination = new File(parent, name);
+            if (destination.exists()) destination = uniqueFile(parent, name);
+            if (!partial.renameTo(destination)) throw new IOException("Nao foi possivel finalizar o arquivo");
+            MediaScannerConnection.scanFile(context, new String[]{destination.getAbsolutePath()}, null, null);
+            JSONObject result = ok();
+            result.put("message", "Recebido: " + destination.getName());
+            respond(output, 201, "Created", result.toString(), "application/json; charset=utf-8");
+            Log.i(TAG, "Upload completed: " + destination.getName() + " (" + length + " bytes)");
+        } catch (Exception error) {
+            if (partial.exists()) partial.delete();
+            throw error;
+        } finally {
+            uploading = false;
+            RemoteCommandService.publishState();
+        }
+    }
+
+    private void copyExactly(InputStream input, File file, long count) throws Exception {
+        FileOutputStream outputStream = new FileOutputStream(file);
+        try {
+            byte[] buffer = new byte[8192];
+            long remaining = count;
+            while (remaining > 0) {
+                int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                if (read < 0) throw new IOException("Transferencia interrompida");
+                outputStream.write(buffer, 0, read);
+                remaining -= read;
+            }
+            outputStream.getFD().sync();
+        } finally {
+            outputStream.close();
+        }
+    }
+
+    private void ensurePlayerBound() {
+        if (player != null && playerBound) return;
+        if (player == null) player = new PlayerController(context);
+        try { player.bind(playerConnection); } catch (Throwable error) { Log.w(TAG, "Player bind failed", error); }
+    }
+
+    private void runWithPlayer(Runnable action) {
+        ensurePlayerBound();
+        if (playerBound) mainHandler.post(action);
+        else if (pendingPlayerActions.size() < 8) pendingPlayerActions.add(action);
+    }
+
+    private void removeFromMediaStore(File file) {
+        try {
+            context.getContentResolver().delete(
+                    MediaStore.Files.getContentUri("external"),
+                    MediaStore.MediaColumns.DATA + "=?", new String[]{file.getAbsolutePath()});
+        } catch (Throwable t) { Log.w(TAG, "removeFromMediaStore falhou para " + file, t); }
+    }
+
+    private static File[] transferRoots() {
+        return new File[]{
+                new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "PhilcoOS"),
+                new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "PhilcoOS"),
+                new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PhilcoOS"),
+                new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "PhilcoOS")
+        };
+    }
+
+    private static File parentFor(String name) {
+        String lower = name.toLowerCase(Locale.US);
+        String type = Environment.DIRECTORY_DOWNLOADS;
+        if (lower.matches(".*\\.(mp3|m4a|aac|ogg|wav|flac|opus)$")) type = Environment.DIRECTORY_MUSIC;
+        else if (lower.matches(".*\\.(jpg|jpeg|png|webp)$")) type = Environment.DIRECTORY_PICTURES;
+        else if (lower.matches(".*\\.(mp4|mkv|mov|3gp)$")) type = Environment.DIRECTORY_MOVIES;
+        else if (!lower.matches(".*\\.(txt|json|pdf|zip)$")) return null;
+        return new File(Environment.getExternalStoragePublicDirectory(type), "PhilcoOS");
+    }
+
+    private static File destinationFor(String kind) {
+        if (kind == null) return null;
+        String type;
+        if ("music".equals(kind)) type = Environment.DIRECTORY_MUSIC;
+        else if ("pictures".equals(kind)) type = Environment.DIRECTORY_PICTURES;
+        else if ("movies".equals(kind)) type = Environment.DIRECTORY_MOVIES;
+        else if ("download".equals(kind)) type = Environment.DIRECTORY_DOWNLOADS;
+        else return null;
+        return new File(Environment.getExternalStoragePublicDirectory(type), "PhilcoOS");
+    }
+
+    private static String sanitize(String raw) {
+        if (raw == null || raw.length() == 0) return null;
+        String name = new File(raw).getName().replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+        if (name.length() == 0 || name.startsWith(".") || "..".equals(name)) return null;
+        return name;
+    }
+
+    private static boolean isAllowedMedia(File file) {
+        String lower = file.getName().toLowerCase(Locale.US);
+        return lower.matches(".*\\.(mp3|m4a|aac|ogg|wav|flac|opus|jpg|jpeg|png|webp|mp4|mkv|mov|3gp|txt|json|pdf|zip)$");
+    }
+
+    private static String kindOf(File file) {
+        String lower = file.getName().toLowerCase(Locale.US);
+        if (lower.matches(".*\\.(mp3|m4a|aac|ogg|wav|flac|opus)$")) return "audio";
+        if (lower.matches(".*\\.(jpg|jpeg|png|webp)$")) return "image";
+        if (lower.matches(".*\\.(mp4|mkv|mov|3gp)$")) return "video";
+        return "other";
+    }
+
+    private boolean isDeletable(File file) {
+        try {
+            if (!file.isFile() || !isAllowedMedia(file)) return false;
+            String canonical = file.getCanonicalPath();
+            // [fiscal AUDIT-EXTERNO-01] Escopo restrito a subpasta PhilcoOS de cada
+            // pasta publica: o mesmo conjunto que transferRoots()/files() mostram na
+            // pagina. Antes bastava estar sob Music/Pictures/Downloads/Movies, entao
+            // /api/delete e /api/move podiam apagar/mover qualquer midia do usuario nao
+            // gerenciada pelo app. Caminhos comparados de forma canonica (sem ..).
+            for (File root : transferRoots()) {
+                String allowed = root.getCanonicalPath() + File.separator;
+                if (canonical.startsWith(allowed)) return true;
+            }
+            return false;
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private static File uniqueFile(File parent, String name) {
+        String stem = name;
+        String extension = "";
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) {
+            stem = name.substring(0, dot);
+            extension = name.substring(dot);
+        }
+        int suffix = 2;
+        File candidate;
+        do { candidate = new File(parent, stem + " (" + suffix++ + ")" + extension); } while (candidate.exists());
+        return candidate;
+    }
+
+    private String wifiName() {
+        try {
+            android.net.wifi.WifiManager wifi = (android.net.wifi.WifiManager)
+                    context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wifi == null) return "indisponivel";
+            android.net.wifi.WifiInfo info = wifi.getConnectionInfo();
+            return info == null || info.getSSID() == null ? "offline" : info.getSSID();
+        } catch (Throwable error) {
+            return "indisponivel";
+        }
+    }
+
+    private static String localAddress() {
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface network = interfaces.nextElement();
+                if (network.isLoopback() || !network.isUp()) continue;
+                Enumeration<InetAddress> addresses = network.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    InetAddress address = addresses.nextElement();
+                    if (address instanceof Inet4Address && !address.isLoopbackAddress()) return address.getHostAddress();
+                }
+            }
+        } catch (Throwable t) { Log.w(TAG, "localAddress nao pode enumerar interfaces de rede", t); }
+        return "0.0.0.0";
+    }
+
+    /**
+     * [vibe AUDIT-EXTERNO-01 H1] Leitura dos headers com prazo TOTAL e soTimeout
+     * dinâmico (min(restante, total)): um cliente que manda 1 byte a cada 7,9 s
+     * era antes segurado para sempre pelo soTimeout por leitura; agora a conexão
+     * cai em no máximo HEADER_TOTAL_MS. SocketTimeoutException fecha a conexão
+     * em silêncio (o loop de accept já ignora) para não inundar o log sob ataque.
+     */
+    private static String readHeaders(InputStream input, Socket socket, long totalMs) throws Exception {
+        long deadline = System.currentTimeMillis() + totalMs;
+        byte[] bytes = new byte[MAX_HEADER_BYTES];
+        int count = 0;
+        while (count < bytes.length) {
+            long left = deadline - System.currentTimeMillis();
+            if (left <= 0) throw new java.net.SocketTimeoutException("Prazo total dos headers estourado");
+            socket.setSoTimeout((int) Math.min(left, totalMs));
+            int value = input.read();
+            if (value < 0) break;
+            bytes[count++] = (byte) value;
+            if (count >= 4 && bytes[count - 4] == '\r' && bytes[count - 3] == '\n'
+                    && bytes[count - 2] == '\r' && bytes[count - 1] == '\n')
+                return new String(bytes, 0, count, "ISO-8859-1");
+        }
+        throw new IOException("Headers incompletos ou grandes demais");
+    }
+
+    private static String headerValue(String[] lines, String wanted) {
+        for (String line : lines) {
+            int colon = line.indexOf(':');
+            if (colon > 0 && wanted.equalsIgnoreCase(line.substring(0, colon).trim()))
+                return line.substring(colon + 1).trim();
+        }
+        return "";
+    }
+
+    private static long contentLength(String[] lines) {
+        try { return Long.parseLong(headerValue(lines, "content-length")); }
+        catch (NumberFormatException ignored) { return -1L; }
+    }
+
+    private static String readBody(InputStream input, String[] lines) throws Exception {
+        long length = contentLength(lines);
+        if (length <= 0) return "";
+        if (length > MAX_FORM_BYTES) throw new IOException("Corpo da requisicao muito grande");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        long remaining = length;
+        byte[] buffer = new byte[4096];
+        while (remaining > 0) {
+            int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+            if (read < 0) break;
+            bytes.write(buffer, 0, read);
+            remaining -= read;
+        }
+        return new String(bytes.toByteArray(), "UTF-8");
+    }
+
+    private static Map<String, String> parseForm(String body) {
+        Map<String, String> values = new HashMap<String, String>();
+        if (body == null) return values;
+        for (String pair : body.split("&")) {
+            int equals = pair.indexOf('=');
+            if (equals < 0) continue;
+            try {
+                values.put(URLDecoder.decode(pair.substring(0, equals), "UTF-8"),
+                        URLDecoder.decode(pair.substring(equals + 1), "UTF-8"));
+            } catch (Exception ignored) { }
+        }
+        return values;
+    }
+
+    private static String[] splitList(String value) {
+        if (value == null || value.length() == 0) return new String[0];
+        // [vibe AUDIT-EXTERNO-01 M3] Separador so '\n': a pagina embutida junta
+        // os caminhos com '\n'. O ',' da versao anterior partia nomes reais
+        // ("a,b.mp3" virava dois caminhos inexistentes, nunca deletaveis).
+        return value.split("\n");
+    }
+
+    private static int parseInt(String value, int fallback) {
+        try { return Integer.parseInt(value); } catch (Exception ignored) { return fallback; }
+    }
+
+    private static long parseLong(String value, long fallback) {
+        try { return Long.parseLong(value); } catch (Exception ignored) { return fallback; }
+    }
+
+    private static String text(String value, String fallback) {
+        return value == null || value.trim().length() == 0 || "<unknown>".equalsIgnoreCase(value)
+                ? fallback : value.trim();
+    }
+
+    private static JSONObject ok() throws Exception {
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        return out;
+    }
+
+    private static JSONObject powerResult(String action, String method) throws Exception {
+        JSONObject out = ok();
+        out.put("action", action);
+        out.put("method", method);
+        return out;
+    }
+
+    private static JSONObject jsonError(String message) {
+        JSONObject out = new JSONObject();
+        try { out.put("ok", false); out.put("error", message); } catch (Exception ignored) { }
+        return out;
+    }
+
+    private static void respond(OutputStream output, int code, String reason, JSONObject body) throws Exception {
+        respond(output, code, reason, body.toString(), "application/json; charset=utf-8");
+    }
+
+    private static void respond(OutputStream output, int code, String reason, String body) throws Exception {
+        respond(output, code, reason, body, "application/json; charset=utf-8");
+    }
+
+    private static void respond(OutputStream output, int code, String reason, String body, String type) throws Exception {
+        byte[] bytes = body.getBytes("UTF-8");
+        String headers = "HTTP/1.1 " + code + " " + reason + "\r\nContent-Type: " + type
+                + "\r\nContent-Length: " + bytes.length
+                + "\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n";
+        output.write(headers.getBytes("ISO-8859-1"));
+        output.write(bytes);
+        output.flush();
+    }
+
+    private static String page() {
+        return "<!doctype html><html><head><meta charset='utf-8'>"
+                + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                + "<title>PhilcoOS - Central Remota</title><style>"
+                + "*{box-sizing:border-box}body{margin:0;background:#0b0e15;color:#f5efe3;font:16px/1.4 sans-serif}"
+                + ".wrap{max-width:640px;margin:0 auto;padding:18px 14px 40px}"
+                + "h1{font-size:21px;margin:0 0 4px;color:#e8c878;letter-spacing:.06em}"
+                + "h2{font-size:16px;margin:0 0 10px;color:#e8c878;text-transform:uppercase;letter-spacing:.08em}"
+                + ".sub{color:#9aa7ba;font-size:13px;margin-bottom:16px}"
+                + ".card{background:#171b22;border:1px solid #3b3423;border-radius:16px;padding:16px;margin-bottom:14px}"
+                + ".row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}"
+                + "button,input,select{font:inherit}button{background:#e2c16f;color:#211b12;border:0;border-radius:11px;"
+                + "padding:11px 14px;font-weight:bold;cursor:pointer}button.sec{background:#2b3039;color:#e8c878;"
+                + "border:1px solid #5c5033}button.danger{background:#3a2323;color:#ffb0a5;border:1px solid #7a3b36}"
+                + "input,select{background:#222832;color:#f5efe3;border:1px solid #4a505c;border-radius:10px;padding:10px}"
+                + "input[type=range]{width:100%;height:12px;padding:0;border-radius:999px;-webkit-appearance:none;"
+                + "background:#3a4150;background-image:linear-gradient(#e2c16f,#e2c16f);background-repeat:no-repeat;"
+                + "background-size:var(--fill,0%) 100%}"
+                + "input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;"
+                + "background:#e2c16f;border:0}label{display:block;font-size:13px;color:#9aa7ba;margin:8px 0 4px}"
+                + ".hidden{display:none}.pill{display:inline-block;background:#242a34;border-radius:999px;padding:3px 10px;"
+                + "font-size:12px;color:#cbd5e3}.bar{height:8px;background:#242a34;border-radius:8px;overflow:hidden;margin:5px 0 12px}"
+                + ".bar>i{display:block;height:100%;background:#e2c16f}.item{display:flex;gap:8px;align-items:center;"
+                + "padding:9px 4px;border-bottom:1px solid #2a303a}.item:last-child{border:0}.item div{flex:1;min-width:0}"
+                + ".item b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+                + ".item small{color:#9aa7ba;font-size:12px}.play{padding:7px 11px;font-size:13px}"
+                + "#status{font-size:13px;color:#9aa7ba;min-height:20px;margin-top:8px}"
+                + ".warn{color:#e8b26f;font-size:12px;margin-top:10px}.list{max-height:300px;overflow:auto}"
+                + "</style></head><body><div class='wrap'>"
+                + "<h1>PHILCOOS / CENTRAL REMOTA</h1><div class='sub'>Controle da TV na rede local</div>"
+                + "<div id='login' class='card'><h2>Conectar</h2>"
+                + "<p>Digite o codigo de 6 digitos mostrado na TV.</p>"
+                + "<input id='pin' inputmode='numeric' maxlength='6' placeholder='Codigo da TV' style='width:100%'>"
+                + "<div id='loginErr' style='color:#ff9a8f;font-size:13px;min-height:18px;margin-top:8px'></div>"
+                + "<div class='row' style='margin-top:4px'><button onclick='login()'>Conectar</button></div></div>"
+                + "<div id='app' class='hidden'>"
+                + "<div class='card'><div class='row'><h2 style='margin:0;flex:1'>Agora</h2>"
+                + "<span id='badge' class='pill'>conectado</span></div>"
+                + "<label>Volume da TV <span id='volLabel'></span></label>"
+                + "<input id='vol' type='range' min='0' max='100'>"
+                + "<div class='row' style='margin-top:10px'><button id='mute' class='sec'>Mudo</button>"
+                + "<button class='sec' onclick='playback(\"previous\")'>Anterior</button>"
+                + "<button class='sec' onclick='playback(\"pause\")'>Pausar</button>"
+                + "<button class='sec' onclick='playback(\"resume\")'>Retomar</button>"
+                + "<button class='sec' onclick='playback(\"next\")'>Proxima</button></div>"
+                + "<div class='row' style='margin-top:8px'>"
+                + "<button class='sec' onclick='seek(-30000)'>-30s</button>"
+                + "<button class='sec' onclick='seek(-10000)'>-10s</button>"
+                + "<button class='sec' onclick='seek(-5000)'>-5s</button>"
+                + "<button class='sec' onclick='seek(5000)'>+5s</button>"
+                + "<button class='sec' onclick='seek(10000)'>+10s</button>"
+                + "<button class='sec' onclick='seek(30000)'>+30s</button></div>"
+                + "<div id='now' class='sub' style='margin:10px 0 0'></div></div>"
+                + "<div class='card'><h2>Armazenamento</h2><div id='storage'></div></div>"
+                + "<div class='card'><h2>Musicas</h2><div id='tracks' class='list'></div>"
+                + "<div class='row' style='margin-top:10px'><button onclick='playSelected()'>Tocar selecionada</button>"
+                + "<button class='danger' onclick='deleteSelected(\"tracks\")'>Excluir selecionadas</button></div></div>"
+                + "<div class='card'><h2>Arquivos na TV</h2>"
+                + "<label>Enviar varios arquivos do celular</label>"
+                + "<input id='upload' type='file' multiple>"
+                + "<div id='files' class='list' style='margin-top:12px'></div>"
+                + "<div class='row' style='margin-top:10px'><select id='dest'>"
+                + "<option value='music'>Mover para Musica</option><option value='pictures'>Mover para Fotos</option>"
+                + "<option value='movies'>Mover para Videos</option><option value='download'>Mover para Downloads</option>"
+                + "</select><button onclick='moveSelected()'>Mover</button>"
+                + "<button class='danger' onclick='deleteSelected(\"files\")'>Excluir selecionados</button></div></div>"
+                + "<div class='card'><h2>Energia</h2><div class='row'>"
+                + "<button class='sec' onclick='power(\"standby\")'>Standby</button>"
+                + "<button class='sec' onclick='power(\"reboot\")'>Reiniciar</button>"
+                + "<button class='danger' onclick='power(\"shutdown\")'>Desligar</button></div>"
+                + "<div class='warn'>Desligar usa acesso root da TV. Se o firmware recusar, use o botao fisico.</div></div>"
+                + "<div id='status'></div><button class='sec' onclick='logout()'>Sair</button></div></div>"
+                + "<script>"
+                + "var pin=localStorage.getItem('philcoRemotePin')||'';"
+                + "var sess=localStorage.getItem('philcoRemoteSess')||'';var netFails=0;var volBusy=false;"
+                + "function status(m){document.getElementById('status').textContent=m||'';}"
+                + "function loginMsg(m){document.getElementById('loginErr').textContent=m||'';}"
+                + "function showLogin(m){localStorage.removeItem('philcoRemotePin');"
+                + "localStorage.removeItem('philcoRemoteSess');pin='';sess='';netFails=0;volBusy=false;"
+                + "document.getElementById('app').classList.add('hidden');"
+                + "document.getElementById('login').classList.remove('hidden');loginMsg(m);}"
+                + "function hdr(){return {'X-Philco-Pin':pin};}"
+                + "async function ping(){var r=await fetch('/api/ping?_='+Date.now(),{cache:'no-store'});"
+                + "return await r.json();}"
+                + "async function req(path,opt){opt=opt||{};opt.headers=Object.assign(hdr(),opt.headers||{});"
+                + "var r=await fetch(path,opt);var j=await r.json();"
+                + "if(r.status===401){showLogin('Codigo incorreto ou expirado. Confira o codigo na TV.');"
+                + "throw new Error('auth');}"
+                + "if(r.status===429){showLogin(j.error||'Muitas tentativas. Aguarde 1 minuto.');"
+                + "throw new Error('locked');}"
+                + "netFails=0;if(!j.ok)throw new Error(j.error||'Falha');return j;}"
+                + "async function login(){var v=document.getElementById('pin').value.trim();"
+                + "if(v.length!==6){loginMsg('Digite os 6 digitos mostrados na TV.');return;}"
+                + "loginMsg('Conectando...');var info;try{info=await ping();}"
+                + "catch(e){loginMsg('Servidor desligado ou inacessivel. Ative a Central Remota na TV.');return;}"
+                + "pin=v;sess=info.session||'';localStorage.setItem('philcoRemotePin',v);"
+                + "localStorage.setItem('philcoRemoteSess',sess);loginMsg('');start();}"
+                + "function logout(){localStorage.removeItem('philcoRemotePin');"
+                + "localStorage.removeItem('philcoRemoteSess');pin='';sess='';"
+                + "document.getElementById('pin').value='';document.getElementById('app').classList.add('hidden');"
+                + "document.getElementById('login').classList.remove('hidden');loginMsg('');}"
+                + "function post(path,body){return req(path,{method:'POST',body:body});}"
+                + "function bytes(n){n=Number(n)||0;return n>1073741824?(n/1073741824).toFixed(1)+' GB':"
+                + "(n>1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB');}"
+                + "function paintFill(v){document.getElementById('vol').style.setProperty('--fill',v+'%');}"
+                + "function paintVol(v){var e=document.getElementById('vol');e.value=v;paintFill(v);}"
+                + "function syncVolume(s){if(!volBusy)paintVol(s.volume);"
+                + "document.getElementById('volLabel').textContent=s.volume+'%'+(s.muted?' \u00b7 mudo':'');"
+                + "document.getElementById('mute').textContent=s.muted?'Ativar som':'Mudo';}"
+                + "function esc(s){return String(s==null?'':s).replace(/[&<>\"']/g,function(c){"
+                + "return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c];});}"
+                + "function renderStorage(j){var h='';(j.items||[]).forEach(function(x){var pct=x.total?Math.round(100*x.free/x.total):0;"
+                + "h+='<b>'+esc(x.label)+'</b> '+bytes(x.free)+' livres de '+bytes(x.total)"
+                + "+\"<div class='bar'><i style='width:'+pct+'%'></i></div>\";});"
+                + "document.getElementById('storage').innerHTML=h;}"
+                + "function renderTracks(j){var h='';(j.items||[]).forEach(function(x){"
+                + "h+=\"<div class='item'><input type='checkbox' class='tid' data-id='\"+x.id+\"' data-path='\"+esc(x.path)+\"'\"+(x.deletable?'':' disabled')+\">\""
+                + "+\"<div><b>\"+esc(x.title)+\"</b><small>\"+esc(x.artist)+\"</small></div>\""
+                + "+\"<button class='play sec' onclick='playOne(\"+x.id+\")'>Tocar</button></div>\";});"
+                + "document.getElementById('tracks').innerHTML=h||'<small>Nenhuma musica na biblioteca.</small>';}"
+                + "function renderFiles(j){var h='';(j.items||[]).forEach(function(x){"
+                + "h+=\"<div class='item'><input type='checkbox' class='fid' data-path='\"+esc(x.path)+\"'\"+(x.deletable?'':' disabled')+\">\""
+                + "+\"<div><b>\"+esc(x.name)+\"</b><small>\"+esc(x.kind)+' - '+bytes(x.size)+'</small></div></div>';});"
+                + "document.getElementById('files').innerHTML=h||'<small>Nenhum arquivo recebido ainda.</small>';}"
+                + "function checkedPaths(cls){var a=[];document.querySelectorAll('.'+cls+':checked').forEach(function(e){"
+                + "if(e.dataset.path)a.push(e.dataset.path);});return a.join('\\n');}"
+                + "async function refresh(){try{var s=await req('/api/status');"
+                + "syncVolume(s);"
+                + "document.getElementById('badge').textContent=s.uploading?'enviando...':'conectado';"
+                + "document.getElementById('now').textContent=s.track?('Tocando: '+s.track+' - '+s.playback):('Nenhuma faixa - '+s.playback);"
+                + "renderTracks(await req('/api/tracks'));renderFiles(await req('/api/files'));"
+                + "renderStorage(await req('/api/storage'));}catch(e){status(e.message);}}"
+                + "function playOne(id){post('/api/play','id='+id).then(refresh).catch(function(e){status(e.message);});}"
+                + "function playSelected(){var e=document.querySelector('.tid:checked');"
+                + "if(!e){alert('Selecione uma musica.');return;}playOne(e.dataset.id);}"
+                + "function deleteSelected(kind){var cls=kind==='tracks'?'tid':'fid';var paths=checkedPaths(cls);"
+                + "if(!paths){alert('Selecione arquivos.');return;}if(!confirm('Excluir definitivamente?'))return;"
+                + "post('/api/delete','paths='+encodeURIComponent(paths)).then(refresh).catch(function(e){status(e.message);});}"
+                + "function moveSelected(){var paths=checkedPaths('fid');if(!paths){alert('Selecione arquivos.');return;}"
+                + "var d=document.getElementById('dest').value;"
+                + "post('/api/move','paths='+encodeURIComponent(paths)+'&dest='+d).then(refresh).catch(function(e){status(e.message);});}"
+                + "function playback(a){post('/api/playback','action='+a).then(refresh).catch(function(e){status(e.message);});}"
+                + "function seek(ms){post('/api/seek','delta='+ms).then(refresh).catch(function(e){status(e.message);});}"
+                + "function power(a){var words={standby:'STANDBY',reboot:'REINICIAR',shutdown:'DESLIGAR'};"
+                + "if(!confirm('Confirmar '+a+' da TV?'))return;var w=words[a];"
+                + "var c=prompt('Digite '+w+' para confirmar:');if(c!==w)return;"
+                + "post('/api/power','action='+a+'&confirm='+encodeURIComponent(c))"
+                + ".then(function(j){status(j.method?('Comando enviado via '+j.method):'Comando enviado.');})"
+                + ".catch(function(e){status(e.message);});}"
+                + "var volEl=document.getElementById('vol');volEl.addEventListener('input',function(){volBusy=true;"
+                + "paintFill(+volEl.value);document.getElementById('volLabel').textContent=volEl.value+'%';});"
+                + "volEl.addEventListener('change',function(e){post('/api/volume','level='+e.target.value)"
+                + ".then(function(){volBusy=false;paintVol(+e.target.value);refresh();})"
+                + ".catch(function(err){volBusy=false;status(err.message);});});"
+                + "document.getElementById('mute').addEventListener('click',function(){"
+                + "post('/api/mute','muted=toggle').then(refresh).catch(function(e){status(e.message);});});"
+                + "document.getElementById('upload').addEventListener('change',async function(e){var fs=e.target.files;"
+                + "for(var i=0;i<fs.length;i++){var f=fs[i];status('Enviando '+(i+1)+'/'+fs.length+': '+f.name);"
+                + "try{var r=await fetch('/upload?name='+encodeURIComponent(f.name),{method:'POST',headers:hdr(),body:f});"
+                + "if(!r.ok){var j=await r.json();throw new Error(j.error||('HTTP '+r.status));}}"
+                + "catch(err){status('Falha ao enviar '+f.name+': '+err.message);break;}}e.target.value='';status('Envio concluido.');refresh();});"
+                + "function start(){volBusy=false;document.getElementById('login').classList.add('hidden');"
+                + "document.getElementById('app').classList.remove('hidden');refresh();"
+                + "if(!window.__poll){window.__poll=setInterval(function(){"
+                + "if(!document.hidden)req('/api/status').then(function(s){"
+                + "syncVolume(s);document.getElementById('badge').textContent="
+                + "s.uploading?'enviando...':'conectado';}).catch(function(e){var m=e&&e.message;"
+                + "if(m==='auth'||m==='locked')return;"
+                + "if(++netFails>=3)showLogin('Sem resposta da TV. Verifique se a Central Remota esta ligada.');"
+                + "else status('Sem resposta do servidor...');});},4000);}}"
+                + "(async function(){if(!pin)return;var info;try{info=await ping();}"
+                + "catch(e){showLogin('Servidor desligado ou inacessivel. Ative a Central Remota na TV.');return;}"
+                + "if((info.session||'')!==sess){showLogin('Codigo expirado: a TV reiniciou. Digite o novo codigo mostrado na TV.');return;}"
+                + "start();})();"
+                + "</script></body></html>";
+    }
+}
