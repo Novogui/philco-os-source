@@ -126,26 +126,8 @@ public final class Overlays {
             return true;
         }
         int count = count();
-        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-            if (current == QUICK && index == 0) host.nudgeVolume(-host.volumeStep());
-            else if (current == QUICK && index == 2) host.nudgeBrightness(-0.05f);
-            else if (current == PREFS && index == 0) cycleVolumeStep(-1);
-            else if (current == PREFS && index == 1) host.setReduceMotion(!host.reduceMotion());
-            else if (current == PREFS && index == 4) cycleIdleMinutes(-1);
-            else index = wrap(index - 1, count);
-            if (current == WALL) host.previewWallpaper(index);
-            return true;
-        }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            if (current == QUICK && index == 0) host.nudgeVolume(host.volumeStep());
-            else if (current == QUICK && index == 2) host.nudgeBrightness(0.05f);
-            else if (current == PREFS && index == 0) cycleVolumeStep(1);
-            else if (current == PREFS && index == 1) host.setReduceMotion(!host.reduceMotion());
-            else if (current == PREFS && index == 4) cycleIdleMinutes(1);
-            else index = wrap(index + 1, count);
-            if (current == WALL) host.previewWallpaper(index);
-            return true;
-        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { horizontal(-1); return true; }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { horizontal(1); return true; }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
             if (current == APPS) {
                 int cols = appsCols();
@@ -200,6 +182,17 @@ public final class Overlays {
         if (count <= 0) return 0;
         int v = value % count;
         return v < 0 ? v + count : v;
+    }
+
+    private void horizontal(int dir) {
+        int count = count();
+        if (current == QUICK && index == 0) host.nudgeVolume(dir * host.volumeStep());
+        else if (current == QUICK && index == 2) host.nudgeBrightness(0.05f * dir);
+        else if (current == PREFS && index == 0) cycleVolumeStep(dir);
+        else if (current == PREFS && index == 1) host.setReduceMotion(!host.reduceMotion());
+        else if (current == PREFS && index == 4) cycleIdleMinutes(dir);
+        else index = wrap(index + dir, count);
+        if (current == WALL) host.previewWallpaper(index);
     }
 
     private void togglePinFocused() {

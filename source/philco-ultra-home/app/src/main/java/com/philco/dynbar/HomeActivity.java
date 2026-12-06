@@ -113,7 +113,7 @@ public final class HomeActivity extends Activity
             @Override public void onServiceConnected(ComponentName name, IBinder binder) {
                 if (playerController != null) playerController.attach(binder);
                 updatePlaybackState(PlayerStateRepository.get().getState());
-                musicHandler.post(playbackProgressTick);
+                restartProgressLoop();
             }
             @Override public void onServiceDisconnected(ComponentName name) {
                 musicHandler.removeCallbacks(playbackProgressTick);
@@ -127,8 +127,7 @@ public final class HomeActivity extends Activity
                         if (isFinishing() || isDestroyed()) return;
                         updatePlaybackState(state);
                         if (state != null && state.status == PlaybackState.Status.PLAYING) {
-                            musicHandler.removeCallbacks(playbackProgressTick);
-                            musicHandler.post(playbackProgressTick);
+                            restartProgressLoop();
                         }
                     }
                 });
@@ -185,8 +184,9 @@ public final class HomeActivity extends Activity
         super.onResume();
         syncBarInfo();
         if (bar != null) bar.setActive(true);
-        musicHandler.removeCallbacks(playbackProgressTick);
-        musicHandler.post(playbackProgressTick);
+        restartProgressLoop();
+        musicHandler.removeCallbacks(infoRefresh);
+        musicHandler.postDelayed(infoRefresh, 1500L);
         resetIdleTimer();
     }
 
@@ -195,6 +195,7 @@ public final class HomeActivity extends Activity
         if (idleVisible) hideIdle();
         musicHandler.removeCallbacks(playbackProgressTick);
         musicHandler.removeCallbacks(idleRunnable);
+        musicHandler.removeCallbacks(infoRefresh);
         super.onPause();
     }
 
@@ -381,6 +382,11 @@ public final class HomeActivity extends Activity
         }
     };
 
+    private void restartProgressLoop() {
+        musicHandler.removeCallbacks(playbackProgressTick);
+        musicHandler.post(playbackProgressTick);
+    }
+
     @Override public void openOverlay(int which) {
         int mapped;
         if (which == Actions.OPEN_APPS) mapped = Overlays.APPS;
@@ -412,13 +418,17 @@ public final class HomeActivity extends Activity
             intent.setComponent(entry.component());
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
-            overlays.close();
-            bar.setVisibility(View.VISIBLE);
-            home.invalidate();
+            closeOverlayAndShowBar();
         } catch (Throwable t) {
             Log.w(TAG, "Falha ao abrir " + entry.label, t);
             toast("N\u00e3o foi poss\u00edvel abrir " + entry.label);
         }
+    }
+
+    private void closeOverlayAndShowBar() {
+        if (overlays != null) overlays.close();
+        if (bar != null) bar.setVisibility(View.VISIBLE);
+        if (home != null) home.invalidate();
     }
 
     @Override public boolean togglePin(AppEntry entry) {
@@ -477,9 +487,7 @@ public final class HomeActivity extends Activity
     }
 
     @Override public void openDiagnostics() {
-        if (overlays != null) overlays.close();
-        if (bar != null) bar.setVisibility(View.VISIBLE);
-        if (home != null) home.invalidate();
+        closeOverlayAndShowBar();
         DiagnosticsPanel.show(this);
     }
 
@@ -503,10 +511,14 @@ public final class HomeActivity extends Activity
         return streamMuted;
     }
 
+    private void applyMute(boolean muted) {
+        streamMuted = muted;
+        if (audio != null) audio.setStreamMute(AudioManager.STREAM_MUSIC, muted);
+    }
+
     @Override public void toggleMute() {
         if (audio == null) return;
-        streamMuted = !streamMuted;
-        audio.setStreamMute(AudioManager.STREAM_MUSIC, streamMuted);
+        applyMute(!streamMuted);
         bar.setPrimary(streamMuted ? DynamicBarModel.MODE_MUTE : DynamicBarModel.MODE_VOLUME);
     }
 
@@ -538,9 +550,7 @@ public final class HomeActivity extends Activity
     }
 
     @Override public void closeOverlay() {
-        overlays.close();
-        bar.setVisibility(View.VISIBLE);
-        home.invalidate();
+        closeOverlayAndShowBar();
     }
 
     // ------------------------------------------------------- audio / brightness
@@ -625,7 +635,8 @@ public final class HomeActivity extends Activity
         }
         if (action == DynamicBarModel.A_TRACK) {
             if (playerController != null) {
-                int len = model.tracks == null || model.tracks.length == 0 ? 1 : model.tracks.length;
+                int len = model.tracks == null ? 0 : model.tracks.length;
+                if (len <= 1) { lastMusicTrack = model.track; return; }  // 1 faixa: nada a pular
                 int delta = (model.track - lastMusicTrack + len) % len;
                 if (delta == len - 1) playerController.skipPrevious();
                 else playerController.skipNext();
@@ -635,11 +646,9 @@ public final class HomeActivity extends Activity
         }
         if (action == DynamicBarModel.A_VOL) {
             setSystemVolume(model.vol);
-            streamMuted = false;
-            if (audio != null) audio.setStreamMute(AudioManager.STREAM_MUSIC, false);
+            applyMute(false);
         } else if (action == DynamicBarModel.A_MODE) {
-            streamMuted = model.muted;
-            if (audio != null) audio.setStreamMute(AudioManager.STREAM_MUSIC, model.muted);
+            applyMute(model.muted);
         } else if (action == DynamicBarModel.A_SRC) {
             toast("Fonte selecionada: " + model.sources[model.src] + ". A troca f\u00edsica depende do TvManager da ROM.");
         }
@@ -675,9 +684,7 @@ public final class HomeActivity extends Activity
     @Override public void onBackPressed() {
         // Home é CATEGORY_HOME: nunca finalizar (tela preta/reinício). Fecha overlay e fica.
         if (overlays != null && overlays.isOpen()) {
-            overlays.close();
-            bar.setVisibility(View.VISIBLE);
-            home.invalidate();
+            closeOverlayAndShowBar();
         }
     }
 }

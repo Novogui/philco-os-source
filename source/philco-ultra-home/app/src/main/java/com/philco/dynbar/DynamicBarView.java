@@ -358,9 +358,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         put();
         focusT.set(isFocused() ? 1f : 0f);
         if (active) {
-            handler.postDelayed(tickRun, 500);
-            handler.postDelayed(newsRun, 9000);
-            handler.postDelayed(clockRun, 1000);
+            startTimers();
         }
         if (model.bumpActive) handler.postDelayed(restoreRun, 2000);
     }
@@ -382,10 +380,14 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         handler.removeCallbacks(newsRun);
         handler.removeCallbacks(clockRun);
         if (on) {
-            handler.postDelayed(tickRun, 500);
-            handler.postDelayed(newsRun, 9000);
-            handler.postDelayed(clockRun, 1000);
+            startTimers();
         }
+    }
+
+    private void startTimers() {
+        handler.postDelayed(tickRun, 500);
+        handler.postDelayed(newsRun, 9000);
+        handler.postDelayed(clockRun, 1000);
     }
 
     @Override protected void onFocusChanged(boolean gained, int direction, Rect prev) {
@@ -443,10 +445,20 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         final DynamicBarModel s = model;
         long detail;
         switch (s.mode) {
-            case MODE_MUSIC: detail = s.track * 2L + (s.playing ? 1 : 0); break;
-            case MODE_NEWS: detail = ((long) s.news * 100000L + s.rot) * 2L + (s.fresh ? 1 : 0); break;
-            case MODE_SOURCE: detail = s.src; break;
-            default: detail = 0;
+            case MODE_MUSIC:
+                detail = s.track * 2L + (s.playing ? 1 : 0);
+                detail = detail * 31 + (s.tracks == null ? 0 : System.identityHashCode(s.tracks));
+                break;
+            case MODE_NEWS:
+                detail = ((long) s.news * 100000L + s.rot) * 2L + (s.fresh ? 1 : 0);
+                detail = detail * 31 + (s.newsList == null ? 0 : System.identityHashCode(s.newsList));
+                break;
+            case MODE_SOURCE:
+                detail = s.src;
+                detail = detail * 31 + (s.sources == null ? 0 : System.identityHashCode(s.sources));
+                break;
+            default:
+                detail = 0;
         }
         return ((long) s.mode << 40) | detail;
     }
@@ -1306,7 +1318,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     // ------------------------------------------------------------------ Listener do modelo
     @Override
     public void onModelChanged(int action) {
-        if (action == A_DATA) { buildCells(); lastKey = Long.MIN_VALUE; }
+        if (action == A_DATA) { buildCells(); }
         render();
         if (action == A_MODE && !reduceMotion) {
             final boolean alert = model.mode == MODE_MUTE || model.mode == MODE_GAMING || model.mode == MODE_TRANSFER

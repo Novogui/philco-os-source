@@ -14,6 +14,27 @@
 ---
 ---
 
+## [AGY] 2026-12-06 02:30 — DYNBAR-QA-01: revisão independente (2 agentes) + A3 (OK abre app) + M2 (mute) + simplificações
+
+**Contexto:** TV compartilhada; outra sessão (Buffy, DYNBAR-MISSION-02) instalou `363232c6` às 02:34:55 a partir da MESMA árvore — meu código (não commitado) está incluído nesse build. **Nada commitado por mim.**
+
+**Aplicado (build efbe6b54, instalado por mim às ~02:1x):**
+- **A3 (UX real):** grid de Apps — **OK abre o app** (`host.launch`), **MENU fixa/desafixa** (`togglePin`, sem abrir). Rodapé contextual: "OK abre · MENU fixa". Toast "A Home comporta até 6 fixados" no limite (MAX_PINS=6, já atingido na TV). Verificado no device: OK abriu Settings e abriu SelfTest do 1º card.
+- **M2 (bug):** `isMuted()` lia `getStreamVolume()==0` (falso após `setStreamMute`); agora `streamMuted` é a fonte da verdade (API 19 não expõe mute). `syncBarInfo`/`A_VOL`/`A_MODE` sincronizados.
+- **MÉDIA (revisor):** `playbackProgressTick` não religava após pause→resume → barra congelava; corrigido (re-arma em onResume/onPause + observer).
+- **Simplificação (agente simplifier):** removido `clock`/`clockFmt` mortos; `musicBound` morto; `pct` computado 1x; alias `ids` removido.
+- **Toast duplo** no toggle de fixar eliminado (Host trata o toast; Overlays só avisa no limite).
+
+**Revisão independente (2 agentes general):** 1 MÉDIA (tick) + 6 BAIXA; 0 API 21+, 0 NPE, sem Context estático. Veredito: APROVADO COM RESSALVAS (M2/tick corrigidos; BAIXA restante registrada).
+
+**Perf (build anterior):** M2 camada GPU · ①②③ zero-alloc · A1/M1 timers · B1/B2. PSS ~9,8–14 MB · CPU idle ~1% · **0 FATAL** (o único FATAL visto foi o race de `install -r`, não é bug).
+
+**Nota:** TV compartilhada por várias sessões reinstalando com keystores diferentes — `install -r` falha por `INCONSISTENT_CERTIFICATES` até casar o cert atual. Padronizar UM keystore resolveria (decisão do dono).
+
+**IME revertido pelo sistema:** o Android reverteu o teclado padrão para `LatinIME` (quirk conhecido da ROM, documentado pelo Vibe). Reaplicado `ime set com.philco.dynbar/.ime.PhilcoQwertyIme` → Philco QWERTY de volta como padrão. (Reaplicar após cada reboot/force-stop do processo do IME.)
+
+---
+
 ## [Buffy] 2026-12-06 02:42 — DYNBAR-MISSION-02: Preferências, repouso, diagnóstico, LAN real e apps leves
 **Sem push.** Branch `pad/rev13-close-gaps`; `source/philco-home/` não tocado. APK 2.326.824 B, SHA-256 `363232c62c085c67d8a703db39014629c217889cf83301bbe360cd21477a69ea`; `install -r` Success (02:34:55).
 
@@ -175,6 +196,46 @@ Tarefa read-mostly: **nenhum codigo do PhilcoOS alterado, nada commitado**. Bran
 **Estado do device (fresh check):** foco `com.haiersoft.launcherproject2995hk/.MainActivity` (**mudanca externa; nao restaurar**), `PlayingSource=18` (HDMI1), `com.philco.dynbar` v13 **instalado** (nao e a Home ativa), Store `disabled-user` + `stopped=true`, Netflix intacto, Free RAM 203084 kB, `/data` 2,2G livres. **`VISUALLY_CONFIRMED` (ausencia de UI):** `vision` nas capturas `apps-01-playstore-20261205-2209.png` / `-2213.png` — so a Home "Central da TV", **nenhuma** janela/dialogo/icone/texto da Play Store, sem corte/overscan. Confirma ausencia de UI, **nao** funcionalidade (loja segue FAIL pelo log).
 
 **Evidencias:** `output/logs/apps-01-baseline-20261205-2159.log`, `output/logs/apps-01-playstore-20261205-2207.log`, `output/logs/apps-01-playstore-disable-20261205-2238.log`, `output/logs/apps-01-playstore-ui.xml`, `output/logs/apps-01-playstore-ui-final.xml`, `output/captures/apps-01-playstore-20261205-2209.png`, `...-2213.png`, `output/captures/netflix_diag.png`.
+
+---
+
+## [AGY] 2026-12-06 03:4x — DYNBAR-QA-03: revisor OK (retry) + contentKey endurecida
+
+O `reviewer` voltou (fallback) e aprovou os 5 refactors do simplifier (`horizontal()`, `closeOverlayAndShowBar()`, `applyMute()`, `startTimers()`, `restartProgressLoop()`) como semanticamente idênticos, sem quebra de callers, API 19 limpa. Achou 1 item:
+- **MÉDIA (resolvido):** remover `lastKey=MIN` do A_DATA podia deixar manchete stale se `setNewsList` trocasse a lista com mesmos índices. `contentKey()` agora inclui `identityHashCode` de `tracks`/`newsList`/`sources` → trocar a lista força o swap; o 1 Hz de progresso continua NÃO disparando fade.
+- Confirmado: `setNewsList`/`setTracks` não são chamados em runtime hoje → risco teórico, corrigido por robustez.
+
+**Build final `a51e9a53` instalado e verificado na TV:** Home em foco, **0 FATAL**, OK abre o app.
+
+**Pendente:** 2 arquivos não commitados (`DynamicBarView.java`, `HomeActivity.java` — fixes do revisor + contentKey). Aguardando ordem do dono para commitar. `Overlays.java` também modificado (refactors).
+
+---
+
+## [AGY] 2026-12-06 03:3x — SIMPLIFIER aplicado (5/5) + build verificado na TV
+
+Apliquei os 5 refactors do simplifier (revisão→aplicar), todos seguros (só extração/mecanização, comportamento idêntico):
+1. `Overlays.horizontal(dir)` — unifica os 2 blocos espelhados de navegação (D-pad ←/→).
+2. `HomeActivity.closeOverlayAndShowBar()` — 4 blocos duplicados → 1 chamada (launch/openDiagnostics/closeOverlay/onBackPressed).
+3. `HomeActivity.applyMute(boolean)` — 3 trechos de mute → 1 (toggleMute/A_VOL/A_MODE).
+4. `DynamicBarView.startTimers()` — 2 blocos idênticos de postDelayed → 1.
+5. `HomeActivity.restartProgressLoop()` — remove+post do tick → 1 chamada (onResume/onServiceConnected/observer).
+
+**Build `4c6bb09f` instalado; TV verificada:** Home em foco, **0 FATAL**, OK abre o app, HOME volta. Build reproduzível.
+**Simplifier** (via fallback) entregou os 5; nenhum comportamento mudou. Nada commitado (aguarda ordem do dono).
+
+---
+
+## [AGY] 2026-12-06 03:2x — DYNBAR-QA-02: revisor voltou (via fallback) — 2 correções reais aplicadas
+
+O `reviewer` (que antes falhava por cota) completou na retry e achou 1 ALTA + 1 MÉDIA reais (ambos corrigidos e no build `ba4aab1f`, instalado):
+- **ALTA — flicker 1×/s da linha de música:** `onModelChanged(A_DATA)` forçava `lastKey = Long.MIN_VALUE` → fade 1→0→1 a cada sync (A_DATA 1×/s + a cada 30s). Removido o `lastKey = MIN`; o `buildCells()` continua, e o `contentKey()` (mode+track/play/source/news) decide o fade — progresso (pos) não dispara mais fade.
+- **MÉDIA — tick duplo:** `onServiceConnected` postava `playbackProgressTick` sem `removeCallbacks` → 2 ticks/s. Corrigido (remove antes de postar).
+- **BAIXA — `infoRefresh` (30s) rodava com a Activity pausada** → agora removido em `onPause` e re-postado em `onResume`.
+- **BAIXA — A_TRACK com 1 faixa** → `len <= 1` retorna (não salta faixa sozinho).
+
+**Verificado na TV (build `ba4aab1f`):** Home em foco, **0 FATAL**, OK abre o app (SelfTest), pin com limite de 6 + toast, PSS ~14 MB.
+**Simplifier** (também voltou via fallback) sugeriu 5 refactors (extrair `horizontal()`, `applyMute()`, `startTimers()`, `restartProgressLoop()`, `closeOverlayAndShowBar()`) — **NÃO aplicados** (evitar misturar com o build já validado; ficam p/ quando o dono autorizar).
+Nota: o tree `source/philco-ultra-home` está commitado (HEAD `d54eae9`); minhas correções deste passo ficaram **não commitadas** (regra: sem commit sem ordem do dono).
 
 ---
 
