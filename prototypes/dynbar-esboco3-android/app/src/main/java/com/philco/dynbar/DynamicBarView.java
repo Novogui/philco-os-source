@@ -24,6 +24,7 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.Interpolator;
 
@@ -37,18 +38,18 @@ import static com.philco.dynbar.DynamicBarModel.*;
  * Dynamic Bar (PhilcoOS ULTRA 777) em Canvas puro, minSdk 19 / Android 4.4.2.
  *
  * Mapeamento do protótipo HTML/CSS (ver PORT_MAP.md):
- *   .bar vidro   -> backdrop (bitmap pré-borrado) + gradiente 160°
- *   .bar::before -> reflexo especular
- *   .rim         -> stroke com gradiente 150°
- *   .sh          -> shimmer (3 passadas, 2.2s)
- *   .row / .sheet / .hair -> drawRow / drawSheet / drawHair
- *   transitions  -> classe Tween (sem Animator)
+ *   .bar vidro -> backdrop (bitmap pre-borrado) + gradiente 160   .bar::before -> reflexo especular
+ *   .rim -> stroke com gradiente 150                              .sh -> shimmer (3 passadas, 2.2s)
+ *   .row / .sheet / .hair -> drawRow / drawSheet / drawHair       transitions -> classe Tween (sem Animator)
  *
- * Regras de performance do projeto: Paint/Path/Shader/Matrix são campos final criados no construtor,
- * nenhum "new" dentro de onDraw, strings dinâmicas (vol, pos, xfer, relógio) cacheadas fora do onDraw,
- * sem setLayerType, sem BlurMaskFilter (sombras = camadas translúcidas empilhadas).
+ * Regras de performance do projeto: Paint/Path/Shader/Matrix sao campos final criados no construtor,
+ * nenhum "new" dentro de onDraw, strings dinamicas (vol, pos, xfer, relogio) cacheadas fora do onDraw,
+ * sem setLayerType, sem BlurMaskFilter (sombras = camadas translucidas empilhadas).
  */
 public class DynamicBarView extends View implements DynamicBarModel.Listener {
+
+    /** Folga (dp) acima da barra dentro da view; use para posicionar: topo da barra = topo da view + PAD_TOP_DP. */
+    public static final float PAD_TOP_DP = 24f;
 
     public interface OnBarChangeListener { void onBarChanged(int action, DynamicBarModel model); }
 
@@ -58,9 +59,8 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     private static final int GLASS_TOP = 0x85383E4E, GLASS_BOT = 0xC206070A, GLASS_SOLID = 0xFF1B1E26;
     private static final int TEXT = 0xFFF5F7FB, DIM = 0xA3F5F7FB, GREY = 0xFF8B909B;
     private static final int CARD = 0x12FFFFFF, CARD_LINE = 0x1AFFFFFF;
-    private static final int PIN_COLOR = TEXT;
 
-    // direções dos linear-gradient(<ang>deg): (sin a, -cos a)
+    // direcoes dos linear-gradient(<ang>deg): (sin a, -cos a)
     private static final float D160X = (float) Math.sin(Math.toRadians(160)), D160Y = (float) -Math.cos(Math.toRadians(160));
     private static final float D115X = (float) Math.sin(Math.toRadians(115)), D115Y = (float) -Math.cos(Math.toRadians(115));
     private static final float D150X = (float) Math.sin(Math.toRadians(150)), D150Y = (float) -Math.cos(Math.toRadians(150));
@@ -69,36 +69,68 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     private static final int K_L = 0, K_R = 1, K_U = 2, K_D = 3, K_OK = 4, K_LONG = 5;
     private static final int CHIP_NONE = 0, CHIP_TEXT = 1, CHIP_BARS = 2, CHIP_PIN = 3;
 
-    // ------------------------------------------------------------------ dimensões (px, calculadas no init)
+    // ------------------------------------------------------------------ dimensoes (px, calculadas no init)
     private float d, sd;
     private float rad, wClosed, wOpen, rowBase, rowClock, padX, padT, padB;
 
     // ------------------------------------------------------------------ estado / dados
+    /** Textos que no protótipo eram fixos (mock). Preencha com dados reais e chame applyInfo(). */
+    public static final class Info {
+        public String ssid = "Casa_5G", signal = "Excelente · −48 dBm", speed = "312 Mb/s", ip = "192.168.0.24", band = "5 GHz";
+        public int wifiBars = 3;                          // 0..4
+        public String city = "São Paulo", weatherDesc = "Parcialmente nublado", temp = "24°",
+                forecastRange = "Máx 27° · Mín 18° · chuva 10%";
+        public String[][] forecast = {{"Agora", "24°"}, {"15h", "26°"}, {"18h", "22°"}, {"21h", "19°"}};   // 1..4 itens
+        public String output = "Alto-falantes da TV", alarm = "Amanhã · 07:00", timezone = "Brasília · GMT−3";
+        public String xferName = "férias_2026.zip", xferSpeed = "18 MB/s", xferLeft = "00:42";
+        public String remoteDevice = "Pixel 8 · aguardando", remotePin = "482 913", remoteExpire = "02:00";
+        public String gameLatency = "8 ms", gamePost = "Desligado", gameRate = "120 Hz · VRR";
+    }
+
+    public final Info info = new Info();
+    private String[][] wifiCells, clockCells, gameCells, xferCells, remoteCells, nowifiCells;
+
+    private void buildCells() {
+        wifiCells = new String[][]{{"Sinal", info.signal}, {"Velocidade", info.speed}, {"Endereço IP", info.ip}, {"Banda", info.band}};
+        clockCells = new String[][]{{"Próximo alarme", info.alarm}, {"Fuso horário", info.timezone}};
+        gameCells = new String[][]{{"Pós-processamento", info.gamePost}, {"Taxa de quadros", info.gameRate}};
+        xferCells = new String[][]{{"Velocidade", info.xferSpeed}, {"Restante", info.xferLeft}};
+        remoteCells = new String[][]{{"Dispositivo", info.remoteDevice}, {"Expira em", info.remoteExpire}};
+        nowifiCells = new String[][]{{"Rede", info.ssid}, {"Dica", "Verifique o roteador"}};
+        if (srcCells.length != model.sources.length) srcCells = new String[model.sources.length][2];
+    }
+
+    /** Aplica o conteudo de `info` / dados do modelo (com o mesmo fade de troca de conteudo). */
+    public void applyInfo() {
+        buildCells();
+        lastKey = Long.MIN_VALUE;                     // forca a troca de conteudo
+        render();
+    }
+
     private final DynamicBarModel model = new DynamicBarModel();
     private final Handler handler = new Handler();
     private OnBarChangeListener host;
     private boolean reduceMotion;
 
-    private int shown = MODE_MUSIC;               // modo cujo conteúdo está na tela (troca 90ms depois do modelo)
+    private int shown = MODE_MUSIC;               // modo cujo conteudo esta na tela (troca 90ms depois do modelo)
     private long lastKey = Long.MIN_VALUE;
     private boolean lastExpanded, firstRender = true;
     private int ac = CYAN, accFrom = CYAN, accTo = CYAN, accIdx = 0;
-    private int hairKind;                          // 0 nada, 1 música, 2 transferência
+    private int hairKind;                          // 0 nada, 1 musica, 2 transferencia
     private float lastR;
-    private int tpFocus = -1;                      // botão de transporte focado (0 prev, 1 play, 2 next)
+    private int tpFocus = -1;                      // botao de transporte focado (0 prev, 1 play, 2 next)
     private boolean shimOn;
     private long shimT0 = -1;
     private String lastSay = "";
 
-    // snapshots do conteúdo (equivalem ao innerHTML gerado no render)
+    // snapshots do conteudo (equivalem ao innerHTML gerado no render)
     private int rIcon;
     private String rTitle = "", rSub = "", chipText = "", nextStr = "", durStr = "";
     private int chipKind;
     private boolean rev, snapPlaying;
     private int snapSrc;
     private StaticLayout newsLayout;
-    private String weekdayStr = "", dateStr = "";
-    // strings dinâmicas (cache fora do onDraw)
+    // strings dinamicas (cache fora do onDraw)
     private String volStr = "", xferStr = "", posStr = "", clockStr = "";
 
     private final SimpleDateFormat fmtHm = new SimpleDateFormat("HH:mm", new Locale("pt", "BR"));
@@ -106,7 +138,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     private final SimpleDateFormat fmtDay = new SimpleDateFormat("d 'de' MMMM", new Locale("pt", "BR"));
     private final Date date = new Date();
 
-    // ------------------------------------------------------------------ animação
+    // ------------------------------------------------------------------ animacao
     private static final class Tween {
         float from, to, cur;
         long t0;
@@ -117,7 +149,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         void set(float v) { from = to = cur = v; run = false; }
 
         void go(float target, int duration, int delayMs, Interpolator i, long now) {
-            if (target == to) return;                 // mesma meta: CSS também ignora
+            if (target == to) return;                 // mesma meta: CSS tambem ignora
             from = cur; to = target; t0 = now; dur = duration; delay = delayMs; ip = i; run = true;
         }
 
@@ -152,6 +184,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
 
     private final TextPaint tTitle = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint tSub = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint tSubAcc = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint tChip = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint tPin = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint tBig = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -175,16 +208,16 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
 
     private final Matrix glassM = new Matrix(), reflexRadM = new Matrix(), reflexLinM = new Matrix(),
             shadeM = new Matrix(), rimM = new Matrix(), shimM = new Matrix(), backM = new Matrix(),
-            volM = new Matrix(), tmpM = new Matrix();
+            volM = new Matrix();
     private final float[] mv = new float[9];
     private final int[] loc = new int[2];
     private final RectF barRect = new RectF(), rim = new RectF(), tmpR = new RectF(), cardR = new RectF();
     private final Path barPath = new Path(), clipP = new Path();
     private SvgIcons.Icon[] icons;
 
-    private float curA = 1f;                       // alpha aplicado a todo o conteúdo desenhado
+    private float curA = 1f;                       // alpha aplicado a todo o conteudo desenhado
 
-    // ------------------------------------------------------------------ construção
+    // ------------------------------------------------------------------ construcao
     public DynamicBarView(Context c) { super(c); init(c); }
     public DynamicBarView(Context c, AttributeSet a) { super(c, a); init(c); }
     public DynamicBarView(Context c, AttributeSet a, int s) { super(c, a, s); init(c); }
@@ -196,7 +229,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         d = getResources().getDisplayMetrics().density;
         sd = getResources().getDisplayMetrics().scaledDensity;
         rad = dp(28); wClosed = dp(396); wOpen = dp(468); rowBase = dp(56); rowClock = dp(64);
-        padX = dp(44); padT = dp(20); padB = dp(60);
+        padX = dp(44); padT = dp(PAD_TOP_DP); padB = dp(60);
 
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -213,10 +246,10 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         iconFillP.setStyle(Paint.Style.FILL);
 
         Typeface regular = Typeface.create("sans-serif", Typeface.NORMAL);
-        Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);   // cai p/ regular se a ROM não tiver
+        Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);   // cai p/ regular se a ROM nao tiver
         Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL);
         Typeface thin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
-        setText(tTitle, 17, medium); setText(tSub, 12, light); setText(tChip, 12, regular);
+        setText(tTitle, 17, medium); setText(tSub, 12, light); setText(tSubAcc, 12, medium); setText(tChip, 12, regular);
         setText(tPin, 12, Typeface.create("sans-serif", Typeface.BOLD));
         setText(tBig, 40, thin); setText(tCardL, 11, light); setText(tCardV, 13, medium);
         setText(tHint, 12, light); setText(tHead, 15, regular); setText(tTime, 12, light);
@@ -247,6 +280,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         focusT.set(0f); bumpT.set(1f);
         volT.set(model.vol / 100f);
         hairA.set(0f); hairG.set(1f); hairP.set(0f);
+        buildCells();
         updateClock();
         render();
     }
@@ -266,15 +300,15 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         }
     }
 
-    // ------------------------------------------------------------------ API pública
+    // ------------------------------------------------------------------ API publica
     public DynamicBarModel getModel() { return model; }
     public void setOnBarChangeListener(OnBarChangeListener l) { host = l; }
     public void setPrimary(int mode) { tpFocus = -1; model.setMode(mode); }
     public void setVolume(int percent) { vol(percent); }
 
     /**
-     * Backdrop pré-borrado (ver BackdropUtil). O bitmap deve representar a JANELA inteira (refW x refH em px).
-     * Passe null para voltar ao vidro sólido (#1B1E26), o mesmo fallback do @supports do CSS.
+     * Backdrop pre-borrado (ver BackdropUtil). O bitmap deve representar a JANELA inteira (refW x refH em px).
+     * Passe null para voltar ao vidro solido (#1B1E26), o mesmo fallback do @supports do CSS.
      */
     public void setBackdrop(Bitmap blurred, int refW, int refH) {
         if (blurred == null) { backSh = null; invalidate(); return; }
@@ -303,14 +337,21 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        // Remove callbacks residuais antes de iniciar: evita duplicação após reattach.
+        handler.removeCallbacksAndMessages(null);
         refreshReduceMotion();
         focusT.set(isFocused() ? 1f : 0f);
         handler.postDelayed(tickRun, 500);
         handler.postDelayed(newsRun, 9000);
         handler.postDelayed(clockRun, 1000);
+        if (model.bumpActive) handler.postDelayed(restoreRun, 2000);
     }
 
     @Override protected void onDetachedFromWindow() {
+        // A View não deve manter ciclos, ações longas ou referências agendadas fora da janela.
+        down = false;
+        longFired = false;
+        touchBtn = -1;
         handler.removeCallbacksAndMessages(null);
         super.onDetachedFromWindow();
     }
@@ -333,7 +374,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
 
     private float rowHeight(int m) { return m == MODE_CLOCK ? rowClock : rowBase; }
 
-    /** Alturas da folha derivadas do CSS (padding 2/14 + conteúdo + hint 10+14). Ajuste fino na TV real. */
+    /** Alturas da folha derivadas do CSS (padding 2/14 + conteudo + hint 10+14). Ajuste fino na TV real. */
     private float sheetHeight(int m) {
         switch (m) {
             case MODE_VOLUME: return dp(149);
@@ -371,7 +412,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     private void render() {
         final DynamicBarModel s = model;
 
-        // acento (--ac muda na hora, transição de cor .35s)
+        // acento (--ac muda na hora, transicao de cor .35s)
         int target = ACCENT[s.mode];
         if (target != accTo) {
             if (firstRender || reduceMotion) { ac = accFrom = accTo = target; accT.set(1f); }
@@ -394,7 +435,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         boolean sh = s.mode == MODE_TRANSFER || s.mode == MODE_REMOTE;
         if (sh != shimOn) { shimOn = sh; shimT0 = (sh && !reduceMotion) ? now() : -1; }
 
-        // troca de conteúdo: fade-out 90ms -> troca -> fade-in 90ms (só quando a "assinatura" muda)
+        // troca de conteudo: fade-out 90ms -> troca -> fade-in 90ms (so quando a "assinatura" muda)
         long k = contentKey();
         if (k != lastKey) {
             lastKey = k;
@@ -417,7 +458,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     private void put() {
         shown = model.mode;
         if (shown != MODE_MUSIC) tpFocus = -1;
-        if (shown == MODE_VOLUME) volT.set(model.vol / 100f);   // elemento novo: sem transição
+        if (shown == MODE_VOLUME) volT.set(model.vol / 100f);   // elemento novo: sem transicao
         rebuildTexts();
         go(contentT, 1f, 90, 0, CubicBezier.EASE_OUT);
         size();
@@ -430,15 +471,15 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         go(hT, h, 520, 0, CubicBezier.EASE);
     }
 
-    /** patch(): só texto/valores, sem relayout. Tudo que o onDraw lê como String sai daqui. */
+    /** patch(): so texto/valores, sem relayout. Tudo que o onDraw le como String sai daqui. */
     private void patch() {
         final DynamicBarModel s = model;
         volStr = Integer.toString(s.vol) + "%";
         xferStr = Integer.toString(Math.round(s.xfer)) + "%";
         posStr = DynamicBarModel.fmt((int) s.pos);
         go(volT, s.vol / 100f, 140, 0, CubicBezier.EASE);
-        float r = hairKind == 1 ? s.pos / TR[s.track].dur : (hairKind == 2 ? s.xfer / 100f : 0f);
-        if (r < lastR) { hairP.set(r); }             // volta ao zero sem varrer ao contrário
+        float r = hairKind == 1 ? s.pos / s.tracks[s.track].dur : (hairKind == 2 ? s.xfer / 100f : 0f);
+        if (r < lastR) { hairP.set(r); }             // volta ao zero sem varrer ao contrario
         else go(hairP, r, 500, 0, CubicBezier.LINEAR);
         lastR = r;
         go(hairG, (hairKind == 1 && !s.playing) ? 0f : 1f, 300, 0, CubicBezier.EASE_OUT);
@@ -456,20 +497,20 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         switch (s.mode) {
             case MODE_VOLUME: return "Volume " + s.vol + " por cento";
             case MODE_WIFI: return "Wi-Fi conectado, sinal bom";
-            case MODE_WEATHER: return "Clima: 24 graus, parcialmente nublado";
-            case MODE_MUSIC: return (s.playing ? "Tocando: " : "Pausado: ") + TR[s.track].title + ", " + TR[s.track].artist;
-            case MODE_NEWS: return "Notícia " + (s.news + 1) + " de " + NEWS.length + ": " + s.headline();
+            case MODE_WEATHER: return "Clima em " + info.city + ": " + info.temp + ", " + info.weatherDesc;
+            case MODE_MUSIC: return (s.playing ? "Tocando: " : "Pausado: ") + s.tracks[s.track].title + ", " + s.tracks[s.track].artist;
+            case MODE_NEWS: return "Notícia " + (s.news + 1) + " de " + s.newsList.length + ": " + s.headline();
             case MODE_CLOCK: return "Relógio";
-            case MODE_SOURCE: return "Fonte " + SRC[s.src];
+            case MODE_SOURCE: return "Fonte " + s.sources[s.src];
             case MODE_MUTE: return "Mudo ativado";
             case MODE_GAMING: return "Modo jogo ativo";
             case MODE_TRANSFER: return "Transferência em andamento";
-            case MODE_REMOTE: return "Acesso remoto. PIN 4 8 2 9 1 3";
+            case MODE_REMOTE: return "Acesso remoto. PIN " + info.remotePin.replaceAll("\\s+", "").replaceAll("(.)", "$1 ").trim();
             default: return "Sem Wi-Fi";
         }
     }
 
-    // ------------------------------------------------------------------ conteúdo da linha (V.* do app.js)
+    // ------------------------------------------------------------------ conteudo da linha (V.* do app.js)
     private String ellip(String s, TextPaint p, float avail) {
         if (avail <= 0f) return "";
         return TextUtils.ellipsize(s, p, avail, TextUtils.TruncateAt.END).toString();
@@ -503,32 +544,32 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         rev = false; chipKind = CHIP_NONE; chipText = "";
         String title = "", sub = "";
         switch (shown) {
-            case MODE_VOLUME: rIcon = SvgIcons.VOL; title = "Volume"; sub = "Saída · alto-falantes da TV"; chipKind = CHIP_TEXT; chipText = volStr; break;
-            case MODE_WIFI: rIcon = SvgIcons.WIFI; title = "Wi-Fi"; sub = "Casa_5G · conectado"; chipKind = CHIP_BARS; break;
-            case MODE_WEATHER: rIcon = SvgIcons.SUN; title = "São Paulo"; sub = "Parcialmente nublado"; chipKind = CHIP_TEXT; chipText = "24°"; break;
+            case MODE_VOLUME: rIcon = SvgIcons.VOL; title = "Volume"; sub = "Saída · " + info.output.toLowerCase(new Locale("pt", "BR")); chipKind = CHIP_TEXT; chipText = volStr; break;
+            case MODE_WIFI: rIcon = SvgIcons.WIFI; title = "Wi-Fi"; sub = info.ssid + " · conectado"; chipKind = CHIP_BARS; break;
+            case MODE_WEATHER: rIcon = SvgIcons.SUN; title = info.city; sub = info.weatherDesc; chipKind = CHIP_TEXT; chipText = info.temp; break;
             case MODE_MUSIC: {
-                Track t = TR[s.track], n = TR[(s.track + 1) % TR.length];
+                Track t = s.tracks[s.track], n = s.tracks[(s.track + 1) % s.tracks.length];
                 title = t.title; sub = t.artist; nextStr = n.title + " · " + n.artist; durStr = DynamicBarModel.fmt(t.dur);
                 break;
             }
             case MODE_NEWS:
                 rIcon = SvgIcons.NEWS; title = s.headline();
-                sub = "NOTÍCIAS · " + (s.news + 1) + "/" + NEWS.length + (s.fresh ? " · atualizado" : "");
+                sub = "NOTÍCIAS · " + (s.news + 1) + "/" + s.newsList.length + (s.fresh ? " · atualizado" : "");
                 chipKind = CHIP_TEXT; chipText = "OK ›"; rev = true; break;
             case MODE_CLOCK:
                 date.setTime(System.currentTimeMillis());
-                title = weekdayStr = fmtWeek.format(date); sub = dateStr = fmtDay.format(date); break;
-            case MODE_SOURCE: rIcon = SvgIcons.SRC; title = "Fonte"; sub = SRC[s.src]; chipKind = CHIP_TEXT; chipText = "INPUT"; break;
+                title = fmtWeek.format(date); sub = fmtDay.format(date); break;
+            case MODE_SOURCE: rIcon = SvgIcons.SRC; title = "Fonte"; sub = s.sources[s.src]; chipKind = CHIP_TEXT; chipText = "INPUT"; break;
             case MODE_MUTE: rIcon = SvgIcons.MUTE; title = "MUDO"; sub = "Som desativado"; chipKind = CHIP_TEXT; chipText = "OK ativa"; break;
-            case MODE_GAMING: rIcon = SvgIcons.GAME; title = "MODO JOGO"; sub = "Latência mínima ativa"; chipKind = CHIP_TEXT; chipText = "8 ms"; break;
-            case MODE_TRANSFER: rIcon = SvgIcons.XFER; title = "TRANSFERÊNCIA"; sub = "férias_2026.zip"; chipKind = CHIP_TEXT; chipText = xferStr; break;
-            case MODE_REMOTE: rIcon = SvgIcons.LOCK; title = "REMOTO"; sub = "Digite o PIN no celular"; chipKind = CHIP_PIN; chipText = "482 913"; break;
+            case MODE_GAMING: rIcon = SvgIcons.GAME; title = "MODO JOGO"; sub = "Latência mínima ativa"; chipKind = CHIP_TEXT; chipText = info.gameLatency; break;
+            case MODE_TRANSFER: rIcon = SvgIcons.XFER; title = "TRANSFERÊNCIA"; sub = info.xferName; chipKind = CHIP_TEXT; chipText = xferStr; break;
+            case MODE_REMOTE: rIcon = SvgIcons.LOCK; title = "REMOTO"; sub = "Digite o PIN no celular"; chipKind = CHIP_PIN; chipText = info.remotePin; break;
             default: rIcon = SvgIcons.NOWIFI; title = "SEM WI-FI"; sub = "Rede indisponível"; chipKind = CHIP_TEXT; chipText = "Offline"; break;
         }
-        // largura disponível p/ o bloco de texto (usa a largura-alvo da barra)
+        // largura disponivel p/ o bloco de texto (usa a largura-alvo da barra)
         float W = s.expanded ? wOpen : wClosed;
         float x0 = dp(10) + (shown == MODE_CLOCK ? dp(6) + tBig.measureText("00:00") + dp(12)
-                : (shown == MODE_MUSIC ? dp(36) : dp(36)) + dp(12));
+                : dp(36) + dp(12));
         float right = W - dp(14);
         if (chipKind != CHIP_NONE) right -= chipWidth(chipKind, chipText) + dp(12);
         if (shown == MODE_MUSIC) right -= dp(94) + dp(12);
@@ -536,7 +577,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         rTitle = ellip(title, tTitle, avail);
         rSub = ellip(sub, tSub, avail);
 
-        // headline da folha de notícias (quebra em linhas)
+        // headline da folha de noticias (quebra em linhas)
         if (shown == MODE_NEWS) {
             newsLayout = new StaticLayout(s.headline(), tHead, Math.round(wOpen - dp(28) - dp(4)),
                     Layout.Alignment.ALIGN_NORMAL, 1.15f, 0f, false);
@@ -546,7 +587,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     // ------------------------------------------------------------------ desenho
     private void apply(Paint p, Shader sh, Matrix m) { sh.setLocalMatrix(m); p.setShader(sh); }
 
-    /** linear-gradient(<ang>deg) do CSS sobre o retângulo x,y,w,h, para shaders em espaço unitário (0..1 em x). */
+    /** linear-gradient(<ang>deg) do CSS sobre o retangulo x,y,w,h, para shaders em espaco unitario (0..1 em x). */
     private void cssLinear(Matrix m, float dirX, float dirY, float x, float y, float w, float h) {
         final float len = Math.abs(w * dirX) + Math.abs(h * dirY);
         final float dx = dirX * len, dy = dirY * len;
@@ -584,7 +625,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         return a;
     }
 
-    /** Sombra suave = camadas translúcidas empilhadas (nada de BlurMaskFilter no caminho quente). */
+    /** Sombra suave = camadas translucidas empilhadas (nada de BlurMaskFilter no caminho quente). */
     private void soft(Canvas c, float l, float t, float r, float b, float rr, float dx, float dy,
                       float spread, float blur, int rgb, float a, int layers) {
         if (a <= 0.003f) return;
@@ -616,7 +657,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         drawOuterShadows(c, L, T, R, B);
         drawGlass(c, L, T, W, H);
 
-        // folha (não posicionada no CSS: fica abaixo do reflexo/rim)
+        // folha (nao posicionada no CSS: fica abaixo do reflexo/rim)
         final float rowH = rowHeight(shown);
         c.save();
         c.clipRect(barRect);
@@ -705,7 +746,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         c.drawRoundRect(rim, rad - h, rad - h, rimP);
     }
 
-    /** Shimmer: 3 passadas de 2.2s com --ease, só em REMOTO/TRANSFERÊNCIA. */
+    /** Shimmer: 3 passadas de 2.2s com --ease, so em REMOTO/TRANSFERENCIA. */
     private boolean drawShimmer(Canvas c, float L, float T, float W, float H) {
         if (!shimOn || shimT0 < 0) return false;
         final long e = now() - shimT0;
@@ -738,7 +779,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         c.drawRoundRect(tmpR, Math.min(rr, w / 2f), rr, fillP);
     }
 
-    // ------------------------------------------------------------------ helpers de texto/ícone
+    // ------------------------------------------------------------------ helpers de texto/icone
     private float cyOff(Paint p) { return -(p.ascent() + p.descent()) * 0.5f; }
 
     private void txt(Canvas c, String s, float x, float centerY, TextPaint p, int color) {
@@ -798,12 +839,12 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
             right -= cw + dp(12);
         }
 
-        // bloco de texto (2 linhas de 20 + 1 + 14), recortado na área disponível
+        // bloco de texto (2 linhas de 20 + 1 + 14), recortado na area disponivel
         c.save();
         c.clipRect(x, T, Math.max(x, right), T + rowH);
         final float top = midY - dp(17.5f);
         if (rev) {
-            drawSpaced2(c, rSub, x, top + dp(7), tSub, tSub.getTextSize() * 0.06f, acA(1f));
+            drawSpaced2(c, rSub, x, top + dp(7), tSubAcc, tSubAcc.getTextSize() * 0.06f, acA(1f));
             txt(c, rTitle, x, top + dp(14) + dp(1) + dp(10), tTitle, TEXT);
         } else {
             txt(c, rTitle, x, top + dp(10), tTitle, TEXT);
@@ -846,7 +887,10 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         c.restore();
     }
 
+    private float tpLeft, tpMidY;                    // geometria dos botoes (hit-test do toque)
+
     private void drawTransport(Canvas c, float x, float midY) {
+        tpLeft = x; tpMidY = midY;
         final int[] ids = {SvgIcons.PREV, snapPlaying ? SvgIcons.PAUSE : SvgIcons.PLAY, SvgIcons.NEXT};
         for (int i = 0; i < 3; i++) {
             final float cx = x + dp(15) + i * dp(32), cy = midY, r = dp(15);
@@ -874,9 +918,9 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         strokeP.setColor(ga(CARD_LINE));
         c.drawRoundRect(tmpR, h / 2f, h / 2f, strokeP);
         if (chipKind == CHIP_BARS) {
-            drawBars(c, x + dp(12), midY + dp(7), 3, true);
+            drawBars(c, x + dp(12), midY + dp(7), info.wifiBars, true);
         } else if (chipKind == CHIP_PIN) {
-            tPin.setColor(ga(PIN_COLOR));
+            tPin.setColor(ga(TEXT));
             drawSpaced(c, text, x + dp(12), midY + cyOff(tPin), tPin, tPin.getTextSize() * 0.14f);
         } else {
             txt(c, text, x + dp(12), midY, tChip, TEXT);
@@ -931,16 +975,8 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         }
     }
 
-    private static final String[][] WIFI_CELLS = {{"Sinal", "Excelente · −48 dBm"}, {"Velocidade", "312 Mb/s"},
-            {"Endereço IP", "192.168.0.24"}, {"Banda", "5 GHz"}};
-    private static final String[][] CLOCK_CELLS = {{"Próximo alarme", "Amanhã · 07:00"}, {"Fuso horário", "Brasília · GMT−3"}};
-    private static final String[][] GAME_CELLS = {{"Pós-processamento", "Desligado"}, {"Taxa de quadros", "120 Hz · VRR"}};
-    private static final String[][] XFER_CELLS = {{"Velocidade", "18 MB/s"}, {"Restante", "00:42"}};
-    private static final String[][] REMOTE_CELLS = {{"Dispositivo", "Pixel 8 · aguardando"}, {"Expira em", "02:00"}};
-    private static final String[][] NOWIFI_CELLS = {{"Rede", "Casa_5G"}, {"Dica", "Verifique o roteador"}};
-    private static final String[][] FC = {{"Agora", "24°"}, {"15h", "26°"}, {"18h", "22°"}, {"21h", "19°"}};
 
-    private final String[][] srcCells = new String[SRC.length][2];
+    private String[][] srcCells = new String[DEFAULT_SOURCES.length][2];
 
     private void drawSheet(Canvas c, float L, float sheetTop, float W) {
         final float x0 = L + dp(14), iw = W - dp(28), cxm = x0 + iw * 0.5f;
@@ -949,20 +985,21 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
             case MODE_VOLUME: {
                 drawVolumeTrack(c, x0, y);
                 final float cx = x0 + dp(56) + dp(12), cw = iw - dp(68);
-                drawCard(c, cx, y, cw, dp(52), "Saída de áudio", "Alto-falantes da TV", false, SvgIcons.OUT, 0, false);
-                drawCard(c, cx, y + dp(60), cw, dp(49), "Wi-Fi", "Casa_5G", false, -1, 3, false);
+                drawCard(c, cx, y, cw, dp(52), "Saída de áudio", info.output, false, SvgIcons.OUT, 0, false);
+                drawCard(c, cx, y + dp(60), cw, dp(49), "Wi-Fi", info.ssid, false, -1, info.wifiBars, false);
                 drawHint(c, "◀ ▶ ajusta · OK muda o som", cxm, y + dp(109) + dp(10));
                 break;
             }
             case MODE_WIFI:
-                grid(c, x0, y, iw, 2, WIFI_CELLS, -1);
+                grid(c, x0, y, iw, 2, wifiCells, -1);
                 drawHint(c, "▲ recolhe", cxm, y + dp(106) + dp(10));
                 break;
             case MODE_WEATHER: {
-                final float gap = dp(8), cw = (iw - gap * 3) / 4f;
-                for (int i = 0; i < 4; i++)
-                    drawCard(c, x0 + i * (cw + gap), y, cw, dp(74), FC[i][0], FC[i][1], false, SvgIcons.SUN, 0, true);
-                drawHint(c, "Máx 27° · Mín 18° · chuva 10%", cxm, y + dp(74) + dp(10));
+                final int n = Math.max(1, Math.min(4, info.forecast.length));
+                final float gap = dp(8), cw = (iw - gap * (n - 1)) / n;
+                for (int i = 0; i < n; i++)
+                    drawCard(c, x0 + i * (cw + gap), y, cw, dp(74), info.forecast[i][0], info.forecast[i][1], false, SvgIcons.SUN, 0, true);
+                drawHint(c, info.forecastRange, cxm, y + dp(74) + dp(10));
                 break;
             }
             case MODE_MUSIC: {
@@ -988,24 +1025,24 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
                 }
                 break;
             case MODE_CLOCK:
-                grid(c, x0, y, iw, 2, CLOCK_CELLS, -1);
+                grid(c, x0, y, iw, 2, clockCells, -1);
                 break;
             case MODE_SOURCE:
-                for (int i = 0; i < SRC.length; i++) { srcCells[i][0] = i == snapSrc ? "Ativa" : "Entrada"; srcCells[i][1] = SRC[i]; }
+                for (int i = 0; i < srcCells.length; i++) { srcCells[i][0] = i == snapSrc ? "Ativa" : "Entrada"; srcCells[i][1] = model.sources[i]; }
                 grid(c, x0, y, iw, 2, srcCells, snapSrc);
                 drawHint(c, "◀ ▶ troca · OK confirma", cxm, y + dp(106) + dp(10));
                 break;
             case MODE_MUTE:
                 drawHint(c, "OK reativa o som · + / − volume", cxm, y + dp(10));
                 break;
-            case MODE_GAMING: grid(c, x0, y, iw, 2, GAME_CELLS, -1); break;
-            case MODE_TRANSFER: grid(c, x0, y, iw, 2, XFER_CELLS, -1); break;
+            case MODE_GAMING: grid(c, x0, y, iw, 2, gameCells, -1); break;
+            case MODE_TRANSFER: grid(c, x0, y, iw, 2, xferCells, -1); break;
             case MODE_REMOTE:
-                grid(c, x0, y, iw, 2, REMOTE_CELLS, -1);
+                grid(c, x0, y, iw, 2, remoteCells, -1);
                 drawHint(c, "OK cancela", cxm, y + dp(49) + dp(10));
                 break;
             default:
-                grid(c, x0, y, iw, 2, NOWIFI_CELLS, -1);
+                grid(c, x0, y, iw, 2, nowifiCells, -1);
                 drawHint(c, "OK tenta novamente", cxm, y + dp(49) + dp(10));
                 break;
         }
@@ -1136,7 +1173,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
             default: kk = -1;
         }
         if (kk >= 0) {
-            if (tpFocus >= 0 && musicRowShown()) {                 // foco fino nos botões de transporte
+            if (tpFocus >= 0 && musicRowShown()) {                 // foco fino nos botoes de transporte
                 if (kk == K_L) tpMove(-1); else if (kk == K_R) tpMove(1);
             } else act(kk);
             return true;
@@ -1147,23 +1184,12 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
                 if (e.getRepeatCount() == 0) pressStart();
                 return true;
             case KeyEvent.KEYCODE_PLUS: case KeyEvent.KEYCODE_EQUALS: case KeyEvent.KEYCODE_NUMPAD_ADD:
-            case KeyEvent.KEYCODE_VOLUME_UP:                 // volume do controle dirige a barra, nao o sistema
                 vol(model.vol + 5); return true;
             case KeyEvent.KEYCODE_MINUS: case KeyEvent.KEYCODE_NUMPAD_SUBTRACT:
-            case KeyEvent.KEYCODE_VOLUME_DOWN:
                 vol(model.vol - 5); return true;
             case KeyEvent.KEYCODE_TAB:
                 if (!musicRowShown()) return super.onKeyDown(keyCode, e);
                 tpMove(e.isShiftPressed() ? -1 : 1);
-                return true;
-            // [kimi] GAMEPAD-DEMO-01: ombros pedidos pelo dono para circular pelos 12 modos.
-            case KeyEvent.KEYCODE_BUTTON_L1:
-                tpFocus = -1;
-                model.setMode(mod(model.mode - 1, MODE_COUNT));
-                return true;
-            case KeyEvent.KEYCODE_BUTTON_R2:
-                tpFocus = -1;
-                model.setMode(mod(model.mode + 1, MODE_COUNT));
                 return true;
             case KeyEvent.KEYCODE_M:
                 tpFocus = -1;
@@ -1174,6 +1200,47 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
                 if (m >= 0) { tpFocus = -1; model.setMode(m); return true; }
         }
         return super.onKeyDown(keyCode, e);
+    }
+
+    // ------------------------------------------------------------------ toque / mouse (pointer events do protótipo)
+    private int touchBtn = -1;
+    private float touchDownX, touchDownY;
+
+    private int hitTransport(float x, float y) {
+        if (shown != MODE_MUSIC) return -1;
+        for (int i = 0; i < 3; i++) {
+            final float cx = tpLeft + dp(15) + i * dp(32);
+            if (Math.abs(x - cx) <= dp(17) && Math.abs(y - tpMidY) <= dp(22)) return i;
+        }
+        return -1;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                requestFocus();
+                touchDownX = e.getX();
+                touchDownY = e.getY();
+                touchBtn = hitTransport(touchDownX, touchDownY);
+                if (touchBtn < 0) pressStart();
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (e.getX() < 0 || e.getY() < 0 || e.getX() > getWidth() || e.getY() > getHeight()) {
+                    touchBtn = -1;
+                    if (down) { down = false; handler.removeCallbacks(longRun); }
+                    return true;
+                }
+                if (touchBtn >= 0) { final int b = touchBtn; touchBtn = -1; btn(b); }
+                else { tpFocus = -1; pressEnd(); }
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                touchBtn = -1;
+                if (down) { down = false; handler.removeCallbacks(longRun); }
+                return true;
+            default:
+                return super.onTouchEvent(e);
+        }
     }
 
     @Override
@@ -1191,6 +1258,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     // ------------------------------------------------------------------ Listener do modelo
     @Override
     public void onModelChanged(int action) {
+        if (action == A_DATA) { buildCells(); lastKey = Long.MIN_VALUE; }
         render();
         if (action == A_MODE && !reduceMotion) {
             final boolean alert = model.mode == MODE_MUTE || model.mode == MODE_GAMING || model.mode == MODE_TRANSFER

@@ -11,6 +11,7 @@
     <item name="weather_box" type="id" />
     <item name="shortcut_scenes" type="id" />
     <item name="shortcut_settings" type="id" />
+    <item name="shortcut_assistant" type="id" />
     <item name="shortcut_standby" type="id" />
     <item name="shortcut_remote" type="id" />
     <item name="music_card" type="id" />

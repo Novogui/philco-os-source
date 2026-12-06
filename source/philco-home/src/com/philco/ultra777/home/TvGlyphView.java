@@ -12,7 +12,7 @@ final class TvGlyphView extends View {
     static final int PLAY=0, ANTENNA=1, RECEIVER=2, RCA=3, HDMI1=4, HDMI2=5,
             APPS=6, SETTINGS=7, WEATHER=8, WIFI=9, VOLUME=10, SCENE=11,
             BRIGHTNESS=12, BACKLIGHT=13, STANDBY=14, MUSIC=15, GAMING=16, YOUTUBE=17,
-            NEWS=18, MOON=19;
+            NEWS=18, MOON=19, ASSISTANT=20;
     private static final int[] RCA_COLORS={0xFFFFD34F,0xFFE95F5F,0xFF72C987};
     private static final int[] APP_COLORS={0xFFFF625E,0xFFFFC04D,0xFF55D69A,0xFF54B7F2,
             0xFFAA7AF6,0xFFF276BC,0xFF76D6D1,0xFFE6EAFF,0xFF7FE0FF};
@@ -59,6 +59,7 @@ final class TvGlyphView extends View {
             case YOUTUBE: drawYoutube(c,cx,cy,s); break;
             case NEWS: drawNews(c,cx,cy,s); break;
             case MOON: drawMoon(c,cx,cy,s); break;
+            case ASSISTANT: drawSparkle(c,cx,cy,s); break;
         }
         p.setStyle(Paint.Style.FILL);
     }
@@ -516,6 +517,24 @@ final class TvGlyphView extends View {
         path.moveTo(x+s*.15f,y-s*.36f);
         path.cubicTo(x-s*.34f,y-s*.31f,x-s*.39f,y+s*.25f,x+s*.15f,y+s*.36f);
         path.cubicTo(x-s*.12f,y+s*.20f,x-s*.10f,y-s*.19f,x+s*.15f,y-s*.36f);
+        path.close(); c.drawPath(path,p);
+    }
+    // [HOME-BARFOCO-01] Brilho de 4 pontas: marca do assistente.
+    private void drawSparkle(Canvas c,float x,float y,float s) {
+        p.setStyle(Paint.Style.FILL);
+        path.rewind();
+        path.moveTo(x,y-s*.40f);
+        path.quadTo(x+s*.07f,y-s*.07f,x+s*.40f,y);
+        path.quadTo(x+s*.07f,y+s*.07f,x,y+s*.40f);
+        path.quadTo(x-s*.07f,y+s*.07f,x-s*.40f,y);
+        path.quadTo(x-s*.07f,y-s*.07f,x,y-s*.40f);
+        path.close(); c.drawPath(path,p);
+        path.rewind();
+        float dx=x+s*.24f, dy=y-s*.30f, k=s*.11f;
+        path.moveTo(dx,dy-k); path.quadTo(dx+k*.3f,dy-k*.3f,dx+k,dy);
+        path.quadTo(dx+k*.3f,dy+k*.3f,dx,dy+k);
+        path.quadTo(dx-k*.3f,dy+k*.3f,dx-k,dy);
+        path.quadTo(dx-k*.3f,dy-k*.3f,dx,dy-k);
         path.close(); c.drawPath(path,p);
     }
     // Power symbol: soft halo ring, bold arc and rounded stem.

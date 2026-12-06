@@ -60,11 +60,13 @@ class AuroraDynamicBarView extends LinearLayout {
         /** [cfg] Passo do volume (1..5) e liga/desliga do efeito aurora. */
         void onVolumeStepChange();
         void onRgbToggle();
+        /** [HOME-BARFOCO-01] Prompts do assistente (respostas locais da Home). */
+        void onAssistantPrompt(int prompt);
     }
 
     /** [beam] Folhas integradas (submenus) do pill. */
     private static final int SUB_NONE = 0, SUB_VOLUME = 1, SUB_WIFI = 2, SUB_MUSIC = 3, SUB_NEWS = 4,
-            SUB_MODES = 5;
+            SUB_MODES = 5, SUB_ASSISTANT = 6;
 
     /** [dyncfg] Modos de conteudo do centro (espelham a preferencia da Home). */
     public static final int MODE_AUTO = 0, MODE_NEWS = 1, MODE_WEATHER = 2, MODE_SYSTEM = 3,
@@ -1055,6 +1057,9 @@ class AuroraDynamicBarView extends LinearLayout {
 
     boolean isSubmenuOpen() { return openSubmenu != SUB_NONE; }
 
+    /** [HOME-BARFOCO-01] Abre a folha do assistente direto (botão "Assistente" da Home). */
+    public void openAssistant() { openSubmenu(SUB_ASSISTANT); }
+
     /**
      * [beam] Intercepta ◀ ▶ quando a folha de volume está aberta: o ajuste não
      * depende de a linha estar focada (era o bug do dono — a tecla chegava mas
@@ -1132,6 +1137,9 @@ class AuroraDynamicBarView extends LinearLayout {
                 break;
             case SUB_MODES:
                 firstRow = buildModeRows();
+                break;
+            case SUB_ASSISTANT:
+                firstRow = buildAssistantRows();
                 break;
             default:
                 firstRow = buildNewsRows();
@@ -1303,6 +1311,9 @@ class AuroraDynamicBarView extends LinearLayout {
         // [cfg] Efeito aurora com musica (o dono pode desligar).
         View rgb = sheetRow(TvGlyphView.MUSIC, "Borda colorida com música", 0xFF7FD8E8, 27,
                 rgbEnabled ? "ligada" : "desligada");
+        // [HOME-BARFOCO-01] Assistente: respostas locais (hora, clima, fonte).
+        View assistant = sheetRow(TvGlyphView.ASSISTANT, "Assistente", 0xFFB79AFF, 28,
+                "respostas da Home");
 
         addSheetRow(submenuPanel, adjust, false);
         chain(submenuPanel, adjust, mute);
@@ -1314,8 +1325,10 @@ class AuroraDynamicBarView extends LinearLayout {
         chain(submenuPanel, sheet, step);
         addSheetRow(submenuPanel, step, false);
         chain(submenuPanel, step, rgb);
-        addSheetRow(submenuPanel, rgb, true);
-        tailChain(rgb, adjust, volBtn);
+        addSheetRow(submenuPanel, rgb, false);
+        chain(submenuPanel, rgb, assistant);
+        addSheetRow(submenuPanel, assistant, true);
+        tailChain(assistant, adjust, volBtn);
         return adjust;
     }
 
@@ -1398,6 +1411,24 @@ class AuroraDynamicBarView extends LinearLayout {
         return auto;
     }
 
+    /** [HOME-BARFOCO-01] Folha do assistente: respostas locais da Home, sem rede. */
+    private View buildAssistantRows() {
+        View summary = sheetRow(TvGlyphView.SETTINGS, "Resumo do dia", GOLD, 30,
+                "hora · clima · fonte");
+        View hours = sheetRow(TvGlyphView.SETTINGS, "Que horas são?", DIM, 31, null);
+        View weather = sheetRow(TvGlyphView.WEATHER, "Clima agora", 0xFF7FD8E8, 32, null);
+        View source = sheetRow(TvGlyphView.ANTENNA, "O que está na TV?", 0xFFB79AFF, 33, null);
+        addSheetRow(submenuPanel, summary, false);
+        chain(submenuPanel, summary, hours);
+        addSheetRow(submenuPanel, hours, false);
+        chain(submenuPanel, hours, weather);
+        addSheetRow(submenuPanel, weather, false);
+        chain(submenuPanel, weather, source);
+        addSheetRow(submenuPanel, source, true);
+        tailChain(source, summary, centerBtn);
+        return summary;
+    }
+
     private void runSheetAction(int action) {
         if (listener == null) return;
         switch (action) {
@@ -1421,10 +1452,15 @@ class AuroraDynamicBarView extends LinearLayout {
             case 25: listener.onCenterModePick(MODE_SOURCE); break;
             case 26: listener.onVolumeStepChange(); break;
             case 27: listener.onRgbToggle(); break;
+            case 28: openSubmenu(SUB_ASSISTANT); break; // [HOME-BARFOCO-01] Assistente
+            case 30: listener.onAssistantPrompt(0); break; // Resumo do dia
+            case 31: listener.onAssistantPrompt(1); break; // Que horas são?
+            case 32: listener.onAssistantPrompt(2); break; // Clima agora
+            case 33: listener.onAssistantPrompt(3); break; // O que está na TV?
             default: break; // linha informativa
         }
         // Acoes pontais fecham a folha; ciclo de manchete e a folha de modos nao.
-        if (action != 9 && action != 10 && action != 12) closeSubmenu();
+        if (action != 9 && action != 10 && action != 12 && action != 28) closeSubmenu();
     }
 
     private LinearLayout.LayoutParams chainWidth() {

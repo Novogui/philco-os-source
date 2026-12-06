@@ -59,6 +59,7 @@ public final class Overlays {
     private final StringBuilder query = new StringBuilder();
     private final ArrayList<AppEntry> results = new ArrayList<AppEntry>();
     private int keyIndex, resultIndex;
+    private String resultCount = "";                 // cache (evita concatenação por frame)
     private final String[] keys = new String[29];
 
     public Overlays(Host host) {
@@ -224,6 +225,7 @@ public final class Overlays {
             if (q.length() == 0 || a.label.toLowerCase(new Locale("pt", "BR")).contains(q)) results.add(a);
         }
         if (resultIndex >= results.size()) resultIndex = Math.max(0, results.size() - 1);
+        resultCount = results.size() + " app(s)";
     }
 
     private void searchKey(int keyCode, KeyEvent event) {
@@ -298,7 +300,7 @@ public final class Overlays {
 
         label(c, title(), left + 36, top + 52, 28, Theme.TEXT, Theme.BOLD);
         label(c, "\u2190 \u2192 \u2191 \u2193 navegar \u00b7 OK selecionar \u00b7 VOLTAR fechar",
-                left + 36, bottom - 22, 12, Theme.TEXT_FAINT, Theme.REG);
+                left + 36, bottom - 22, 12, Theme.TEXT_MUTED, Theme.REG);
 
         if (current == APPS) drawApps(c);
         else if (current == QUICK) drawQuick(c);
@@ -409,7 +411,7 @@ public final class Overlays {
         c.drawRoundRect(box, 14, 14, fill);
         String shown = query.length() == 0 ? "Digite com as teclas abaixo ou no teclado..." : query.toString();
         label(c, shown, 158, 184, 20, query.length() == 0 ? Theme.TEXT_FAINT : Theme.TEXT, Theme.MED);
-        label(c, results.size() + " app(s)", 1060, 184, 12, Theme.TEXT_MUTED, Theme.REG);
+        label(c, resultCount, 1060, 184, 12, Theme.TEXT_MUTED, Theme.REG);
 
         // Teclado 10 x 3 compacto (deixa mais altura para os resultados).
         for (int i = 0; i < keys.length; i++) {

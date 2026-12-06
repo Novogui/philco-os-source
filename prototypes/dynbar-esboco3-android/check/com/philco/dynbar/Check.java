@@ -57,7 +57,7 @@ public class Check {
         System.out.println("fim da faixa: track=" + m.track + " pos=" + m.pos
                 + " fmt(214)=" + DynamicBarModel.fmt(214) + " fmt(65)=" + DynamicBarModel.fmt(65));
         eq("wrap track", m.track, 1, 0);
-        eq("wrap pos", m.pos, 0, 1e-4);
+        eq("wrap pos", m.pos, 0.3, 1e-3);  // wrap preserva o excedente (revisão 2026-12-04): 213.8+0.5-214
         eq("fmt(214)", "3:34".equals(DynamicBarModel.fmt(214)) ? 1 : 0, 1, 0);
         eq("fmt(65)", "1:05".equals(DynamicBarModel.fmt(65)) ? 1 : 0, 1, 0);
 

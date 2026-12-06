@@ -594,6 +594,53 @@ public class MainActivity extends Activity {
         return shape;
     }
 
+    // ===================== [HOME-BARFOCO-01] Assistente =====================
+
+    /**
+     * Respostas locais do assistente (sem rede): lê o estado que a Home já
+     * possui (relógio, card de clima, fonte Realtek) e responde por toast.
+     * Pronto para receber um motor remoto quando o dono entregar a chave.
+     */
+    private void assistantAnswer(int prompt) {
+        String answer;
+        switch (prompt) {
+            case 0: // Resumo do dia
+                answer = shortTime() + " " + weatherPhrase() + " " + sourcePhrase();
+                break;
+            case 1: answer = shortTime(); break;
+            case 2: answer = weatherPhrase(); break;
+            case 3: answer = sourcePhrase(); break;
+            default: return;
+        }
+        Log.i(TAG, "Assistente: " + answer);
+        toast(answer);
+    }
+
+    private String shortTime() {
+        Calendar now = Calendar.getInstance();
+        String hora = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(now.getTime());
+        String dia = new SimpleDateFormat("EEEE, d 'de' MMMM",
+                new Locale("pt", "BR")).format(now.getTime());
+        return "São " + hora + " de " + dia + ".";
+    }
+
+    private String weatherPhrase() {
+        String temp = temperatureView != null ? temperatureView.getText().toString() : "";
+        String desc = weatherDescriptionView != null ? weatherDescriptionView.getText().toString() : "";
+        String city = cityView != null ? cityView.getText().toString() : "";
+        if (temp.length() == 0 || temp.startsWith("--")) return "Clima ainda não carregado.";
+        return "Em " + city + ": " + temp + ", " + desc + ".";
+    }
+
+    private String sourcePhrase() {
+        int source = -1;
+        try { source = Settings.System.getInt(getContentResolver(), "PlayingSource", -1); }
+        catch (Throwable ignored) { }
+        return source >= 0
+                ? "A TV está em " + sourceLabel(source) + "."
+                : "Fonte da TV indisponível.";
+    }
+
     private View createHome() {
         FrameLayout root = new FrameLayout(this);
         // Root is a plain layout container: if it ever takes focus (it spans the
@@ -683,6 +730,12 @@ public class MainActivity extends Activity {
                             }
                         });
                     }
+                    // [HOME-BARFOCO-01] Assistente: respostas locais da Home.
+                    @Override public void onAssistantPrompt(final int prompt) {
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() { assistantAnswer(prompt); }
+                        });
+                    }
                 });
                 // [hybrid] WRAP_CONTENT: a barra vira pílula de 396 dp e o root passa a medir o
                 // pill (468 quando a folha abre). MATCH_PARENT aqui seguraria 1176 px e
@@ -751,7 +804,9 @@ public class MainActivity extends Activity {
                 right.setOrientation(LinearLayout.VERTICAL);
                 right.setGravity(Gravity.TOP | Gravity.RIGHT);
                 right.setClipChildren(false);
-                LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(dp(392), -2);
+                // [HOME-BARFOCO-01] 392→460: a cápsula ganhou o 4º segmento
+                // (Assistente); com 392 o Standby era comprimido na borda.
+                LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(dp(460), -2);
                 rightParams.topMargin = dp(52);
                 header.addView(right, rightParams);
 
@@ -770,6 +825,18 @@ public class MainActivity extends Activity {
         addActionButton(controls, "Ajustes", TvGlyphView.SETTINGS, 0xFFE6F4F6,
                 R.id.shortcut_settings, new View.OnClickListener() {
                     @Override public void onClick(View v) { showQuickControls(v); }
+                });
+        // [HOME-BARFOCO-01] Assistente em destaque na cápsula: abre a folha da barra.
+        addActionButton(controls, "Assistente", TvGlyphView.ASSISTANT, 0xFFE6F4F6,
+                R.id.shortcut_assistant, new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (auroraDynamicBar != null) {
+                            lastHomeInteraction = SystemClock.elapsedRealtime();
+                            auroraDynamicBar.openAssistant();
+                        } else {
+                            toast("Assistente indisponível.");
+                        }
+                    }
                 });
         addActionButton(controls, "Standby", TvGlyphView.MOON, 0xFFE6F4F6,
                 R.id.shortcut_standby, new View.OnClickListener() {
