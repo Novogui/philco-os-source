@@ -24,8 +24,6 @@ public final class AppEntry {
 
     public ComponentName component() { return new ComponentName(pkg, cls); }
 
-    public String key() { return pkg + "/" + cls; }
-
     private static String ellipsize(String s, int n) {
         if (s == null) return "";
         return s.length() > n ? s.substring(0, n - 1) + "\u2026" : s;

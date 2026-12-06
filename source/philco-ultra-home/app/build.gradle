@@ -14,4 +14,8 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
+    lint {
+        // App sideloaded em TV (nao publicado na Play Store); targetSdk 19 e intencional.
+        disable 'ExpiredTargetSdkVersion'
+    }
 }

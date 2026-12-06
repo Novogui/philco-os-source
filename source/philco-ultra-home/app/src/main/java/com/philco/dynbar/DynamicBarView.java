@@ -319,6 +319,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     }
 
     // ------------------------------------------------------------------ ciclo de vida
+    private boolean active = true;                  // timers ligados (Activity.onResume/onPause)
     private final Runnable tickRun = new Runnable() {
         @Override public void run() { model.tick(0.5f); handler.postDelayed(this, 500); }
     };
@@ -345,9 +346,11 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         // put() e idempotente e garante conteudo visivel no primeiro quadro.
         put();
         focusT.set(isFocused() ? 1f : 0f);
-        handler.postDelayed(tickRun, 500);
-        handler.postDelayed(newsRun, 9000);
-        handler.postDelayed(clockRun, 1000);
+        if (active) {
+            handler.postDelayed(tickRun, 500);
+            handler.postDelayed(newsRun, 9000);
+            handler.postDelayed(clockRun, 1000);
+        }
         if (model.bumpActive) handler.postDelayed(restoreRun, 2000);
     }
 
@@ -360,10 +363,34 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         super.onDetachedFromWindow();
     }
 
+    /** Liga/desliga os timers da barra (chamado em Activity.onResume/onPause). */
+    public void setActive(boolean on) {
+        if (on == active) return;
+        active = on;
+        handler.removeCallbacks(tickRun);
+        handler.removeCallbacks(newsRun);
+        handler.removeCallbacks(clockRun);
+        if (on) {
+            handler.postDelayed(tickRun, 500);
+            handler.postDelayed(newsRun, 9000);
+            handler.postDelayed(clockRun, 1000);
+        }
+    }
+
     @Override protected void onFocusChanged(boolean gained, int direction, Rect prev) {
         super.onFocusChanged(gained, direction, prev);
         go(focusT, gained ? 1f : 0f, 350, 0, CubicBezier.EASE_OUT);
         invalidate();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (!hasWindowFocus) {          // B1: evita OK "preso" se o key-up se perdeu
+            down = false;
+            longFired = false;
+            touchBtn = -1;
+            handler.removeCallbacks(longRun);
+        }
     }
 
     // ------------------------------------------------------------------ tamanho

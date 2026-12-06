@@ -37,7 +37,8 @@ public final class AppCatalog {
         pinned.clear();
         PackageManager pm = context.getPackageManager();
         LinkedHashMap<String, AppEntry> byPkg = new LinkedHashMap<String, AppEntry>();
-        String[] cats = {Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER};
+        // LEANBACK_LAUNCHER existe como constante apenas a partir da API 21; literal evita lint NewApi em minSdk 19.
+        String[] cats = {"android.intent.category.LEANBACK_LAUNCHER", Intent.CATEGORY_LAUNCHER};
         for (String cat : cats) {
             Intent query = new Intent(Intent.ACTION_MAIN);
             query.addCategory(cat);
@@ -75,7 +76,7 @@ public final class AppCatalog {
         Set<String> saved = prefs.getStringSet(PREF_PINS, new HashSet<String>());
         for (String key : saved) {
             for (AppEntry a : apps) {
-                if (key.equals(a.key()) && pinned.size() < MAX_PINS) pinned.add(a);
+                if (key.equals(a.key) && pinned.size() < MAX_PINS) pinned.add(a);
             }
         }
         if (pinned.isEmpty()) {
@@ -87,14 +88,14 @@ public final class AppCatalog {
     }
 
     public boolean isPinned(AppEntry entry) {
-        for (AppEntry p : pinned) if (p.key().equals(entry.key())) return true;
+        for (AppEntry p : pinned) if (p.key.equals(entry.key)) return true;
         return false;
     }
 
     /** @return false quando a Home ja tem o maximo de fixados. */
     public boolean togglePin(AppEntry entry) {
         for (int i = 0; i < pinned.size(); i++) {
-            if (pinned.get(i).key().equals(entry.key())) {
+            if (pinned.get(i).key.equals(entry.key)) {
                 pinned.remove(i);
                 return true;
             }
@@ -106,7 +107,7 @@ public final class AppCatalog {
 
     public void savePins(SharedPreferences prefs) {
         Set<String> keys = new HashSet<String>();
-        for (AppEntry a : pinned) keys.add(a.key());
+        for (AppEntry a : pinned) keys.add(a.key);
         prefs.edit().putStringSet(PREF_PINS, keys).apply();
     }
 }

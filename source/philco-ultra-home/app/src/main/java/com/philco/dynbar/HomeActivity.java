@@ -74,12 +74,12 @@ public final class HomeActivity extends Activity
 
         overlays = new Overlays(this);
         home = new HomeSurface(this, this);
-        home.setId(0x771001);
+        home.setId(View.generateViewId());
         home.setOverlays(overlays);
         root.addView(home, new FrameLayout.LayoutParams(-1, -1));
 
         bar = new DynamicBarView(this);
-        bar.setId(0x771002);
+        bar.setId(View.generateViewId());
         bar.setNextFocusDownId(home.getId());
         home.setNextFocusUpId(bar.getId());
         bar.setFocusable(true);
@@ -104,6 +104,17 @@ public final class HomeActivity extends Activity
         syncBarInfo();
         home.requestFocus();
         Log.i(TAG, "Home pronta: apps=" + catalog.apps.size() + " fixados=" + catalog.pinned.size());
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        syncBarInfo();
+        if (bar != null) bar.setActive(true);
+    }
+
+    @Override protected void onPause() {
+        if (bar != null) bar.setActive(false);
+        super.onPause();
     }
 
     // ------------------------------------------------------------ HomeSurface
