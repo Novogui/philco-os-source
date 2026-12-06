@@ -1,3 +1,69 @@
+# DYNBAR-HOME-02 — nova Home vira a unica HOME da TV + pilula abre com rotulo (Buffy, 05/12 21:36)
+
+## Current state
+- `com.philco.dynbar` (fonte `source/philco-ultra-home/`) e **agora a unica atividade HOME** do aparelho: tecla HOME cai direto nela, **sem `ResolverActivity`**.
+- Desabilitados (reversivel): `com.philco.ultra777.home` (Home antiga, barra Aurora) e `com.haiersoft.launcherproject2995hk` (launcher de fabrica, `/system/app/LancherProject2995.apk`, PERSISTENT).
+- Reverter: `adb shell pm enable com.philco.ultra777.home` e `adb shell pm enable com.haiersoft.launcherproject2995hk`.
+- APK instalado: 69.xxx B, SHA-256 `4c969144e0fb2e0e16a42d18ea9829f2f50995521678187d122e9436e322cc49`, `versionCode=13`, `versionName=2.0-ultra-home`.
+- Nada commitado; `source/philco-ultra-home/` segue untracked.
+
+## Completed work — pilula sem rotulo no primeiro quadro
+- **Sintoma**: ao abrir o app (cold start), a pilula da Dynamic Bar aparecia como caixa vazia; o texto so surgia depois da primeira tecla.
+- **Causa raiz** (medida com log temporario em `onDraw`/`render`/`put`): `HomeActivity.syncBarInfo()` dispara `A_DATA` duas vezes antes da janela anexar; cada `render()` inicia o fade-out (`contentT -> 0`) e agenda `put()` via `handler` para 90 ms depois. O `onAttachedToWindow()` chama `handler.removeCallbacksAndMessages(null)` e **mata esse swap**; `contentT` ficava 0 para sempre, e `onDraw` pulava a linha (`if (curA > 0.003f) drawRow(...)`).
+- **Correcao** (`DynamicBarView.onAttachedToWindow`): depois do `removeCallbacks`, chamar `put()` (idempotente) para republicar o conteudo. Sem mudanca de layout/estilo; logs temporarios removidos.
+
+## Tests executed / Results
+| Passo | Captura | Resultado |
+|---|---|---|
+| Cold start (antes) | `ui-drive-20261205/112-wall-base.png` | pilula **0** pixels claros |
+| Cold start (depois) | `ultra-home-bar/07-home-default.png` | relogio + "sabado / 5 de dezembro" visiveis |
+| HOME repetido | `ultra-home-bar/07..` | `mCurrentFocus=com.philco.dynbar/.HomeActivity`, **sem resolver** |
+| Barra focada (`↑`, `→`) | `ultra-home-bar/08-bar-modo.png` | modo "Fonte · HDMI 2 · AV" com anel dourado |
+| `↓` sai da barra | `ultra-home-bar/09-bar-down.png` | pilula volta a aba "Inicio" |
+- `logcat`: 0 `FATAL EXCEPTION`/`ANR in`; processo vivo.
+
+## Risks
+- Desabilitar o launcher de fabrica e reversivel, mas ele e PERSISTENT de `/system`: se a familia quiser o comportamento de fabrica, rode o `pm enable` acima.
+- `com.tsb.tv` (middleware Realtek) **nao foi tocado**.
+
+## Next exact action
+- Dono: validar no controle a Home nova no dia a dia; quando ordenar, commit de `source/philco-ultra-home/`.
+
+# DYNBAR-HOME-02 — Polimento dos overlays (grade de apps, busca, painel rápido) (AGY, 05/12 21:5x)
+
+## Current state
+- dynbar (com.philco.dynbar) é a HOME única da TV (Haier + philco-home desabilitados). Home cai direto no dynbar.
+- 3 correções visuais aplicadas em `ui/Overlays.java`, build+install Success, 0 FATAL:
+  1. **Grade de apps** esparsa → colunas adaptam ao nº de apps (`appsCols()`), tiles grandes centralizados; navegação ↑↓ usa `appsCols()`.
+  2. **Busca**: teclado compacto + cards de resultado maiores/elevados (só layout).
+  3. **Painel rápido**: barras de progresso de Volume e Brilho.
+- `wall`/`power` já OK (vision). APK assinado `9c55ce85…` instalado.
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/Overlays.java` (+ backup `.bak-appsgrid-20261205`).
+- `docs/RESPOSTAS_AGENTES.md` (post DYNBAR-HOME-02).
+
+## Tests executed
+- `build-install.sh` (gradle assembleDebug + apksigner v1 + adb install) → Success em 3 builds (hash final `9c55ce85…`).
+- `vision` confirmou cada overlay (apps2/search2/quick2) sem sobreposição/corte; Dynamic Bar (bar-01..05) legível; troca de wallpaper (wall-before/sunset/restored) funciona e reverte; navegação D-pad (nav-1..5) com foco sempre visível; abrir app (launch-2 Definições abriu, launch-3 voltou à home); 15 ciclos abre/fecha → 0 FATAL/ANR, PSS 16.9 MB.
+
+## Results
+- Overlays legíveis e bem distribuídos; Dynamic Bar e wallpaper validados; home estável e pronta para uso diário.
+
+## Problems found
+- (nenhum novo)
+
+## Risks
+- Launchers antigos disabled-user (reverter com pm enable).
+
+## Next owner
+- AGY.
+
+## Next exact action
+- Dono usar a nova Home no dia a dia (controle) e aprovar; se algo a ajustar, iterar em `ui/Overlays.java`/`HomeSurface.java` com build-install.sh.
+
+---
+
 # DYNBAR-HOME-01 — dynbar (com.philco.dynbar) buildado, instalado e VISUALLY_CONFIRMED como novo home (AGY, 05/12 21:05)
 
 ## Current state

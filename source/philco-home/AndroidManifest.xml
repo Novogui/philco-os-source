@@ -47,6 +47,19 @@
             android:exported="false" />
 
         <activity android:name=".media.MusicActivity" android:exported="false" />
+        <!-- [IME-QWERTY-01] Teclado do sistema PhilcoOS (substitui o LatinIME na TV). -->
+        <service
+            android:name=".ime.PhilcoQwertyIme"
+            android:exported="true"
+            android:label="Teclado Philco QWERTY"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
 
         <!-- Shell-only one-shot Realtek tuning; the app UI exposes no tuning menu. -->
         <receiver

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [IME-QWERTY-01] Declaração do método de entrada do teclado PhilcoOS. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android" />
