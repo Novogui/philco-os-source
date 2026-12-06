@@ -29,7 +29,10 @@
         </activity>
 
         <!-- [IME-PORT-01] Teclado Philco QWERTY agora mora na home nova. -->
-        <service android:name=".ime.PhilcoQwertyIme" android:exported="true" android:label="Teclado Philco QWERTY" android:permission="android.permission.BIND_INPUT_METHOD">
+        <!-- [IME-PROCESS-01] Processo próprio: sobrevive a morte LMK do processo principal
+             (matar a Home não mata o teclado; o revert do default só ocorre em force-stop,
+             que desabilita os componentes do pacote — ver caixa 02:05). -->
+        <service android:name=".ime.PhilcoQwertyIme" android:process=":ime" android:exported="true" android:label="Teclado Philco QWERTY" android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
             </intent-filter>

@@ -22,6 +22,7 @@ public final class Actions {
     public static final int OPEN_POWER = 53;
     public static final int OPEN_SEARCH = 54;
     public static final int OPEN_MUSIC = 55;
+    public static final int TOGGLE_REMOTE = 56;
 
     private Actions() { }
 }

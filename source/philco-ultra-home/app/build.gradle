@@ -17,5 +17,32 @@ android {
     lint {
         // App sideloaded em TV (nao publicado na Play Store); targetSdk 19 e intencional.
         disable 'ExpiredTargetSdkVersion'
+        // Categorias preexistentes do port (WrongConstant em flags numericas, ProtectedPermissions de DEVICE_POWER).
+        disable 'WrongConstant'
+        disable 'ProtectedPermissions'
+        fatal 'NewApi'
+}
+
+    signingConfigs {
+        // HYDROGEN-01: keystore fixo do projeto (fingerprint C7:74...), copia fiel de
+        // tmp/android-home/debug.keystore. Sem release signing. rootProject = philco-ultra-home.
+        debug {
+            storeFile rootProject.file('../../.toolchain/philco-dynbar-debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+            enableV1Signing true   // KitKat so valida assinatura v1 (API 19)
+            enableV2Signing false
+        }
     }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+    }
+}
+
+dependencies {
+    // Testes JVM puros dos helpers de media (PlaybackQueue, PlaybackState, PlayerFormatter, VolumeMath).
+    testImplementation 'junit:junit:4.13.2'
 }

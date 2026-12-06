@@ -15,7 +15,7 @@ import java.util.Locale;
  */
 public final class Overlays {
 
-    public static final int NONE = 0, APPS = 1, QUICK = 2, WALL = 3, POWER = 4, SEARCH = 5;
+    public static final int NONE = 0, APPS = 1, QUICK = 2, WALL = 3, POWER = 4, SEARCH = 5, PREFS = 6;
 
     public interface Host {
         ArrayList<AppEntry> apps();
@@ -32,6 +32,15 @@ public final class Overlays {
         void previewWallpaper(int index);
         void commitWallpaper(int index);
         void openSettings();
+        boolean remoteActive();
+        void toggleRemote();
+        int volumeStep();
+        void setVolumeStep(int step);
+        boolean reduceMotion();
+        void setReduceMotion(boolean on);
+        int idleMinutes();
+        void setIdleMinutes(int minutes);
+        void openDiagnostics();
         void closeOverlay();
         void toast(String message);
     }
@@ -40,7 +49,8 @@ public final class Overlays {
     private static final int RESULT_COLS = 6;
     private static final String[] WALL_NAMES = {"Aurora", "P\u00f4r do sol", "Oceano", "Floresta", "Grafite"};
     private static final String[] QUICK_ROWS = {"Volume do sistema", "Mudo", "Brilho da tela",
-            "Papel de parede", "Configura\u00e7\u00f5es do Android", "Sobre o PhilcoOS"};
+            "Papel de parede", "Central Remota", "Prefer\u00eancias", "Diagn\u00f3stico",
+            "Configura\u00e7\u00f5es do Android", "Sobre o PhilcoOS"};
     private static final String[] POWER_ROWS = {"Tela em espera", "Reiniciar TV", "Desligar TV", "Cancelar"};
 
     private final Host host;
@@ -111,17 +121,27 @@ public final class Overlays {
             host.closeOverlay();
             return true;
         }
+        if (current == APPS && keyCode == KeyEvent.KEYCODE_MENU) {
+            togglePinFocused();
+            return true;
+        }
         int count = count();
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-            if (current == QUICK && index == 0) host.nudgeVolume(-1);
+            if (current == QUICK && index == 0) host.nudgeVolume(-host.volumeStep());
             else if (current == QUICK && index == 2) host.nudgeBrightness(-0.05f);
+            else if (current == PREFS && index == 0) cycleVolumeStep(-1);
+            else if (current == PREFS && index == 1) host.setReduceMotion(!host.reduceMotion());
+            else if (current == PREFS && index == 4) cycleIdleMinutes(-1);
             else index = wrap(index - 1, count);
             if (current == WALL) host.previewWallpaper(index);
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            if (current == QUICK && index == 0) host.nudgeVolume(1);
+            if (current == QUICK && index == 0) host.nudgeVolume(host.volumeStep());
             else if (current == QUICK && index == 2) host.nudgeBrightness(0.05f);
+            else if (current == PREFS && index == 0) cycleVolumeStep(1);
+            else if (current == PREFS && index == 1) host.setReduceMotion(!host.reduceMotion());
+            else if (current == PREFS && index == 4) cycleIdleMinutes(1);
             else index = wrap(index + 1, count);
             if (current == WALL) host.previewWallpaper(index);
             return true;
@@ -161,6 +181,7 @@ public final class Overlays {
         if (current == APPS) return Math.max(1, host.apps().size());
         if (current == WALL) return WALL_NAMES.length;
         if (current == QUICK) return QUICK_ROWS.length;
+        if (current == PREFS) return 5;
         return POWER_ROWS.length;
     }
 
@@ -181,16 +202,23 @@ public final class Overlays {
         return v < 0 ? v + count : v;
     }
 
+    private void togglePinFocused() {
+        ArrayList<AppEntry> list = host.apps();
+        if (list.isEmpty()) return;
+        AppEntry entry = list.get(Math.min(index, list.size() - 1));
+        // O Host persiste, reconstrui a grade e mostra o toast do resultado.
+        // Se nao mudou (limite de fixados), avisa aqui.
+        if (!host.togglePin(entry)) {
+            host.toast("A Home comporta at\u00e9 " + AppCatalog.MAX_PINS + " apps fixados.");
+        }
+    }
+
     private void activate() {
         if (current == APPS) {
             ArrayList<AppEntry> list = host.apps();
             if (list.isEmpty()) return;
             AppEntry entry = list.get(Math.min(index, list.size() - 1));
-            if (host.togglePin(entry)) {
-                host.toast("Favoritos atualizados");
-            } else {
-                host.toast("A Home comporta at\u00e9 " + AppCatalog.MAX_PINS + " apps fixados.");
-            }
+            host.launch(entry);
             return;
         }
         if (current == WALL) {
@@ -200,12 +228,23 @@ public final class Overlays {
             return;
         }
         if (current == QUICK) {
-            if (index == 0) host.nudgeVolume(1);
+            if (index == 0) host.nudgeVolume(host.volumeStep());
             else if (index == 1) host.toggleMute();
             else if (index == 2) host.nudgeBrightness(0.1f);
             else if (index == 3) open(WALL);
-            else if (index == 4) host.openSettings();
+            else if (index == 4) host.toggleRemote();
+            else if (index == 5) open(PREFS);
+            else if (index == 6) host.openDiagnostics();
+            else if (index == 7) host.openSettings();
             else host.toast("PhilcoOS ULTRA 777 \u00b7 Home nativa \u00b7 API 19");
+            return;
+        }
+        if (current == PREFS) {
+            if (index == 0) cycleVolumeStep(1);
+            else if (index == 1) host.setReduceMotion(!host.reduceMotion());
+            else if (index == 2) open(WALL);
+            else if (index == 3) host.openDiagnostics();
+            else cycleIdleMinutes(1);
             return;
         }
         if (current == POWER) {
@@ -300,11 +339,15 @@ public final class Overlays {
         c.drawRoundRect(box, 26, 26, line);
 
         label(c, title(), left + 36, top + 52, 28, Theme.TEXT, Theme.BOLD);
-        label(c, "\u2190 \u2192 \u2191 \u2193 navegar \u00b7 OK selecionar \u00b7 VOLTAR fechar",
+        boolean inApps = current == APPS;
+        label(c, inApps
+                        ? "\u2190 \u2192 \u2191 \u2193 navegar \u00b7 OK abre \u00b7 MENU fixa \u00b7 VOLTAR fechar"
+                        : "\u2190 \u2192 \u2191 \u2193 navegar \u00b7 OK selecionar \u00b7 VOLTAR fechar",
                 left + 36, bottom - 22, 12, Theme.TEXT_MUTED, Theme.REG);
 
         if (current == APPS) drawApps(c);
         else if (current == QUICK) drawQuick(c);
+        else if (current == PREFS) drawPrefs(c);
         else if (current == WALL) drawWalls(c, left, top);
         else if (current == SEARCH) drawSearch(c);
         else drawPower(c, left, top);
@@ -313,6 +356,7 @@ public final class Overlays {
     private String title() {
         if (current == APPS) return "Aplicativos";
         if (current == QUICK) return "Painel r\u00e1pido";
+        if (current == PREFS) return "Prefer\u00eancias";
         if (current == WALL) return "Papel de parede";
         if (current == SEARCH) return "Buscar aplicativos";
         return "Energia";
@@ -342,7 +386,7 @@ public final class Overlays {
                         (int) (x + (tileW + ic) / 2f), (int) (y + 16 + ic));
                 a.icon.draw(c);
             }
-            String sub = host.isPinned(a) ? "FIXADO" : "OK fixa/desafixa";
+            String sub = host.isPinned(a) ? "FIXADO" : "MENU fixa/desafixa";
             float tw = measureText(a.shortLabel, 15, Theme.MED);
             label(c, a.shortLabel, x + (tileW - tw) / 2f, y + tileH - 34, 15, Theme.TEXT, Theme.MED);
             float sw = measureText(sub, 11, Theme.REG);
@@ -353,25 +397,58 @@ public final class Overlays {
 
     private void drawQuick(Canvas c) {
         for (int i = 0; i < QUICK_ROWS.length; i++) {
-            float y = 168 + i * 66;
+            float y = 150 + i * 50;
             boolean focused = i == index;
-            tile(c, 136, y, 908, 52, focused);
-            label(c, QUICK_ROWS[i], 164, y + 34, 17, Theme.TEXT, Theme.MED);
+            tile(c, 136, y, 908, 42, focused);
+            label(c, QUICK_ROWS[i], 164, y + 28, 15, Theme.TEXT, Theme.MED);
             if (i == 0 || i == 2) {
-                float pct = (i == 0 ? host.volumePercent() : Math.round(host.brightness() * 100)) / 100f;
-                float bx = 520, bw = 440, by = y + 20, bh = 12;
+                int pctVal = i == 0 ? host.volumePercent() : Math.round(host.brightness() * 100);
+                float pct = pctVal / 100f;
+                float bx = 520, bw = 440, by = y + 17, bh = 8;
                 box.set(bx, by, bx + bw, by + bh);
                 fill.setColor(0x22FFFFFF);
                 c.drawRoundRect(box, bh / 2f, bh / 2f, fill);
                 box.set(bx, by, bx + bw * pct, by + bh);
                 fill.setColor(Theme.ACCENT);
                 c.drawRoundRect(box, bh / 2f, bh / 2f, fill);
-                label(c, (i == 0 ? host.volumePercent() : Math.round(host.brightness() * 100)) + "%",
-                        1000, y + 34, 16, Theme.ACCENT, Theme.BOLD);
+                label(c, pctVal + "%", 1000, y + 28, 14, Theme.ACCENT, Theme.BOLD);
             } else if (i == 1) {
-                label(c, host.isMuted() ? "mudo" : "som ativo", 970, y + 34, 14, Theme.TEXT_MUTED, Theme.REG);
+                label(c, host.isMuted() ? "mudo" : "som ativo", 970, y + 28, 13, Theme.TEXT_MUTED, Theme.REG);
+            } else if (i == 4) {
+                label(c, host.remoteActive() ? "ativa" : "desligada", 970, y + 28, 13,
+                        host.remoteActive() ? Theme.ACCENT : Theme.TEXT_MUTED, Theme.REG);
             }
         }
+    }
+
+    private void drawPrefs(Canvas c) {
+        String[] labels = {"Passo de volume", "Anima\u00e7\u00f5es", "Papel de parede", "Diagn\u00f3stico", "Repouso"};
+        String[] values = {host.volumeStep() + " n\u00edvel(is)", host.reduceMotion() ? "desligadas" : "ligadas",
+                "abrir", "abrir", host.idleMinutes() == 0 ? "desligado" : host.idleMinutes() + " min"};
+        for (int i = 0; i < labels.length; i++) {
+            float y = 160 + i * 70;
+            boolean focused = i == index;
+            tile(c, 136, y, 908, 56, focused);
+            label(c, labels[i], 164, y + 36, 18, Theme.TEXT, Theme.MED);
+            label(c, values[i], 920, y + 36, 15, Theme.ACCENT, Theme.BOLD);
+        }
+        label(c, "\u2190 \u2192 altera \u00b7 OK abre/aplica", 600, 540, 12, Theme.TEXT_FAINT, Theme.REG);
+    }
+
+    private void cycleVolumeStep(int dir) {
+        int step = host.volumeStep();
+        if (dir > 0) step = step >= 3 ? 1 : step + 1;
+        else step = step <= 1 ? 3 : step - 1;
+        host.setVolumeStep(step);
+    }
+
+    private void cycleIdleMinutes(int dir) {
+        int[] values = {0, 5, 10, 15};
+        int current = host.idleMinutes();
+        int at = 0;
+        for (int i = 0; i < values.length; i++) if (values[i] == current) at = i;
+        at = (at + (dir > 0 ? 1 : values.length - 1)) % values.length;
+        host.setIdleMinutes(values[at]);
     }
 
     private void drawWalls(Canvas c, float left, float top) {

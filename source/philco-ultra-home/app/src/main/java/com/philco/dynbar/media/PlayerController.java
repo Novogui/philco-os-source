@@ -25,5 +25,7 @@ public final class PlayerController {
     public boolean skipNext() { return service != null && service.skipNext(); }
     public boolean skipPrevious() { return service != null && service.skipPrevious(); }
     public void seekTo(int ms){if(service!=null)service.seekTo(ms);} public PlaybackState getState(){return service==null?PlayerStateRepository.get().getState():service.getState();}
+    public java.util.List<Track> queueSnapshot() { return service == null ? java.util.Collections.<Track>emptyList() : service.queueSnapshot(); }
+    public int currentQueueIndex() { return service == null ? -1 : service.currentQueueIndex(); }
     public void unbind(ServiceConnection c){if(bound){context.unbindService(c);bound=false;}service=null;}
 }

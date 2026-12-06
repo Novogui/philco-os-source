@@ -13,6 +13,10 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.content.ComponentName;
+import android.content.ServiceConnection;
+import android.os.Handler;
+import android.os.IBinder;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.Toast;
@@ -20,14 +24,22 @@ import android.widget.Toast;
 import com.philco.dynbar.ui.Actions;
 import com.philco.dynbar.ui.AppCatalog;
 import com.philco.dynbar.ui.AppEntry;
+import com.philco.dynbar.ui.DiagnosticsPanel;
 import com.philco.dynbar.ui.HomeItem;
+import com.philco.dynbar.ui.IdleView;
 import com.philco.dynbar.ui.HomeSurface;
 import com.philco.dynbar.ui.Overlays;
 import com.philco.dynbar.media.MusicActivity;
 import com.philco.dynbar.media.MusicPlaybackService;
+import com.philco.dynbar.media.PlaybackState;
+import com.philco.dynbar.media.PlayerController;
+import com.philco.dynbar.media.PlayerStateRepository;
 import com.philco.dynbar.remote.RemoteCommandService;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * PhilcoOS ULTRA 777 — Home nativa para Android 4.4.2 (API 19).
@@ -52,13 +64,31 @@ public final class HomeActivity extends Activity
 
     private HomeSurface home;
     private DynamicBarView bar;
+    private IdleView idleView;
     private Overlays overlays;
     private final AppCatalog catalog = new AppCatalog();
     private AudioManager audio;
     private SharedPreferences prefs;
 
+    private PlayerController playerController;
+    private ServiceConnection musicConnection;
+    private boolean streamMuted = false;   // fonte da verdade p/ mute (setStreamMute nao e legivel na API 19)
+    // musicBound removido (simplificacao: bind() e fire-and-forget)
+    private final Handler musicHandler = new Handler();
+    private PlayerStateRepository.Observer musicObserver;
+    private boolean syncingPlayback;
+    private int lastMusicTrack;
+
     private float brightness = 0.8f;
     private int wallpaper;
+    private int volumeStep = 1;
+    private boolean reduceMotion;
+    private int idleMinutes = 5;
+    private boolean idleVisible;
+    private final SimpleDateFormat idleClockFormat =
+            new SimpleDateFormat("HH:mm", new Locale("pt", "BR"));
+    private final SimpleDateFormat idleDateFormat =
+            new SimpleDateFormat("EEEE, d 'de' MMMM", new Locale("pt", "BR"));
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -69,10 +99,42 @@ public final class HomeActivity extends Activity
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         brightness = clampBrightness(prefs.getFloat("brightness", 0.8f));
         wallpaper = prefs.getInt("wallpaper", 0);
+        volumeStep = Math.max(1, Math.min(3, prefs.getInt("volume_step", 1)));
+        reduceMotion = prefs.getBoolean("reduce_motion", false);
+        idleMinutes = Math.max(0, prefs.getInt("idle_minutes", 5));
         applyBrightness(false);
         catalog.load(this, prefs);
         try { startService(new Intent(this, MusicPlaybackService.class)); } catch (Throwable ignored) { }
-        try { startService(new Intent(this, RemoteCommandService.class)); } catch (Throwable ignored) { }
+        // Central Remota e opt-in: nao abre HTTP 8766 no boot sem o dono pedir.
+
+        // Mini-player da Dynamic Bar: bind ao servico real e sincroniza com PlayerStateRepository.
+        playerController = new PlayerController(this);
+        musicConnection = new ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+                if (playerController != null) playerController.attach(binder);
+                updatePlaybackState(PlayerStateRepository.get().getState());
+                musicHandler.post(playbackProgressTick);
+            }
+            @Override public void onServiceDisconnected(ComponentName name) {
+                musicHandler.removeCallbacks(playbackProgressTick);
+            }
+        };
+        try { playerController.bind(musicConnection); } catch (Throwable ignored) { }
+        musicObserver = new PlayerStateRepository.Observer() {
+            @Override public void onStateChanged(PlaybackState state) {
+                musicHandler.post(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing() || isDestroyed()) return;
+                        updatePlaybackState(state);
+                        if (state != null && state.status == PlaybackState.Status.PLAYING) {
+                            musicHandler.removeCallbacks(playbackProgressTick);
+                            musicHandler.post(playbackProgressTick);
+                        }
+                    }
+                });
+            }
+        };
+        PlayerStateRepository.get().addObserver(musicObserver);
 
         final FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(6, 7, 11));
@@ -89,6 +151,7 @@ public final class HomeActivity extends Activity
         home.setNextFocusUpId(bar.getId());
         bar.setFocusable(true);
         bar.setFocusableInTouchMode(true);
+        bar.setReduceMotion(reduceMotion);
         bar.setOnBarChangeListener(this);
         bar.setOnKeyListener(new View.OnKeyListener() {
             @Override public boolean onKey(View v, int keyCode, KeyEvent event) {
@@ -105,9 +168,16 @@ public final class HomeActivity extends Activity
         barParams.topMargin = dp(4);
         root.addView(bar, barParams);
 
+        idleView = new IdleView(this);
+        idleView.setVisibility(View.GONE);
+        root.addView(idleView, new FrameLayout.LayoutParams(-1, -1));
+
         setContentView(root);
         syncBarInfo();
+        updateIdleContent();
         home.requestFocus();
+        resetIdleTimer();
+        musicHandler.postDelayed(infoRefresh, 1500L);
         Log.i(TAG, "Home pronta: apps=" + catalog.apps.size() + " fixados=" + catalog.pinned.size());
     }
 
@@ -115,11 +185,28 @@ public final class HomeActivity extends Activity
         super.onResume();
         syncBarInfo();
         if (bar != null) bar.setActive(true);
+        musicHandler.removeCallbacks(playbackProgressTick);
+        musicHandler.post(playbackProgressTick);
+        resetIdleTimer();
     }
 
     @Override protected void onPause() {
         if (bar != null) bar.setActive(false);
+        if (idleVisible) hideIdle();
+        musicHandler.removeCallbacks(playbackProgressTick);
+        musicHandler.removeCallbacks(idleRunnable);
         super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        musicHandler.removeCallbacks(playbackProgressTick);
+        musicHandler.removeCallbacks(infoRefresh);
+        musicHandler.removeCallbacks(idleRunnable);
+        if (musicObserver != null) PlayerStateRepository.get().removeObserver(musicObserver);
+        if (playerController != null && musicConnection != null) {
+            try { playerController.unbind(musicConnection); } catch (Throwable ignored) { }
+        }
+        super.onDestroy();
     }
 
     // ------------------------------------------------------------ HomeSurface
@@ -140,7 +227,10 @@ public final class HomeActivity extends Activity
                 openSettings();
                 return true;
             case Actions.INPUT_SWITCH:
-                toast(item.label + ": a comuta\u00e7\u00e3o real depende do TvManager da ROM.");
+                if (TvInputController.switchTo(this, item.payload)) {
+                    home.setActiveInput(item.payload);
+                    syncBarInfo();
+                }
                 return true;
             case Actions.APP_OPEN:
                 if (item.payload >= 0 && item.payload < catalog.pinned.size()) {
@@ -156,6 +246,9 @@ public final class HomeActivity extends Activity
                 return true;
             case Actions.OPEN_MUSIC:
                 launchMusic();
+                return true;
+            case Actions.TOGGLE_REMOTE:
+                toggleRemote();
                 return true;
             default:
                 return true;
@@ -176,6 +269,117 @@ public final class HomeActivity extends Activity
             toast("M\u00fasica indispon\u00edvel");
         }
     }
+
+    private void updatePlaybackState(PlaybackState state) {
+        if (bar == null || state == null) return;
+        DynamicBarModel.Track[] tracks = null;
+        int trackIndex = 0;
+        java.util.List<com.philco.dynbar.media.Track> queue =
+                playerController == null ? null : playerController.queueSnapshot();
+        if (queue != null && !queue.isEmpty()) {
+            int idx = playerController.currentQueueIndex();
+            if (idx < 0 || idx >= queue.size()) idx = 0;
+            trackIndex = idx;
+            tracks = new DynamicBarModel.Track[queue.size()];
+            for (int i = 0; i < queue.size(); i++) {
+                com.philco.dynbar.media.Track item = queue.get(i);
+                int dur = 1;
+                if (i == idx && state.durationMs > 0) dur = Math.max(1, state.durationMs / 1000);
+                tracks[i] = new DynamicBarModel.Track(item.title, item.artist, dur);
+            }
+        } else if (state.track != null) {
+            int dur = state.durationMs > 0 ? Math.max(1, state.durationMs / 1000) : 1;
+            tracks = new DynamicBarModel.Track[] {
+                    new DynamicBarModel.Track(state.track.title, state.track.artist, dur) };
+            trackIndex = 0;
+        }
+        syncingPlayback = true;
+        try {
+            bar.getModel().setPlaybackState(
+                    state.status == PlaybackState.Status.PLAYING,
+                    trackIndex,
+                    state.durationMs > 0 ? (state.positionMs / 1000f) : -1f,
+                    tracks);
+            lastMusicTrack = bar.getModel().track;
+        } finally {
+            syncingPlayback = false;
+        }
+    }
+
+    private final Runnable infoRefresh = new Runnable() {
+        @Override public void run() {
+            if (isFinishing()) return;
+            syncBarInfo();
+            updateIdleContent();
+            musicHandler.postDelayed(this, 30000L);
+        }
+    };
+
+    private final Runnable idleRunnable = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || idleVisible) return;
+            if (overlays != null && overlays.isOpen()) {
+                resetIdleTimer();
+                return;
+            }
+            showIdle();
+        }
+    };
+
+    private void resetIdleTimer() {
+        musicHandler.removeCallbacks(idleRunnable);
+        if (idleVisible || idleMinutes <= 0) return;
+        musicHandler.postDelayed(idleRunnable, idleMinutes * 60000L);
+    }
+
+    private void showIdle() {
+        if (idleView == null || idleVisible) return;
+        updateIdleContent();
+        idleVisible = true;
+        idleView.setVisibility(View.VISIBLE);
+        if (bar != null) bar.setVisibility(View.GONE);
+        if (home != null) home.setVisibility(View.GONE);
+    }
+
+    private void hideIdle() {
+        if (!idleVisible) return;
+        idleVisible = false;
+        if (idleView != null) idleView.setVisibility(View.GONE);
+        if (bar != null) bar.setVisibility(View.VISIBLE);
+        if (home != null) {
+            home.setVisibility(View.VISIBLE);
+            home.requestFocus();
+        }
+        resetIdleTimer();
+    }
+
+    private void updateIdleContent() {
+        if (idleView == null || bar == null) return;
+        Date now = new Date();
+        String track = "Nenhuma m\u00fasica";
+        DynamicBarModel model = bar.getModel();
+        if (model.tracks != null && model.tracks.length > 0) {
+            int at = Math.max(0, Math.min(model.track, model.tracks.length - 1));
+            DynamicBarModel.Track t = model.tracks[at];
+            track = t.artist == null || t.artist.length() == 0 ? t.title : t.title + " \u00b7 " + t.artist;
+        }
+        String network = bar.info.ssid == null || bar.info.ssid.length() == 0
+                ? "Wi-Fi \u2014" : bar.info.ssid + " \u00b7 " + bar.info.signal;
+        idleView.setContent(idleClockFormat.format(now), idleDateFormat.format(now), network, track);
+    }
+
+    private final Runnable playbackProgressTick = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || bar == null) return;
+            PlaybackState st = playerController == null
+                    ? PlayerStateRepository.get().getState()
+                    : playerController.getState();
+            updatePlaybackState(st);
+            if (st != null && st.status == PlaybackState.Status.PLAYING) {
+                musicHandler.postDelayed(this, 1000L);
+            }
+        }
+    };
 
     @Override public void openOverlay(int which) {
         int mapped;
@@ -230,6 +434,55 @@ public final class HomeActivity extends Activity
 
     @Override public boolean isPinned(AppEntry entry) { return catalog.isPinned(entry); }
 
+    @Override public int activeInput() { return TvInputController.readActiveIndex(this); }
+
+    @Override public boolean remoteActive() { return RemoteCommandService.isActive(); }
+
+    @Override public void toggleRemote() {
+        boolean active = RemoteCommandService.isActive();
+        try {
+            if (active) RemoteCommandService.stop(this);
+            else RemoteCommandService.start(this);
+            toast(active ? "Central Remota desligando" : "Central Remota iniciando");
+        } catch (Throwable t) {
+            Log.w(TAG, "Falha ao alternar Central Remota", t);
+            toast("Central Remota indispon\u00edvel");
+        }
+        musicHandler.removeCallbacks(infoRefresh);
+        musicHandler.postDelayed(infoRefresh, 700L);
+    }
+
+    @Override public int volumeStep() { return volumeStep; }
+
+    @Override public void setVolumeStep(int step) {
+        volumeStep = Math.max(1, Math.min(3, step));
+        prefs.edit().putInt("volume_step", volumeStep).apply();
+    }
+
+    @Override public boolean reduceMotion() { return reduceMotion; }
+
+    @Override public void setReduceMotion(boolean on) {
+        reduceMotion = on;
+        prefs.edit().putBoolean("reduce_motion", on).apply();
+        if (bar != null) bar.setReduceMotion(on);
+    }
+
+    @Override public int idleMinutes() { return idleMinutes; }
+
+    @Override public void setIdleMinutes(int minutes) {
+        idleMinutes = Math.max(0, Math.min(60, minutes));
+        prefs.edit().putInt("idle_minutes", idleMinutes).apply();
+        if (idleVisible) hideIdle();
+        else resetIdleTimer();
+    }
+
+    @Override public void openDiagnostics() {
+        if (overlays != null) overlays.close();
+        if (bar != null) bar.setVisibility(View.VISIBLE);
+        if (home != null) home.invalidate();
+        DiagnosticsPanel.show(this);
+    }
+
     @Override public int volumePercent() {
         if (audio == null) return 0;
         int v = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
@@ -247,14 +500,14 @@ public final class HomeActivity extends Activity
     }
 
     @Override public boolean isMuted() {
-        return audio != null && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
+        return streamMuted;
     }
 
     @Override public void toggleMute() {
         if (audio == null) return;
-        boolean muted = bar.getModel().muted;
-        audio.setStreamMute(AudioManager.STREAM_MUSIC, !muted);
-        bar.setPrimary(!muted ? DynamicBarModel.MODE_MUTE : DynamicBarModel.MODE_VOLUME);
+        streamMuted = !streamMuted;
+        audio.setStreamMute(AudioManager.STREAM_MUSIC, streamMuted);
+        bar.setPrimary(streamMuted ? DynamicBarModel.MODE_MUTE : DynamicBarModel.MODE_VOLUME);
     }
 
     @Override public float brightness() { return brightness; }
@@ -314,11 +567,21 @@ public final class HomeActivity extends Activity
     private void syncBarInfo() {
         if (bar == null) return;
         bar.getModel().vol = volumePercent();
-        bar.getModel().muted = isMuted();
-        bar.getModel().setSources(new String[]{"TV", "HDMI 1", "HDMI 2", "AV", "USB"});
+        bar.getModel().muted = streamMuted;
+        bar.getModel().setSources(TvInputController.NAMES);
+        int active = TvInputController.readActiveIndex(this);
+        if (active >= 0) bar.getModel().setSourceIndex(active);
+        if (home != null) home.setActiveInput(active);
         bar.info.output = "Alto-falantes da TV";
         bar.info.alarm = "Nenhum alarme";
         bar.info.timezone = "Bras\u00edlia \u00b7 GMT-3";
+        boolean remote = RemoteCommandService.isActive();
+        String remotePin = RemoteCommandService.getPin();
+        String remoteAddress = RemoteCommandService.getAddress();
+        bar.info.remoteActive = remote;
+        bar.info.remoteDevice = remote ? "Ativo" : "Desligado";
+        bar.info.remotePin = remotePin == null || remotePin.length() == 0 ? "------" : remotePin;
+        bar.info.remoteExpire = remoteAddress == null || remoteAddress.length() == 0 ? "—" : remoteAddress;
         try {
             WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
             WifiInfo wi = wm != null ? wm.getConnectionInfo() : null;
@@ -352,10 +615,30 @@ public final class HomeActivity extends Activity
     // ---------------------------------------------------------------- teclado
 
     @Override public void onBarChanged(int action, DynamicBarModel model) {
+        if (syncingPlayback) return;
+        if (action == DynamicBarModel.A_PLAY) {
+            if (playerController != null) {
+                if (model.playing) playerController.resume();
+                else playerController.pause();
+            }
+            return;
+        }
+        if (action == DynamicBarModel.A_TRACK) {
+            if (playerController != null) {
+                int len = model.tracks == null || model.tracks.length == 0 ? 1 : model.tracks.length;
+                int delta = (model.track - lastMusicTrack + len) % len;
+                if (delta == len - 1) playerController.skipPrevious();
+                else playerController.skipNext();
+                lastMusicTrack = model.track;
+            }
+            return;
+        }
         if (action == DynamicBarModel.A_VOL) {
             setSystemVolume(model.vol);
+            streamMuted = false;
             if (audio != null) audio.setStreamMute(AudioManager.STREAM_MUSIC, false);
         } else if (action == DynamicBarModel.A_MODE) {
+            streamMuted = model.muted;
             if (audio != null) audio.setStreamMute(AudioManager.STREAM_MUSIC, model.muted);
         } else if (action == DynamicBarModel.A_SRC) {
             toast("Fonte selecionada: " + model.sources[model.src] + ". A troca f\u00edsica depende do TvManager da ROM.");
@@ -364,6 +647,10 @@ public final class HomeActivity extends Activity
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (idleVisible) { hideIdle(); return true; }
+            resetIdleTimer();
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             int key = event.getKeyCode();
             if (key == KeyEvent.KEYCODE_VOLUME_UP) { nudgeVolume(+1); return true; }

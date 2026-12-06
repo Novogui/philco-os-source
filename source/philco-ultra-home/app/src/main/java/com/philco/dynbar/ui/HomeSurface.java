@@ -33,6 +33,7 @@ public final class HomeSurface extends View {
         boolean onAction(HomeItem item);
         void focusBar();
         int wallpaper();
+        int activeInput();
         void openOverlay(int which);
         ArrayList<AppEntry> apps();
         ArrayList<AppEntry> pinned();
@@ -74,9 +75,7 @@ public final class HomeSurface extends View {
 
     private final ArrayList<HomeRow> rows = new ArrayList<HomeRow>();
 
-    private final SimpleDateFormat clockFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE, d 'de' MMMM", new Locale("pt", "BR"));
-    private String clock = "";
     private String date = "";
     private final Runnable clockTick = new Runnable() {
         @Override public void run() {
@@ -88,12 +87,13 @@ public final class HomeSurface extends View {
         }
     };
 
-    // Cache dos 5 wallpapers (lazy): evita regenerar 640x360 a cada troca.
-    // Custo maximo ~2.3 MB em RGB_565 — aceitavel na TV de 512 MB.
-    private final Bitmap[] wallCache = new Bitmap[5];
+    // Cache de um unico wallpaper (lazy): evita manter 5 bitmaps 640x360 residentes.
+    private Bitmap wallCache;
+    private int wallCacheIndex = -1;
 
     private int focusRow = ROW_HERO;
     private int focusCol = 0;
+    private int activeInput = -1;
 
     private Overlays overlays;
     private boolean focusVisible = true;
@@ -109,7 +109,6 @@ public final class HomeSurface extends View {
         // setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         line.setStyle(Paint.Style.STROKE);
         ensureWall(host.wallpaper());
-        clock = clockFmt.format(new Date());
         date = dateFmt.format(new Date());
         buildRows();
     }
@@ -134,6 +133,7 @@ public final class HomeSurface extends View {
         rows.add(hero);
 
         HomeRow inputs = new HomeRow(HomeRow.STYLE_CHIPS, "ENTRADAS", INP_Y, 150, INP_H, 12, Theme.PAD_X);
+        activeInput = host.activeInput();
         for (int i = 0; i < INPUT_NAMES.length; i++) {
             inputs.add(new HomeItem(HomeItem.KIND_CHIP, INPUT_NAMES[i], null, INPUT_COLORS[i],
                     Actions.INPUT_SWITCH, i));
@@ -149,6 +149,7 @@ public final class HomeSurface extends View {
         utils.add(new HomeItem(HomeItem.KIND_CHIP, "Papel de Parede", null, 0xFFFF6BA7, Actions.OPEN_WALL));
         utils.add(new HomeItem(HomeItem.KIND_CHIP, "Ajustes", null, 0xFF46D99A, Actions.NAV_SETTINGS));
         utils.add(new HomeItem(HomeItem.KIND_CHIP, "M\u00fasica", null, 0xFF62AEFF, Actions.OPEN_MUSIC));
+        utils.add(new HomeItem(HomeItem.KIND_CHIP, "Central Remota", null, 0xFF46D99A, Actions.TOGGLE_REMOTE));
         utils.add(new HomeItem(HomeItem.KIND_CHIP, "Energia", null, 0xFFFFD25E, Actions.OPEN_POWER));
         rows.add(utils);
     }
@@ -175,6 +176,13 @@ public final class HomeSurface extends View {
     public void resetFocus() {
         focusRow = ROW_HERO;
         focusCol = 0;
+        invalidate();
+    }
+
+    /** Marca a entrada Realtek ativa sem reconstruir a lista de linhas. */
+    public void setActiveInput(int index) {
+        if (activeInput == index) return;
+        activeInput = index;
         invalidate();
     }
 
@@ -205,10 +213,12 @@ public final class HomeSurface extends View {
 
     private Bitmap ensureWall(int idx) {
         int safe = ((idx % 5) + 5) % 5;
-        if (wallCache[safe] == null || wallCache[safe].isRecycled()) {
-            wallCache[safe] = makeWall(safe, 640, 360);
+        if (wallCacheIndex != safe || wallCache == null || wallCache.isRecycled()) {
+            if (wallCache != null && !wallCache.isRecycled()) wallCache.recycle();
+            wallCache = makeWall(safe, 640, 360);
+            wallCacheIndex = safe;
         }
-        return wallCache[safe];
+        return wallCache;
     }
 
     // ------------------------------------------------------------------ ciclo
@@ -226,10 +236,9 @@ public final class HomeSurface extends View {
 
     @Override protected void onDetachedFromWindow() {
         handler.removeCallbacks(clockTick);
-        for (int i = 0; i < wallCache.length; i++) {
-            if (wallCache[i] != null && !wallCache[i].isRecycled()) wallCache[i].recycle();
-            wallCache[i] = null;
-        }
+        if (wallCache != null && !wallCache.isRecycled()) wallCache.recycle();
+        wallCache = null;
+        wallCacheIndex = -1;
         super.onDetachedFromWindow();
     }
 
@@ -399,6 +408,10 @@ public final class HomeSurface extends View {
                     focused ? Theme.MED : Theme.REG);
             if (focused) {
                 line.setColor(Theme.RING);
+                line.setStrokeWidth(2f);
+                c.drawRoundRect(box, row.itemH / 2f, row.itemH / 2f, line);
+            } else if (item.action == Actions.INPUT_SWITCH && item.payload == activeInput) {
+                line.setColor(item.accent);
                 line.setStrokeWidth(2f);
                 c.drawRoundRect(box, row.itemH / 2f, row.itemH / 2f, line);
             }

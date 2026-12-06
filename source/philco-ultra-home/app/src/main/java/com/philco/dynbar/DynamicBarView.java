@@ -74,17 +74,18 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     private float rad, wClosed, wOpen, rowBase, rowClock, padX, padT, padB;
 
     // ------------------------------------------------------------------ estado / dados
-    /** Textos que no protótipo eram fixos (mock). Preencha com dados reais e chame applyInfo(). */
+    /** Textos reais preenchidos pela Activity; nenhum dado de aparelho ficticio. */
     public static final class Info {
-        public String ssid = "Casa_5G", signal = "Excelente · −48 dBm", speed = "312 Mb/s", ip = "192.168.0.24", band = "5 GHz";
-        public int wifiBars = 3;                          // 0..4
-        public String city = "São Paulo", weatherDesc = "Parcialmente nublado", temp = "24°",
-                forecastRange = "Máx 27° · Mín 18° · chuva 10%";
-        public String[][] forecast = {{"Agora", "24°"}, {"15h", "26°"}, {"18h", "22°"}, {"21h", "19°"}};   // 1..4 itens
-        public String output = "Alto-falantes da TV", alarm = "Amanhã · 07:00", timezone = "Brasília · GMT−3";
-        public String xferName = "férias_2026.zip", xferSpeed = "18 MB/s", xferLeft = "00:42";
-        public String remoteDevice = "Pixel 8 · aguardando", remotePin = "482 913", remoteExpire = "02:00";
-        public String gameLatency = "8 ms", gamePost = "Desligado", gameRate = "120 Hz · VRR";
+        public String ssid = "Wi-Fi", signal = "—", speed = "—", ip = "—", band = "—";
+        public int wifiBars;                              // 0..4
+        public String city = "Clima", weatherDesc = "Indisponível", temp = "—",
+                forecastRange = "Sem dados de clima";
+        public String[][] forecast = {{"Agora", "—"}};    // 1..4 itens
+        public String output = "Alto-falantes da TV", alarm = "Nenhum alarme", timezone = "—";
+        public String xferName = "Nenhuma transferência ativa", xferSpeed = "—", xferLeft = "—";
+        public String remoteDevice = "Desligado", remotePin = "------", remoteExpire = "—";
+        public boolean remoteActive;
+        public String gameLatency = "—", gamePost = "Não disponível", gameRate = "60 Hz";
     }
 
     public final Info info = new Info();
@@ -94,23 +95,27 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         wifiCells = new String[][]{{"Sinal", info.signal}, {"Velocidade", info.speed}, {"Endereço IP", info.ip}, {"Banda", info.band}};
         clockCells = new String[][]{{"Próximo alarme", info.alarm}, {"Fuso horário", info.timezone}};
         gameCells = new String[][]{{"Pós-processamento", info.gamePost}, {"Taxa de quadros", info.gameRate}};
-        xferCells = new String[][]{{"Velocidade", info.xferSpeed}, {"Restante", info.xferLeft}};
-        remoteCells = new String[][]{{"Dispositivo", info.remoteDevice}, {"Expira em", info.remoteExpire}};
+        xferCells = new String[][]{{"Status", info.xferName}, {"Dica", "Música > LAN"}};
+        remoteCells = new String[][]{{"Servidor", info.remoteActive ? "Ativo" : "Desligado"},
+                {"Endereço", info.remoteExpire}};
         nowifiCells = new String[][]{{"Rede", info.ssid}, {"Dica", "Verifique o roteador"}};
         if (srcCells.length != model.sources.length) srcCells = new String[model.sources.length][2];
     }
 
-    /** Aplica o conteudo de `info` / dados do modelo (com o mesmo fade de troca de conteudo). */
+    /** Atualiza textos sem forcar o fade de troca de modo (Wi-Fi/PIN mudam em segundo plano). */
     public void applyInfo() {
         buildCells();
-        lastKey = Long.MIN_VALUE;                     // forca a troca de conteudo
-        render();
+        rebuildTexts();
+        size();
+        patch();
+        invalidate();
     }
 
     private final DynamicBarModel model = new DynamicBarModel();
     private final Handler handler = new Handler();
     private OnBarChangeListener host;
     private boolean reduceMotion;
+    private boolean reduceMotionOverride;
 
     private int shown = MODE_MUSIC;               // modo cujo conteudo esta na tela (troca 90ms depois do modelo)
     private long lastKey = Long.MIN_VALUE;
@@ -249,6 +254,10 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);   // cai p/ regular se a ROM nao tiver
         Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL);
         Typeface thin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
+        try {
+            float hz = getDisplay() == null ? 0f : getDisplay().getRefreshRate();
+            if (hz > 1f && hz < 240f) info.gameRate = Math.round(hz) + " Hz";
+        } catch (Throwable ignored) { }
         setText(tTitle, 14, medium); setText(tSub, 11, light); setText(tSubAcc, 11, medium); setText(tChip, 11, regular);
         setText(tPin, 11, Typeface.create("sans-serif", Typeface.BOLD));
         setText(tBig, 24, thin); setText(tCardL, 10, light); setText(tCardV, 12, medium);
@@ -292,6 +301,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     }
 
     private void refreshReduceMotion() {
+        if (reduceMotionOverride) return;
         try {
             reduceMotion = Settings.Global.getFloat(getContext().getContentResolver(),
                     Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
@@ -305,6 +315,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     public void setOnBarChangeListener(OnBarChangeListener l) { host = l; }
     public void setPrimary(int mode) { tpFocus = -1; model.setMode(mode); }
     public void setVolume(int percent) { vol(percent); }
+    public void setReduceMotion(boolean on) { reduceMotionOverride = true; reduceMotion = on; invalidate(); }
 
     /**
      * Backdrop pre-borrado (ver BackdropUtil). O bitmap deve representar a JANELA inteira (refW x refH em px).
@@ -461,9 +472,9 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         }
 
         // hairline / shimmer
-        hairKind = s.mode == MODE_MUSIC ? 1 : (s.mode == MODE_TRANSFER ? 2 : 0);
+        hairKind = s.mode == MODE_MUSIC ? 1 : 0;
         go(hairA, hairKind != 0 ? 1f : 0f, 250, 0, CubicBezier.EASE_OUT);
-        boolean sh = s.mode == MODE_TRANSFER || s.mode == MODE_REMOTE;
+        boolean sh = s.mode == MODE_REMOTE;
         if (sh != shimOn) { shimOn = sh; shimT0 = (sh && !reduceMotion) ? now() : -1; }
 
         // troca de conteudo: fade-out 90ms -> troca -> fade-in 90ms (so quando a "assinatura" muda)
@@ -506,10 +517,10 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     private void patch() {
         final DynamicBarModel s = model;
         volStr = Integer.toString(s.vol) + "%";
-        xferStr = Integer.toString(Math.round(s.xfer)) + "%";
+        xferStr = "—";                                  // sem progresso ficticio de transferencia
         posStr = DynamicBarModel.fmt((int) s.pos);
         go(volT, s.vol / 100f, 140, 0, CubicBezier.EASE);
-        float r = hairKind == 1 ? s.pos / s.tracks[s.track].dur : (hairKind == 2 ? s.xfer / 100f : 0f);
+        float r = hairKind == 1 ? s.pos / s.tracks[s.track].dur : 0f;
         if (r < lastR) { hairP.set(r); }             // volta ao zero sem varrer ao contrario
         else go(hairP, r, 500, 0, CubicBezier.LINEAR);
         lastR = r;
@@ -534,9 +545,11 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
             case MODE_CLOCK: return "Relógio";
             case MODE_SOURCE: return "Fonte " + s.sources[s.src];
             case MODE_MUTE: return "Mudo ativado";
-            case MODE_GAMING: return "Modo jogo ativo";
-            case MODE_TRANSFER: return "Transferência em andamento";
-            case MODE_REMOTE: return "Acesso remoto. PIN " + info.remotePin.replaceAll("\\s+", "").replaceAll("(.)", "$1 ").trim();
+            case MODE_GAMING: return "Modo jogo";
+            case MODE_TRANSFER: return "Nenhuma transferência ativa";
+            case MODE_REMOTE: return info.remoteActive
+                    ? "Acesso remoto. PIN " + info.remotePin.replaceAll("\\s+", "").replaceAll("(.)", "$1 ").trim()
+                    : "Central remota desligada";
             default: return "Sem Wi-Fi";
         }
     }
@@ -592,9 +605,11 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
                 title = fmtWeek.format(date); sub = fmtDay.format(date); break;
             case MODE_SOURCE: rIcon = SvgIcons.SRC; title = "Fonte"; sub = s.sources[s.src]; chipKind = CHIP_TEXT; chipText = "INPUT"; break;
             case MODE_MUTE: rIcon = SvgIcons.MUTE; title = "MUDO"; sub = "Som desativado"; chipKind = CHIP_TEXT; chipText = "OK ativa"; break;
-            case MODE_GAMING: rIcon = SvgIcons.GAME; title = "MODO JOGO"; sub = "Latência mínima ativa"; chipKind = CHIP_TEXT; chipText = info.gameLatency; break;
+            case MODE_GAMING: rIcon = SvgIcons.GAME; title = "MODO JOGO"; sub = "Sem ajuste de jogo ativo"; chipKind = CHIP_TEXT; chipText = info.gameLatency; break;
             case MODE_TRANSFER: rIcon = SvgIcons.XFER; title = "TRANSFERÊNCIA"; sub = info.xferName; chipKind = CHIP_TEXT; chipText = xferStr; break;
-            case MODE_REMOTE: rIcon = SvgIcons.LOCK; title = "REMOTO"; sub = "Digite o PIN no celular"; chipKind = CHIP_PIN; chipText = info.remotePin; break;
+            case MODE_REMOTE: rIcon = SvgIcons.LOCK; title = "REMOTO";
+                sub = info.remoteActive ? "Digite o PIN no celular" : "Servidor desligado";
+                chipKind = CHIP_PIN; chipText = info.remoteActive ? info.remotePin : "—"; break;
             default: rIcon = SvgIcons.NOWIFI; title = "SEM WI-FI"; sub = "Rede indisponível"; chipKind = CHIP_TEXT; chipText = "Offline"; break;
         }
         // largura disponivel p/ o bloco de texto (usa a largura-alvo da barra)
@@ -791,7 +806,8 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     private void drawHair(Canvas c, float L, float R, float B) {
         final float ha = hairA.cur;
         if (ha < 0.01f) return;
-        final float hl = L + dp(22), hr = R - dp(22), hb = B - dp(3.5f), ht = hb - dp(2.5f), rr = dp(1.5f);
+        // Linha de progresso acima da borda inferior (nao sobrepoe o contorno da pilula).
+        final float hl = L + dp(22), hr = R - dp(22), hb = B - dp(6f), ht = hb - dp(2.5f), rr = dp(1.5f);
         if (hr <= hl) return;
         fillP.setShader(null);
         fillP.setColor(alpha(0xFFFFFF, 0.14f * ha));
@@ -921,7 +937,6 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         tpIds[0] = SvgIcons.PREV;
         tpIds[1] = snapPlaying ? SvgIcons.PAUSE : SvgIcons.PLAY;
         tpIds[2] = SvgIcons.NEXT;
-        final int[] ids = tpIds;
         for (int i = 0; i < 3; i++) {
             final float cx = x + dp(15) + i * dp(32), cy = midY, r = dp(15);
             if (tpFocus == i) {                          // :focus -> anel 2px + glow 14px
@@ -933,7 +948,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
             fillP.setShader(null);
             fillP.setColor(i == 1 ? ga(0x2BFFFFFF) : (tpFocus == i ? ga(0xFF14161C) : 0));
             if (i == 1 || tpFocus == i) c.drawCircle(cx, cy, r, fillP);
-            drawIcon(c, icons[ids[i]], cx, cy, dp(15), ga(TEXT));
+            drawIcon(c, icons[tpIds[i]], cx, cy, dp(15), ga(TEXT));
         }
     }
 
@@ -1184,14 +1199,10 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         switch (keyCode) {
             case KeyEvent.KEYCODE_1: return MODE_VOLUME;
             case KeyEvent.KEYCODE_2: return MODE_WIFI;
-            case KeyEvent.KEYCODE_3: return MODE_WEATHER;
             case KeyEvent.KEYCODE_4: return MODE_MUSIC;
-            case KeyEvent.KEYCODE_5: return MODE_NEWS;
             case KeyEvent.KEYCODE_6: return MODE_CLOCK;
             case KeyEvent.KEYCODE_7: return MODE_SOURCE;
             case KeyEvent.KEYCODE_8: return MODE_MUTE;
-            case KeyEvent.KEYCODE_9: return MODE_GAMING;
-            case KeyEvent.KEYCODE_0: return MODE_TRANSFER;
             case KeyEvent.KEYCODE_R: return MODE_REMOTE;
             case KeyEvent.KEYCODE_N: return MODE_NOWIFI;
             default: return -1;

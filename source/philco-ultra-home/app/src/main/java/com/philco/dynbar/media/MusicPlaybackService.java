@@ -398,6 +398,14 @@ public final class MusicPlaybackService extends Service implements AudioManager.
             eq = null;
         }
     }
+    public java.util.List<Track> queueSnapshot() {
+        synchronized (lock) { return new java.util.ArrayList<Track>(queue); }
+    }
+
+    public int currentQueueIndex() {
+        synchronized (lock) { return playbackQueue.current(); }
+    }
+
     public boolean isPlaying() {
         synchronized (lock) { return player != null && prepared && player.isPlaying(); }
     }

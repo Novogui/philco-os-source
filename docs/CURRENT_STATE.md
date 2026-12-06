@@ -1,10 +1,12 @@
 # PhilcoOS Ultra 777 — Estado atual (resumo curto)
 
-**Data de referência:** 05/12/2026
+**Data de referência:** 06/12/2026 02:42
 **Branch:** `pad/rev13-close-gaps`
-**HEAD:** `1eafc01` (docs do fechamento dos lotes)
-**Últimos commits:** `1eafc01` (docs) · `d19063a` (foco da folha) · `1bc331f` (review) · `c489557` (tick do volume) · `089b393` (hairline S2) · `0995501` (Home v2) · `fa87792` (menus) · `6eaf25e` (time de agentes)
-**Árvore:** código commitado; restam `_evidence/` e o WIP do protótipo dynbar (fora do launcher)
+**HEAD:** `fe15d02` + commit seletivo desta sessão (árvore suja preservada)
+**Últimos commits:** `fe15d02` (wire media/remote) · `cee6e36` (port classes) · `666e08b` (manifest/perms) · `824ad95` (cleanup)
+**Árvore:** `source/philco-ultra-home/` é a **Home oficial ativa**; `source/philco-home/` **congelado (legado)**, sem edição nesta tarefa. WIP local inclui Preferências, repouso, diagnóstico na Home, catálogo de 16 apps e os apps leves Kodi/VLC/Total Commander.
+**APK ativo (build local):** versionCode 13 / `2.0-ultra-home`, 2.326.824 B, SHA-256 `363232c62c085c67d8a703db39014629c217889cf83301bbe360cd21477a69ea`; `adb install -r` Success em 06/12 02:34:55.
+**Métricas da rodada:** PSS `10.322 KB`; `/data` 1,9 GB livres; `MemFree 10.248 kB` / `Cached 190.124 kB`; 0 FATAL/ANR do dynbar; 2 reboots completos, HOME/IME/fonte preservados; 16 apps / 6 fixados.
 
 > Este arquivo é o "resumo de bolso" para agentes novos. O histórico completo e a
 > evidência ficam em `docs/AI_HANDOFF.md`, `docs/AI_DECISIONS.md` e
@@ -27,15 +29,12 @@ Dynamic Bar; controle de fonte Realtek, volume/mudo, Central Remota HTTP na LAN.
 
 | Campo | Valor |
 |-------|-------|
-| `versionCode` | 7778 |
-| `versionName` | 1.0.0-ultra777 |
-| SHA-256 | `aa8e264ee3c5141b4916ec0bf98b79675562b00a44ac995a2e90c05af663428f` (4.082.199 bytes) |
-| Instalado na TV | 05/12/2026 12:25:03 (`lastUpdateTime` do device; host registrou 12:16) |
-| Fonte ativa | Home do PhilcoOS em foco |
-| Central Remota | ATIVA em `192.168.0.71:8766` (parar: `tools/dev/tv.sh server stop`) |
-| Modo Desempenho | Implementado (toggle em Mais opções), preferência persistida |
-
-**Demo separado na TV:** `com.philco.dynbar` v0.4 (versionCode 2) — porte do "Esboço 3" da Dynamic Bar, keystore próprio (`build/demo.keystore` no protótipo), validado; não interfere no launcher.
+| **App ativo (HOME padrão)** | `com.philco.dynbar` (`source/philco-ultra-home/`) — única HOME ativa (sem chooser) |
+| `versionCode` / `versionName` | `13` / `2.0-ultra-home` |
+| SHA-256 | `363232c62c085c67d8a703db39014629c217889cf83301bbe360cd21477a69ea` (build DYNBAR-MISSION-02, `app-debug.apk`, 2.326.824 B) |
+| Status na TV | `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED` (`output/captures/dynbar-mission-20261206/*`; 0 FATAL/ANR do dynbar; 2 reboots) |
+| Launchers fallback | `com.philco.ultra777.home` (v7778) e `com.haiersoft.launcherproject2995hk` desabilitados (`pm disable-user`, reversível) |
+| Middleware Realtek | `com.tsb.tv` intacto |
 
 ---
 
@@ -47,38 +46,45 @@ Dynamic Bar; controle de fonte Realtek, volume/mudo, Central Remota HTTP na LAN.
 | Mini-player (foco D-pad) | `DEVICE_VALIDATED` | `♫ \|◀ ▶ ▶\|` |
 | Logos dock + engrenagem/paisagem/power/vinil | `VISUALLY_CONFIRMED` | Screenshots |
 | Dynamic Bar Fase 0 + Fase 1 passo 1 | `COMPILED` | Harness 32/32 (`tools/dynbar_harness`) |
-| Central Remota (6 correções robustez) | `INSTALLED` | `/api/ping` + 401 OK via curl |
+| Central Remota (6 correções robustez) | `DEVICE_VALIDATED` | start/stop no chip/Painel Rápido; PIN e endereço reais na barra; `output/captures/dynbar-mission-20261206/bar-remote-pin.png` |
 | Screensaver (clock/data/clima/Wi-Fi/now-playing) | `DEVICE_VALIDATED` | Tick progresso + marquee |
-| Fontes Realtek (AR=27, Cable=1, AV=5, HDMI1=18, HDMI2=17) | `DEVICE_VALIDATED` | `PlayingSource=17` restaurado |
+| Fontes Realtek (AR=27, Cable=1, AV=5, HDMI1=18, HDMI2=17) | `DEVICE_VALIDATED` | troca real TV(27)→HDMI1(18), `PlayingSource=18` e `Tv_strategy` |
+| Barra sem mocks / música real | `DEVICE_VALIDATED` | faixa real `Genesis - Follow You...`; sem fila → `Nenhuma música` |
+| Home: entrada ativa + Central Remota | `VISUALLY_CONFIRMED` | `home-final.png` (anel HDMI1) e `quick-remote-active/off.png` |
+| Fixados com ordem persistida | `DEVICE_VALIDATED` | 6 fixados (Definições, Navegador, SmartTube, YouTube, Kodi, VLC) sobreviveram a 2 reboots |
+| Preferências / Diagnóstico / Repouso | `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED` | `prefs.png`, `diagnostics.png`, `idle.png`; relógio/Wi-Fi/faixa reais |
+| Transferência LAN | `DEVICE_VALIDATED` | HTTP 201, WAV 16.044 B em `/sdcard/Music/PhilcoOS`, 23 faixas; `lan-transfer-after.png` |
+| Apps leves | `DEVICE_VALIDATED` | Kodi 16.1 / VLC 3.7.2 / Total Commander 3.62d instalados; `vlc.png`, `total-commander.png` |
 | Modo Desempenho (toggle) | `DEVICE_VALIDATED` | Ligado/desligado na TV, persistido |
 | Preview engine (layoutlib) + PhilcoPreview.exe | `VISUALLY_CONFIRMED` + `OFFLINE_VALIDATED` (watch ao vivo) | `tools/preview/tmp/vibe_*.png`; entradas [AGY] 03/12 no handoff |
 | PhilcoDeploy.exe (deploy/backup) | `DEVICE_VALIDATED` | ciclo ~46 s; backup 3,88 MB em `tools/deploy/backup/`; botão "Restaurar" ainda pendente |
 | Porte Esboço 3 — demo `com.philco.dynbar` v0.4 | `DEVICE_VALIDATED` | Check JVM 30/30; 6 estados na TV (`output/dynbar_tv*.png`, cópias em Downloads); BACK recolhe (2× sai); 0 FATAL |
 
-**⚠️ Falta validar na TV:** Diálogo da Central Remota (abrir/iniciar/fechar/reabrir, servidor down → texto muda, nenhum PIN morto)
+**Validado na TV em 06/12:** Central Remota opt-in start/stop, PIN/endereço reais na barra, entrada Realtek TV↔HDMI1, barra com música real e Home sem mocks. Ver `AI_HANDOFF.md` (DYNBAR-MISSION-01).
 
 ---
 
-## 4. Tarefas abertas (ordem sugerida)
+## 4. Roadmap & Frentes (ordem de valor para API 19 / 512 MB)
 
-| # | Tarefa | Arquivo de referência | Prioridade |
-|---|--------|----------------------|------------|
-| 1 | **Dono testa o demo Esboço 3 v0.4 com o controle real e aprova o visual** | `prototypes/dynbar-esboco3-android/AGENTS.md` + `docs/RESPOSTAS_AGENTES.md` [VIBE] 22:35 | **P0** (porta de entrada) |
-| 2 | Validar diálogo Central Remota na TV | `docs/AI_HANDOFF.md` (última entrada) | **P0** |
-| 3 | Testar fluxo PIN no navegador (erro, 5 tentativas, PIN expirado) | `docs/AI_HANDOFF.md` | **P0** |
-| 4 | **Integrar peças do Esboço 3 na `AuroraDynamicBarView`** (12 modos, folha com cards, transporte, hairline, pré-blur via `BackdropUtil`) | `docs/AI_HANDOFF.md` → DYNBAR-DEMO-01 | **P1** (aguarda #1) |
-| 5 | PhilcoDeploy.exe: exercitar botão "Restaurar" | `docs/AI_HANDOFF.md` [AGY] 03/12 17:30 | **P1** |
-| 6 | Pill "Favoritar" inalcançável por D-pad (MusicActivity) | `MainActivity.java:519` | **P1** |
-| 7 | Revisão de segurança 12 MÉDIO (corrida PadRawInput :175, escopo /api/delete, evdev stop()/read(), PIN em query string, etc.) | `docs/AI_HANDOFF.md` | **P2** (sessão dedicada) |
-| 8 | Manchete política passando por `isNoise` (`penis`→EXACT_WORDS) | `NewsContentFilter.java` (arquivo do Kimi) | **P2** |
-| 9 | Lote B: transferência Wi-Fi, RSS, fotos como wallpaper | `docs/PHILCOOS_ULTRA_777_PLAN_REVISED.md` | **P2** |
-| 10 | Implementar `DIAGNOSTICS_PANEL_PROPOSAL.md` (painel de evidência) | `docs/DIAGNOSTICS_PANEL_PROPOSAL.md` | **P2** (aguarda autorização) |
+> **Foco único:** `source/philco-ultra-home/` (`com.philco.dynbar`). `source/philco-home/` fica congelado como referência/fallback.
 
-**Supersedida:** "Fase 1 passo 2" (`DynamicBarView` v2 com flag `dynbar_compare_view`) já está IMPLEMENTED e a Aurora assumiu o lugar da ilha — a frente viva da barra agora é o Esboço 3 (#4).
+### Marco 1 — Base, Redesign da Home, Dados Reais & 512 MB (próximo passo)
+1. **Redesign final da Home (`HomeSurface` + `Overlays`) + Apps da TV:** acabamento visual do launcher, fixação/curadoria de apps reais leves para API 19 (ex.: SmartTube 480p, Kodi 16.1, VLC 3.7.2, Total Commander 3.62) e remoção de resquícios mockados.
+2. **Provedores reais na `DynamicBarView` (`Info` / `applyInfo()`):** conectar música real (`MusicPlaybackService` / `MediaStore`), Wi-Fi real, fonte Realtek real, estado da `RemoteCommandService` (PIN/porta) e clima (se leve/sem travar UI).
+3. **Orçamento de memória e frame time (512 MB):** medir PSS, `gfxinfo`, decode de bitmaps e comportamento `reduceMotion`; manter `wallCache` único em `HomeSurface` e enxugar modos mortos da barra.
+4. **Auditoria de D-pad e foco:** validar cadeias `nextFocus*`, restauração de foco após overlays/troca de faixa, e zero container full-screen focável.
+5. **Testes JVM de regressão:** expandir `source/philco-ultra-home/app/src/test/` (e `Check.java`) para `DynamicBarModel` (`A_DATA`, `tick` wrap, volume bump/restore) e busca/overlays.
 
-**Bloqueada:** Lote A — sessão real de Moonlight (aguarda log do host DellG15 para o 403).
+### Marco 2 — Mídia, Central Remota, Preferências & Idle
+6. **Integração real Central Remota ↔ `MusicPlaybackService`:** validar fluxo HTTP/PIN na TV, transferência Wi-Fi local e ações seguras de energia no pacote `com.philco.dynbar`.
+7. **Modo Idle / Screensaver leve:** relógio, data, música tocando e Wi-Fi com baixo consumo.
+8. **Tela de Preferências / Ajustes da Home:** passo de volume, `reduceMotion`, seleção de papel de parede e opções da barra sem UI pesada.
 
-**Esperando ordem expressa do dono:** commit geral — árvore suja desde `875f202`, nada commitado por regra.
+### Marco 3 — Diagnóstico, Acessibilidade & Resiliência
+9. **Painel de Diagnóstico (`DiagnosticsPanel`):** expor PSS, frame timing, fonte ativa e estado dos serviços na nova Home.
+10. **Acessibilidade e leitura de sofá (720p):** contraste, tamanhos mínimos e halos de foco consistentes.
+11. **Resiliência de atualização/reboot:** validar restauração do IME (`PhilcoQwertyIme`) e estado da HOME após `install -r` ou reboot.
+12. **Assistente offline:** regras locais (música, fonte, volume, PIN remoto), sem dependência de rede/LLM.
 
 ---
 
@@ -142,4 +148,4 @@ ANALYZED → IMPLEMENTED → COMPILED → OFFLINE_VALIDATED → INSTALLED → DE
 
 ## 9. Próximo passo concreto
 
-**Decisão em jogo (dono):** testar o demo Esboço 3 (v0.4) com o controle real e aprovar o visual → destrava a integração na `AuroraDynamicBarView` (objetivo final da frente Dynamic Bar). Em paralelo, P0 de produto: diálogo Central Remota + fluxo PIN (evidência em `output/captures/remote-dialog-20261203/`). Próxima ação exata sempre no topo do `docs/AI_HANDOFF.md`.
+**Home nova (`philco-ultra-home`) já é a HOME padrão e única** (Haier + philco-home desabilitados; `com.tsb.tv` intacto). Overlays polidos e verificados por visão (grade de apps adaptativa, busca compacta, painel rápido com barras) — `DYNBAR-HOME-02`. **P0 do dono:** usar no dia a dia com o controle e aprovar. Próxima ação exata sempre no topo do `docs/AI_HANDOFF.md`.

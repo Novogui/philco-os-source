@@ -27,6 +27,7 @@ public final class AppCatalog {
 
     public static final int MAX_PINS = 6;
     private static final String PREF_PINS = "pins";
+    private static final String PREF_PINS_ORDER = "pins_order";
 
     private final Locale locale = new Locale("pt", "BR");
     public final ArrayList<AppEntry> apps = new ArrayList<AppEntry>();
@@ -42,7 +43,9 @@ public final class AppCatalog {
         for (String cat : cats) {
             Intent query = new Intent(Intent.ACTION_MAIN);
             query.addCategory(cat);
-            List<ResolveInfo> found = pm.queryIntentActivities(query, PackageManager.MATCH_DEFAULT_ONLY);
+            // Sem MATCH_DEFAULT_ONLY: Kodi, VLC e Total Commander declaram
+            // CATEGORY_LAUNCHER sem CATEGORY_DEFAULT e sumiam do catalogo.
+            List<ResolveInfo> found = pm.queryIntentActivities(query, 0);
             for (ResolveInfo ri : found) {
                 if (ri.activityInfo == null) continue;
                 String pkg = ri.activityInfo.packageName;
@@ -74,10 +77,18 @@ public final class AppCatalog {
         });
 
         Set<String> saved = prefs.getStringSet(PREF_PINS, new HashSet<String>());
-        for (String key : saved) {
-            for (AppEntry a : apps) {
-                if (key.equals(a.key) && pinned.size() < MAX_PINS) pinned.add(a);
+        // StringSet nao preserva ordem; a chave pins_order mantem a ordem escolhida
+        // pelo usuario estavel entre reinicios.
+        String order = prefs.getString(PREF_PINS_ORDER, "");
+        Set<String> added = new HashSet<String>();
+        if (order.length() > 0) {
+            for (String key : order.split("\\|")) {
+                if (saved.contains(key) && addPinned(key, added)) { /* added */ }
             }
+        }
+        for (String key : saved) {
+            if (pinned.size() >= MAX_PINS) break;
+            addPinned(key, added);
         }
         if (pinned.isEmpty()) {
             for (AppEntry a : apps) {
@@ -85,6 +96,18 @@ public final class AppCatalog {
                 pinned.add(a);
             }
         }
+    }
+
+    private boolean addPinned(String key, Set<String> added) {
+        if (key == null || key.length() == 0 || added.contains(key) || pinned.size() >= MAX_PINS) return false;
+        for (AppEntry a : apps) {
+            if (key.equals(a.key)) {
+                pinned.add(a);
+                added.add(key);
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean isPinned(AppEntry entry) {
@@ -107,7 +130,13 @@ public final class AppCatalog {
 
     public void savePins(SharedPreferences prefs) {
         Set<String> keys = new HashSet<String>();
-        for (AppEntry a : pinned) keys.add(a.key);
-        prefs.edit().putStringSet(PREF_PINS, keys).apply();
+        StringBuilder order = new StringBuilder();
+        for (AppEntry a : pinned) {
+            keys.add(a.key);
+            if (order.length() > 0) order.append('|');
+            order.append(a.key);
+        }
+        prefs.edit().putStringSet(PREF_PINS, keys)
+                .putString(PREF_PINS_ORDER, order.toString()).apply();
     }
 }

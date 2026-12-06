@@ -1,3 +1,429 @@
+# DYNBAR-MISSION-02 — Preferências, repouso, diagnóstico, LAN real e apps leves (Buffy, 06/12 02:42)
+
+**Task-ID:** DYNBAR-MISSION-02 · **Branch:** `pad/rev13-close-gaps` · **HEAD de base:** `fe15d02` + commit seletivo desta sessão · **Árvore:** suja preservada (legado `source/philco-home/AndroidManifest.xml` intocado) · **APK:** `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk` (versionCode 13 / `2.0-ultra-home`, 2.326.824 B) · **SHA-256:** `363232c62c085c67d8a703db39014629c217889cf83301bbe360cd21477a69ea` · **Device:** `192.168.0.71:5555` · **HOME:** `com.philco.dynbar/.HomeActivity` · **IME:** `com.philco.dynbar/.ime.PhilcoQwertyIme` · **Fonte:** `PlayingSource=18` (HDMI1).
+
+## Current state
+- A Home ganhou Preferências (passo de volume 1–3, animações ligadas/desligadas, papel de parede, diagnóstico e repouso 0/5/10/15 min) e acesso direto ao `DiagnosticsPanel` pelo Painel Rápido.
+- Repouso nativo: `IdleView` cobre a tela após 5 min sem tecla (configurável), mostra relógio/data/Wi-Fi/faixa atual, não usa timers internos nem aloca no `onDraw`; qualquer tecla volta à Home.
+- Catálogo de apps corrigido: `queryIntentActivities(..., 0)` em vez de `MATCH_DEFAULT_ONLY`, porque Kodi/VLC/Total Commander declaram `CATEGORY_LAUNCHER` sem `CATEGORY_DEFAULT` e desapareciam. A Home agora lista **16 apps**, com **6 fixados** (Definições, Navegador, SmartTube, YouTube, Kodi, VLC); Total Commander fica em “Ver todos”.
+- Transferência LAN validada de ponta a ponta: HTTP 201, arquivo de 16.044 B gravado em `/sdcard/Music/PhilcoOS`, biblioteca atualizada para 23 faixas; o WAV de teste foi removido depois.
+- Kodi 16.1, VLC 3.7.2 e Total Commander 3.62d instalados; assinaturas, `minSdk` e ABI conferidos. Kodi/VLC/TC continuam instalados após dois reboots.
+
+## Completed work
+- `ui/IdleView.java` (novo): protetor de tela Canvas, Tipos/Paints/Shader de campo, sem alocação por quadro.
+- `HomeActivity`: preferências persistidas, `bar.setReduceMotion`, timer de repouso no `Handler`, ocultação/restauração de Home/barra, `openDiagnostics()`.
+- `Overlays`: `PREFS`, cinco linhas (volume, animações, papel, diagnóstico, repouso), `Diagnóstico` no Painel Rápido e suporte a `volumeStep`.
+- `DynamicBarView`: `setReduceMotion(boolean)` com override da preferência sobre a escala global do sistema.
+- `AppCatalog`: flags de consulta sem `MATCH_DEFAULT_ONLY` para incluir launchers que não declaram `CATEGORY_DEFAULT`.
+- Apps leves instalados por APK oficial: Kodi 16.1 (`165ace56…e626`, cert `f517b44b…b8d5`, API 17, armv7, PSS 75.312 KB); VLC 3.7.2 (`ae0650e7…5e41`, cert `c8768d2c…f68e`, API 17, armv7, PSS 38.475 KB); Total Commander 3.62d (`d918ccc0…67e4`, cert `e50eb216…f00fd`, API 8, armv7, PSS 16.506 KB).
+- Fixados restaurados via `pins`/`pins_order` com chaves de componente completas; a lista inicial automática (que incluía `com.hikeen.se…`) foi substituída pela seleção original + Kodi/VLC.
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeActivity.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/DynamicBarView.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/Overlays.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/AppCatalog.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/IdleView.java` (novo)
+- `docs/*` (esta entrada e os resumos no topo)
+
+## Tests executed
+- Offline: `:app:compileDebugJavaWithJavac` — BUILD SUCCESSFUL.
+- Offline: `:app:testDebugUnitTest` — BUILD SUCCESSFUL; 27 testes, 0 failures/errors.
+- Offline: `:app:lintDebug` — BUILD SUCCESSFUL; 0 errors / 34 warnings / 0 `NewApi`.
+- Offline: `:app:assembleDebug` — BUILD SUCCESSFUL; 2.326.824 B; SHA-256 `363232c6…a69ea`; `adb install -r` Success, `lastUpdateTime=2026-12-06 02:34:55`.
+- Device: Painel Rápido com 9 linhas e rodapé sem sobreposição; Preferências com 5 linhas; `Diagnóstico` abriu o painel e mostrou SHA-256 do APK instalado.
+- Device: repouso forçado para 1 min → `IdleView` apareceu com `02:19`, `domingo, 6 de dezembro`, SSID e `-35 dBm`; primeira tecla voltou à Home.
+- Device: LAN `POST /upload?name=philco-lan-20261206.wav` → `HTTP=201`, `Recebido: philco-lan-20261206.wav`, arquivo 16.044 B em `/sdcard/Music/PhilcoOS`, biblioteca 22 → 23 faixas; depois o arquivo de teste foi removido.
+- Device: Kodi 16.1 iniciou `.Splash` → `.Main` (PSS 75.312 KB, sem FATAL); screenshot preto porque a superfície nativa do Kodi não é capturada pelo `screencap` do KitKat. VLC 3.7.2 abriu onboarding em português (PSS 38.475 KB). Total Commander 3.62d abriu o gerenciador e o diálogo de política de privacidade (PSS 16.506 KB).
+- Device: catálogo passou de 4 para 16 apps; overlay mostra Kodi, VLC e TC; Home mantém 6 fixados.
+- Device: dois reboots completos (`sys.boot_completed=1` em ~15 s): HOME `com.philco.dynbar/.HomeActivity`; `PlayingSource=18`; `RemoteCommandService` não subiu (contagem 0); apps de 16/6 preservados; após configurar o IME e reiniciar de novo, `default_input_method=com.philco.dynbar/.ime.PhilcoQwertyIme` persistiu.
+- Device: PSS final da Home `10.322 KB`; `/data` 1,9 GB livres; `MemFree=10.248 kB`, `Cached=190.124 kB`; nenhum FATAL/ANR do dynbar.
+
+## Results
+- **VISUALLY_CONFIRMED:** `prefs.png`, `diagnostics.png`, `idle.png`, `lan-transfer.png`, `lan-transfer-after.png`, `vlc.png`, `total-commander.png`, `apps-after-install.png`, `quick-final.png`, `home-after-reboot.png`.
+- **DEVICE_VALIDATED:** Preferências/Diagnóstico/Repouso, LAN, catálogo de 16 apps, instalação/abertura dos três apps leves, reboot e persistência de HOME/IME/fonte.
+- **Limitação:** Kodi não pôde ser confirmado visualmente por screenshot; o processo, a activity e a ausência de crash foram confirmados. O Total Commander exige que o dono aceite a política de privacidade antes do uso.
+
+## Problems found
+- `MATCH_DEFAULT_ONLY` excluía launchers sem `CATEGORY_DEFAULT` — corrigido no `AppCatalog`.
+- O `force-stop` do dynbar reverteu o IME para LatinIME no primeiro reboot; o teste foi repetido com o IME configurado e ele persistiu.
+- Os APKs de Kodi/VLC são grandes (61,9 MB e 48,0 MB); a instalação por ADB levou ~2,5 min e ~1,5 min respectivamente. `/data` caiu de 2,3 GB para 1,9 GB livres.
+- O volume do sistema estava em 0% (estado real da TV), por isso o Painel Rápido mostrou 0%.
+
+## Risks
+- O `screencap` do KitKat não captura a saída nativa do Kodi; não inferir falha visual a partir do PNG preto.
+- VLC 3.7.2 declara `targetSdk 36`, mas `minSdk 17`; abriu no API 19, porém não foi reproduzido vídeo protegido/DRM.
+- Total Commander 3.62d é a versão final do repositório F-Droid oficial do autor (a 3.62 sem “d” não está publicada lá); a assinatura é de Christian Ghisler.
+- Nenhum push foi feito; o commit seletivo não inclui `source/philco-home/AndroidManifest.xml`.
+
+## Next exact action
+- Revisar o commit seletivo desta sessão; opcional: testar reprodução de vídeo no VLC e aceitar a política do Total Commander na TV.
+
+---
+
+# DYNBAR-MISSION-01 — Home real, Central Remota opt-in, entrada Realtek e barra sem mocks (Buffy, 06/12 02:10)
+
+**Task-ID:** DYNBAR-MISSION-01 · **Branch:** `pad/rev13-close-gaps` · **HEAD:** `fe15d02` (sem commit novo) · **Árvore:** suja preservada · **APK:** `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk` (versionCode 13 / `2.0-ultra-home`, 2.136.378 B) · **SHA-256:** `6bc8b01e15b08722ad00d280d954cbe7afc24411f985134d66ca6abda73e42d7` · **Device:** `192.168.0.71:5555` · **HOME:** `com.philco.dynbar/.HomeActivity` · **IME:** `com.philco.dynbar/.ime.PhilcoQwertyIme` · **Fonte:** `PlayingSource=18` (HDMI1) restaurada.
+
+## Current state
+- `source/philco-ultra-home/` é a Home ativa; `source/philco-home/` permanece congelado (o diff preexistente do manifest legado não foi tocado nesta tarefa).
+- Barra não inicia mais em música fictícia: sem fila real mostra `Nenhuma música · Abra Música`; com serviço real mostra título/artista/progresso reais.
+- Central Remota não sobe mais no boot/onCreate; é opt-in pelo chip `Central Remota` ou pelo Painel Rápido, com estado real (ativa/desligada), endereço e PIN na barra.
+- Entradas da Home trocam a fonte Realtek de verdade via `setSource` refletivo, persistem `PlayingSource` e abrem `com.tsb.tv/.Tv_strategy`; falha cai no seletor OEM.
+- Fixados preservam ordem entre reinícios (`pins_order`), não apenas o `StringSet` sem ordem.
+
+## Completed work
+- `TvInputController`: mapa TV=27 / HDMI1=18 / HDMI2=17 / AV=5, leitura de `PlayingSource`/`getCurLiveSource`, troca refletiva, broadcast Realtek e fallback `SourceMenu`.
+- `DynamicBarModel`: removeu `Neon Horizon`/`Vidro Líquido`/`Sinal Fraco` e manchetes fictícias; `setPlaybackState(null)` limpa para estado honesto; `setSourceIndex`; `MODE_TRANSFER` não avança mais progresso falso.
+- `DynamicBarView`: defaults de Wi-Fi/clima/transferência/remoto/jogo deixaram de ser mock; `applyInfo` atualiza sem fade; PIN/endereço reais; modos sem provedor real (clima/notícias/jogo/transferência) não estão mais nas teclas de atalho do produto.
+- `HomeActivity`: Central Remota opt-in (`toggleRemote`), refresh de Wi-Fi/remoto a cada 30 s, fonte ativa no modelo e na Home, troca de entrada real.
+- `HomeSurface`: anel de entrada ativa, chip `Central Remota`, ordem de fixados estável.
+- `Overlays`: linha `Central Remota` no Painel Rápido com estado `ativa`/`desligada`.
+- `AppCatalog`: ordem persistida dos fixados.
+- JVM: 4 testes novos de `DynamicBarModel` (estado vazio, fila real, clamp de fonte, sem progresso falso).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/TvInputController.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/DynamicBarModel.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/DynamicBarView.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeActivity.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/Actions.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/AppCatalog.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/HomeSurface.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/Overlays.java`
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/DynamicBarModelTest.java` (novo)
+- `docs/AI_HANDOFF.md`, `docs/CURRENT_STATE.md`, `docs/RESPOSTAS_AGENTES.md`, `docs/AI_TEST_RESULTS.md`, `docs/AI_DECISIONS.md`
+
+## Tests executed
+- Offline: `:app:compileDebugJavaWithJavac` — BUILD SUCCESSFUL.
+- Offline: `:app:testDebugUnitTest` — BUILD SUCCESSFUL; 27 testes, 0 failures/errors (DynamicBarModel 4, PlaybackQueue 11, PlaybackState 4, PlayerFormatter 3, VolumeMath 5).
+- Offline: `:app:lintDebug` — BUILD SUCCESSFUL; 0 errors, 34 warnings, 0 `NewApi`.
+- Offline: `:app:assembleDebug` — BUILD SUCCESSFUL; APK 2.136.378 B; SHA-256 `6bc8b01e15b08722ad00d280d954cbe7afc24411f985134d66ca6abda73e42d7`.
+- Device: `adb install -r` → **Success**, `lastUpdateTime=2026-12-06 02:00:33`, sem uninstall.
+- Device: HOME intent → `com.philco.dynbar/.HomeActivity`; IME default → `com.philco.dynbar/.ime.PhilcoQwertyIme`; legado `com.philco.ultra777.home` → `enabled=2` (desabilitado).
+- Device: D-pad em Home, barra recolhida/expandida, Apps, Buscar, Painel Rápido, MusicActivity e retorno por BACK.
+- Device: troca real de entrada TV (27) → HDMI1 (18), `PlayingSource` confirmado em `settings get system PlayingSource=18`.
+- Device: Central Remota start → `remote_command_active=true`, `192.168.0.71:8766`, PIN `619737`; barra em modo REMOTO exibiu `REMOTO / PIN 619737`; stop → serviço ausente (`grep -c RemoteCommandService = 0`).
+- Device: barra em modo música exibiu faixa real `Genesis - Follow You...` com progresso e controles; MusicActivity abriu com biblioteca real (22 faixas).
+
+## Results
+- PSS final (Home em repouso, remoto parado): **18.768 KB** (Native Heap 16 KB, Dalvik Heap 3.524 KB; `TOTAL 18768`).
+- `gfxinfo`: 2 ViewRootImpl, 14 views, **2.327 + 433 frames rendered**, display lists **10,78 kB**, memória gráfica **2,38 MB**. O dump KitKat não expõe contador de janky frames; não foi inventado.
+- Logcat: nenhum `FATAL EXCEPTION`/`ANR` com PID do dynbar (`pid=27519`). Há um FATAL antigo do `com.haiersoft.launcherproject2995hk` (PID 2611), app de fábrica, não do PhilcoOS.
+- Capturas: `output/captures/dynbar-mission-20261206/{home-real,home-final,bar-music-real2,bar-remote-pin,quick-remote-active,quick-remote-off,apps-overlay,search-overlay,music-activity}.png`.
+- Rótulos: `ANALYZED` + `IMPLEMENTED` + `COMPILED` + `OFFLINE_VALIDATED` + `INSTALLED` + `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED` para Home/barra/overlays/remoto/fonte; `DEVICE_VALIDATED` para MusicActivity.
+
+## Problems found
+- `setSource` do Realtek retornou `false` nos logs, mas `PlayingSource` mudou e `Tv_strategy` abriu; a API do firmware não usa o retorno booleano como confirmação. A UI segue o valor persistido/`getCurLiveSource`.
+- O diálogo `Application Error: com.haiersoft.launcherproject2995hk` apareceu depois do force-stop e foi fechado com OK; não é crash do dynbar.
+- `force-stop` do pacote reverteu o IME para LatinIME (comportamento KitKat já documentado); `ime set` restaurou o teclado Philco.
+- Volume do sistema estava em 0% durante os testes (estado real do device), por isso o Painel Rápido mostrou `0%` e `mudo`.
+
+## Risks
+- `source/philco-home/AndroidManifest.xml` tem alteração local preexistente (MainActivity `enabled=false`) que não foi tocada nesta tarefa; o pacote de sistema legado continua instalado, apenas desabilitado (`enabled=2`).
+- Modos clima/notícias/jogo/transferência ainda existem no núcleo/Demo, mas não têm provedor real e foram retirados dos atalhos de teclado do produto; não anunciar como funcionalidade.
+- O `gfxinfo` desta ROM não fornece janky frames; a validação de fluidez é por frames renderizados e inspeção visual, não por percentile.
+- Nenhum commit/push foi feito; a árvore segue suja para revisão do dono.
+
+## Next owner
+- Dono / próximo agente de integração.
+
+## Next exact action
+- Revisar o diff de `source/philco-ultra-home` e, se aprovado, commitar seletivamente (sem tocar em `source/philco-home`). Próximo marco: provedor real de clima/notícias ou tela de preferências, se o dono autorizar.
+
+---
+# PHILCOOS-HYDROGEN-01 — documentação FINAL (docs, 06/12 00:3x)
+**Task-ID:** PHILCOOS-HYDROGEN-01 · **Owner:** docs (AGY) · **Branch:** `pad/rev13-close-gaps` · **HEAD:** `824ad95097ee099153f2ddf48620a69857857d6b` (verificado em `.git/refs/heads/pad/rev13-close-gaps`) · **Árvore:** suja preservada, **sem commit, sem código** · **APK:** `dynbar-hydrogen-01-final-20261206-003446.apk` (versionCode 13 / 2.0-ultra-home) · **SHA-256:** `5C79D562E5DEBF4C06F9264A09BD85243DF380607BD2CBDDDABBEF1B2FE7F227` · **Device:** `192.168.0.71:5555`, Android 4.4.2/API 19/armeabi-v7a · **Fonte:** não alterada; não re-medida no final — baseline `PlayingSource=18` (HDMI1) · **Home launcher:** `com.philco.dynbar/.HomeActivity` (única HOME ativa, sem resolver).
+
+## Current state
+- Documentação final da tarefa HYDROGEN-01 (Tasks 1–5 + lintfix) consolidada em 4 docs + `RESPOSTAS_AGENTES.md`; nenhum código alterado, nenhum commit.
+- `source/philco-home/` congelado, sem diff; `source/philco-ultra-home/` é a Home ativa (`com.philco.dynbar`).
+- APK final instalado na TV (`lastUpdateTime 2026-12-06 00:35:16`), hash instalado == build, assinatura cert `C7:74`.
+
+## Completed work
+- **Keystore único:** `.toolchain/philco-dynbar-debug.keystore` (cópia de `tmp/android-home/debug.keystore`), SHA-256 `file0A018E255B7051BB814C787C9DE1B65B0A76FE22AE3A72C053F2C4696908C7EC`, cert `C7:74` = `c77410bd3c36fe45d2f301712dad5d6e00fdbd0740e3238384d1ef843490705a`.
+- **Assinatura:** `build.gradle` debug com `v1Signing=true` / `v2Signing=false` (API 19).
+- **Scripts canonizados:** `tmp/build-install.sh` e `.tmp-adb/init-ime-sign.gradle` (backups `.bak-HYDROGEN-01-20261206-000628`).
+- **Manifest:** `leanback` `required=false` + `LEANBACK_LAUNCHER` + `android:banner=@drawable/tv_banner`.
+- **Drawable novo:** `res/drawable/tv_banner.xml` (261 B), cópia exata do legacy, SHA-256 `06AF3629…8425638`.
+- **HomeSurface:** removeu somente o canto direito; `wallCache[5]` lazy 2.304.000 B/recycle mantido.
+- **Lintfix:** 1ª tentativa (`…-001705`) falhou o lint (`BUILD FAILED`, `Lint found errors`); corrigido (banner `UnusedAttribute`) e revalidado no build final.
+- **Docs estruturais:** 6 relatórios AGY movidos rodapé→topo do `AI_HANDOFF` (1× cada); 2 entradas movidas no `RESPOSTAS_AGENTES`; `AGENT_URGENT_READ.md` movido para `output/docs-archive/AGENT_URGENT_READ-20261205.md` (backup newline diff apenas) e removido de `docs/`.
+
+## Files modified
+- `docs/AI_HANDOFF.md` (entrada no topo + 6 relatórios AGY movidos).
+- `docs/AI_DECISIONS.md` (entrada no topo).
+- `docs/AI_TEST_RESULTS.md` (entrada no topo).
+- `docs/CURRENT_STATE.md` (HEAD real, árvore tracked/WIP, APK final).
+- `docs/RESPOSTAS_AGENTES.md` (mensagem AGY no topo + 2 entradas movidas).
+- `docs/AGENT_URGENT_READ.md` → movido para `output/docs-archive/AGENT_URGENT_READ-20261205.md`.
+- Nenhum arquivo de código tocado; `source/philco-home/` sem diff.
+
+## Tests executed
+- Build `assembleDebug` offline: `BUILD SUCCESSFUL in 3s` (log linha 41).
+- Lint `lintDebug`: `BUILD SUCCESSFUL in 5s`, **0 errors / 15 warnings** (log linha 77), 0 `NewApi`; warning `UnusedAttribute` do `banner` (API 21 em minSdk 19) benigno.
+- Install `adb install -r` **SEM uninstall**: `Success` (log linha 90), `lastUpdateTime 2026-12-06 00:35:16`, hash instalado == build, cert `C7:74`.
+- HOME: baseline preferred `ultra777.home/.MainActivity`; `keyevent 3`→Haier; `pm disable-user --user 0` em `ultra777/.MainActivity` + Haier → dynbar direta sem resolver.
+- IME dynbar; smoke 30 s: **0 FATAL / 0 ANR**; `gfxinfo` 88 frames **0 janky**; PSS **13240→14964 KB**.
+
+## Results
+- `COMPILED` + `OFFLINE_VALIDATED` + `INSTALLED` + `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED` (build, lint, install, HOME, IME, smoke, gfxinfo, PSS).
+- `VISUALLY_CONFIRMED` (vision, 2 capturas): **não há texto de data fora da pílula central-direita**; canto superior direito vazio; única data `00:38 domingo 6 de dezembro` contida na pílula da Dynamic Bar em ambas (`home-compact.png` e `bar-clock-expanded.png`). Confirmada a **ausência do label independente** e a **preservação da data na pílula**; incerto apenas histórico/componente, **não** geometria.
+- Evidências: `output/logs/hydrogen-01-build-install-final-20261206-003446.log`, `output/logs/hydrogen-01-baseline-20261205-234534.log`, `output/builds/dynbar-hydrogen-01-final-20261206-003446.apk`; capturas `output/captures/hydrogen-01/{home-compact,bar-clock-expanded}.png`.
+
+## Problems found
+- 1ª build (`…-001705`) reprovou no lint (`Lint found errors in the project; aborting build`); resolvido com o lintfix do `banner`.
+- Log de build/install é UTF-16LE (leitura binária); extração via grep.
+
+## Risks
+- `banner` `UnusedAttribute` (API 21) ignorado em API 19 — benigno, mas registrado.
+- Keystore de debug é **público**, não serve para release.
+- HOME revertido por `pm disable-user` (reversível: `pm enable-user`).
+- GMS/Netflix **não** reabertos nesta tarefa.
+
+## Next owner
+- Dono / próximo agente (docs ou tester).
+
+## Next exact action
+- Nenhuma ação pendente: `VISUALLY_CONFIRMED` fechado por `vision` (ausência do label independente + data preservada na pílula). Árvore suja preservada, sem commit. Próximo passo é do dono (usar/aprovar no dia a dia ou delegar nova tarefa).
+
+---
+
+# CENTRAL REMOTA VALIDATION — re-enable com.philco.ultra777.home (AGY/Buffy, 06/12)
+
+## Current state
+- Branch `pad/rev13-close-gaps`; device `192.168.0.71:5555` (Android 4.4.2/API 19/armeabi-v7a).
+- `com.philco.ultra777.home` (versionCode 7778 / 1.0.0-ultra777) re-enabled as package; `MainActivity` component disabled (`pm disable`) so it does not hijack the HOME resolver (dynbar remains the default home).
+- Remote service tested via the Central Remota dialog: open, start, close, reopen, server down, PIN — all exercised on the real TV.
+
+## Completed work
+- Re-enabled package: `pm enable com.philco.ultra777.home` -> "Package ... new state: enabled".
+- Temporarily enabled `MainActivity` for validation, then disabled it after: `pm disable com.philco.ultra777.home/.MainActivity` -> "Component ... new state: disabled".
+- Exercised Central Remota dialog:
+  - Open: dialog "Central remota" opened, status "Servidor desligado. Toque em Iniciar...".
+  - Start: "Iniciar servidor" -> service started; dialog showed `Endereço: http://192.168.0.71:8766`, `Código na TV: 726942`, "Servidor ativo (desliga sozinho após 7 h)"; top pill became "REMOTE / Central remota ativa / PIN 726942".
+  - Close: "Fechar" dismissed the dialog; top pill remained "Central remota ativa" (service still running).
+  - Reopen: dialog reopened via extra flag; with service stopped (install force-stopped the app) it returned to "Servidor desligado".
+  - Server down: after close/reinstall the service was down and the dialog correctly reported "Servidor desligado".
+  - PIN: 726942 captured and shown both in dialog and top pill.
+- Captures saved: `output/captures/remote_dialog.png`, `remote_started.png`, `remote_closed.png`, `remote_closed2.png`, `remote_reopen.png` (plus downscaled copies).
+
+## Files modified
+- `source/philco-home/.../MainActivity.java`: temporary debug-only auto-open of the remote dialog via `--ez open_remote_dialog true` (added then reverted; final APK is clean).
+- `docs/AI_HANDOFF.md` (this entry).
+- No permanent source change left; final APK rebuilt and installed (SHA-256 `78a41eb7ca121158f9df6afc724fe69d4c3b45a0bb03ef183fc138be04798129`).
+
+## Tests executed
+- `pm enable/disable` state checks; `am start ... --ez open_remote_dialog true`; `input tap`/`input keyevent` on dialog buttons; `screencap` captures.
+- APK build/install: `tools/dev/build.sh` -> `BUILD SUCCESSFUL`; `adb install -r` -> Success.
+
+## Results
+- Central Remota dialog: `DEVICE_VALIDATED` (open, start, close, reopen, server-down state, PIN 726942) on the real TV.
+- Package state: `com.philco.ultra777.home` enabled; `MainActivity` disabled; dynbar remains default home.
+
+## Problems found
+- `am start -e` passes a String, not a boolean; had to use `--ez open_remote_dialog true` for the debug auto-open to trigger.
+- Install force-stops the app, which stops the remote service; reopen after install therefore shows "Servidor desligado".
+
+## Risks
+- `MainActivity` is disabled at the component level; re-enabling it later (e.g. for another test) requires `pm enable com.philco.ultra777.home/.MainActivity`.
+- Remote service runs on port 8766 over plain HTTP on the LAN; only use on trusted home networks.
+
+## Next owner
+- Buffy / user.
+
+## Next exact action
+- If consolidating into a single app, port Central Remota + player into dynbar and disable the whole `com.philco.ultra777.home` package.
+- Otherwise, leave package enabled with `MainActivity` disabled and dynbar as default home.
+
+---
+
+# AGY-REVISAO-FINAL-BUILD-001 — revisao completa das 2 delegacoes (supervisor, 05/12 23:3x)
+
+## Delegação 1 (agente build, sessao A) — o que voltou e a revisao
+- A1 build PASS (APK 76.822 B, SHA `F560035E`) — **verifiquei no host: hash reproduzido**.
+- A2 bloqueado (`INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES`); o agente PAROU sem desinstalar — correto.
+- Revisao: escopo respeitado (nenhum fonte editado), numeros reproduziveis. Aprovado com a ressalva do bloqueio.
+
+## Delegação 2 (agente build, sessao B, apos autorizar uninstall) — o que voltou e a revisao
+- A2 UNINSTALL: Success + INSTALL: Success; A3 pid **21762** + foco em `.HomeActivity`; A4 **FATAL=0 / ANR=0**; A5 as 2 capturas (407.708 B / 788.220 B) — **confirmei os bytes no host**; A6 PSS **7.233 KB**.
+- Revisao: aprovado. Ressalva: o hash do APK em disco voltou a mudar (frente do Vibe ativa: `72215ad` + IME novo), então A2..A6 valem para o build `F560035E` que foi o instalado.
+
+## Delegação 3 (vision, despachado por mim) — A7 medido
+- (1) Indicador de foco no estado inicial: **CORRIGIDO** (aba `Inicio` destacada em dourado).
+- (2) Contraste da pill `Painel Rapido`: **CORRIGIDO** (texto escuro sobre pill clara).
+- (3) Icone `QJY` no card Navegador: **investigado no codigo** — nosso fallback de icone nulo desenha `+` (`HomeSurface` linha 371), nao letras; portanto `QJY` e a arte do icone do proprio app da ROM. **Nao e defeito do nosso codigo.**
+
+## Resultado liquido da divisao multiagente
+- Coordenacao/revisao/handoff: AGY.
+- Build/install/medicao: agente build (2 sessoes) — 2 entregas verificadas, 0 fontes editados.
+- Visual: `vision` — 2 defeitos corrigidos, 1 descartado por medicao.
+- Codigo (3 fixes): NAO precisou ser delegado — a frente do Vibe ja os resolveu entre builds (anti-clobber evitou retrabalho e colisao).
+- TV: `com.philco.dynbar` 2.0-ultra-home rodando (pid 21762), 0 FATAL/0 ANR, PSS 7,2 MB.
+
+---
+
+# AGY-REVISAO-BUILD-001b — revisao verificada da 2a delegacao (build agent) (supervisor, 05/12 23:2x)
+
+## O que voltou (sessao nova `PHILCOOS-BUILD-001b`, apos autorizacao de uninstall)
+- **A2 PASS**: UNINSTALL: Success + INSTALL: Success (76.822 bytes).
+- **A3 PASS**: m start Status ok; pid **21762**; foco em `com.philco.dynbar/.HomeActivity`.
+- **A4 PASS**: **FATAL_COUNT=0 / ANR_COUNT=0** apos navegação D-pad (2x RIGHT, 2x DOWN, 1x OK).
+- **A5 PASS**: `build-001-home.png` (407.708 B) e `build-001-nav.png` (788.220 B), copias identicas nos dois workspaces.
+- **A6 PASS**: PSS TOTAL **7.233 KB** (RSS 5.336) — muito leve.
+- **A7 nao verificado**: o agente e text-only e o `vision` estava bloqueado por profundidade — ele NAO inventou veredito visual. Correto.
+
+## Revisao independente (feita por mim no host)
+- Escopo: `git status` nao mostra nenhum fonte editado pelo agente (so a frente ativa do Vibe).
+- Numeros reproduzidos: os 2 screenshots existem **com os bytes exatos** reportados; o processo na TV e o pid 21762 que ele reportou (sem reinicio).
+- Ressalva honesta: o hash do APK em disco MUDA com a frente do Vibe (era `F560035E`/76.822 B na epoca da tarefa; agora `48091A62`/76.820 B). Os resultados A2..A6 valem para o build `F560035E` que foi instalado. A captura `build-001-nav.png` mostra um app EXTERNO (o OK abriu SmartTube/YouTube — comportamento de launcher, nao crash).
+- Delegado o A7 ao `vision` (supervisor despacha direto, sem o limite de profundidade que travou o agente).
+
+---
+
+# AGY-REVISAO-BUILD-001 — revisao da saida do agente de build + re dispatch (supervisor, 05/12 23:10)
+
+## O que voltou (sessao `PHILCOOS-BUILD-001`)
+- **A1 PASS**: build SUCCESSFUL (BUILD SUCCESSFUL in 3s), APK 76.822 bytes, SHA-256 F560035EA5D5ED73D021277A42D8A7A09BAE4D36647B1D5A08A44F6C03680680.
+- **A2 FAIL (bloqueio real)**: Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES] — o APK instalado na TV (22:50) tem chave diferente do build local.
+- **A3..A7 nao verificados** — o agente parou corretamente e NAO desinstalou nada sem ordem. Zero alucacoes no relatorio.
+
+## Revisao (checklist da skill `colaboracao-multiagente`)
+- **Escopo respeitado**: `git status` nao mostra nenhum fonte editado pelo agente — os `M` sao da frente ativa do Vibe (que commitou `72215ad` e criou `ime/PhilcoQwertyIme.java`). Nenhum arquivo indevido criado em `_evidence`.
+- **Numeros reproduziveis**: confirmei no host — o APK existe com 76.822 bytes e o SHA identico ao reportado. Aprovado.
+- **Ponto exato do bloqueio**: assinatura. Decisao do supervisor (app de demo, sem dados, autorizacao maxima do dono): autorizar uninstall+install.
+
+## Re-dispatch
+- A sessao original nao pode ser continuada (o harness truncava o `sessionID`). Disparei **nova sessao do mesmo papel** (`tester`) com o contexto completo: uninstall autorizado + install + A3..A7 (launch/foco, estabilidade FATAL/ANR + logs, 2 capturas, PSS, veredito dos 3 defeitos visuais).
+
+## Pendente da revisao final
+- A2..A7 da nova sessao; e a verificacao independente dos numeros que ela voltar (hash, contagens, bytes dos screenshots) antes de fechar.
+
+---
+
+# AGY-DIVISAO-MULTIAGENTE-01 — plano de divisao + tarefa delegada ao agente de build (supervisor, 05/12 22:52)
+
+Skill: `colaboracao-multiagente`. Pedido do dono: "faça com o agente build" + entregar plano, tarefas com aceite e revisão do que voltar.
+
+## MEDICAO ANTES DE DIVIDIR (anti-clobber)
+- Frente `source/philco-ultra-home` **ATIVA de outro agente**: `HomeSurface.java` mtime 22:37:54, `AppCatalog.java` 22:46:49 (< 10 min). Portanto **nada de delegar codigo para essa frente agora**.
+- TV (192.168.0.71:5555) livre — recurso unico, uso serializado pelo agente de build.
+
+## PLANO DE DIVISAO (quem faz o quê)
+| Papel | Quem | Escopo | Estado |
+|---|---|---|---|
+| Coordenacao/revisao/handoff | AGY (eu) | plano, criterio de aceite, revisao da saida, handoff, commit so de docs | ativo |
+| Build/install/TV | `tester` (agente build) | compilar fontes atuais, instalar, capturar, medir estabilidade e os 3 defeitos visuais — SEM editar fonte | DELEGADO (PHILCOOS-BUILD-001) |
+| Codigo (3 fixes visuais) | `general` | foco inicial, icone `Navegador` = `QJY`, contraste `Painel Rapido` | BLOQUEADO ate a frente do Vibe soltar (serializado por anti-clobber) |
+
+## TAREFA DELEGADA — PHILCOOS-BUILD-001 (agente de build)
+Compilar `source/philco-ultra-home` (gradle 8.9 do toolchain, `assembleDebug --offline`), instalar na TV, abrir `com.philco.dynbar/.HomeActivity`, medir estabilidade e os 3 defeitos. Restricoes: sem editar fonte, sem commit, sem uninstall.
+Criterio de aceite (verificaveis por mim):
+- A1 build com linha crua + caminho/tamanho/SHA do APK
+- A2 resultado cru do install (Success ou falha exata; `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES` -> PARAR, nao desinstalar)
+- A3 pid + `mCurrentFocus` em `.HomeActivity`
+- A4 contagem numerica de `FATAL EXCEPTION` / `ANR in com.philco` + linhas de log `DYNBAR`/`PhilcoHome`
+- A5 2 screenshots existindo (caminho + bytes): estado inicial e pos D-pad
+- A6 PSS TOTAL numerico
+- A7 veredito dos 3 defeitos visuais COM evidencia da captura (ou "nao verificado")
+
+## O QUE A REVISAO VAI CHECAR (checklist da skill)
+`git status --short` do projeto (so mudou build artifact? nenhum fonte editado?), escopo da tarefa, numeros reproduziveis, e devolucao com arquivo:linha se algo falhar.
+
+## TAREFA PRONTA MAS NAO DISPARADA (para quando a frente liberar)
+PHILCOOS-UI-FIX-002 (`general`): (1) indicador de foco no estado inicial da Home (`HomeSurface` — `resetFocus`/foco inicial); (2) icone placeholder `QJY` do Navegador (`AppCatalog`/`AppEntry` — provavel `loadIcon` falhando -> fallback de texto); (3) contraste da pill `Painel Rapido` (texto claro sobre fundo claro — `Theme`/`HomeSurface`). Aceite: build SUCCESSFUL, 0 FATAL/0 ANR apos install, e os 3 itensconfirmados por captura.
+
+---
+
+# AGY-AURORA-UI-02 - RE-MEDICAO pos-install do build refinado: pill legivel, MELHOROU (supervisor, 05/12)
+
+- `vision` em `_evidence/ultrahome-v2-home.png` (build novo, pid 5442): a pill do topo **agora e legivel** — `21:33 sabado 5 de dezembro` em branco sobre fundo escuro (na versao anterior estava vazia). Home sem buraco vazio, linhas Entradas/Aplicativos/Atalhos da TV alinhadas e sem colisao de rotulo, badge `PHILCO PH42FT10 · ANDROID 4.4 · 512 MB` legivel. Veredito: **MELHOROU**.
+- CORRECAO DAS MINHAS MEDICOES: minhas sondas de pixel (regiao x480-800/y72-118) mediavam o CONTEUDO DA HOME, nao a pill — os dois builds deram o mesmo numero (179 px, 1,22%) justamente porque a regiao era a mesma area da Home. Portanto a conclusao "pill vazia por contentT=0" nao se sustenta para o build novo; o log `contentT=0.0` era do processo ANTIGO (pid 2505, build da TV antes do install). Hipotese REFUTADA pela re-medicao — registro para nao repetir o erro.
+- Restam 3 pontos medidos pelo `vision` (para a proxima rodada, nao corrigidos agora):
+  1. Nao ha indicador claro de foco no estado inicial (o `home.resetFocus()`/foco inicial da HomeSurface).
+  2. O icone do Navegador aparece como `QJY` (placeholder do catalogo de icones).
+  3. Contraste da pill `Painel Rapido` (texto branco sobre fundo claro) pode dificultar a leitura.
+- Estado: branch `70ee9db`; TV com o build refinado (lastUpdateTime 05/12 21:31), pid 5442, 0 FATAL/0 ANR, PSS 17 MB.
+
+---
+
+# AGY-AURORA-UI-01 - "por que a Aurora Bar ta feia": medido, e o build refinado foi instalado na TV (supervisor, 05/12)
+
+Pedido do dono: investigar/refinar a Dynamic Bar + Home para TV antiga (512MB). Metricas colhidas antes de qualquer conclusao.
+
+## FATOS medidos
+- Portao do launcher antigo (`source/philco-home`, arvore integrada pos-commit do Vibe): **assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL, 133 testes, 0 falhas**. A hipotese "arvore vermelha pelo WIP" foi ELIMINADA (o refactor da folha foi commitado: `6381f9a`/`d19063a`).
+- Projeto novo `source/philco-ultra-home`: 15 fontes em `app/src/main/java/com/philco/dynbar` (minha primeira medicao olhou `src/` e errou: 0 arquivos; corrigido para `app/src`). Afirmacoes do relatorio conferidas no codigo: `NAV_Y = 76` (era 228), `expanded = false` + `mode = MODE_CLOCK` no inicio, 0 ocorrencias de `Region.Op.DIFFERENCE`/posters/makePoster/makeBackdrop/4K HDR, `walls[]` -> `activeWall` unico, 0 chamadas de API 21+ (PathInterpolator/RenderScript/Elevation).
+- O APK que estava na TV era um build INTERMEDIADO: dex sem `DYNBAR`/`Entradas` e COM `Neon Horizon` (musica falsa do demo). O refino dos fontes NAO estava rodando.
+- Rebuild dos fontes atuais: `gradle assembleDebug --offline` SUCCESSFUL; dex 113.424 bytes COM `DYNBAR` (instrumentacao) — build mais novo que o da TV.
+- Install: `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES` (minha chave de debug != chave do build instalado). Resolvido com `adb uninstall` + `install -r` (app de demo, sem dados).
+- Device pos-install (05/12 21:31): pid 5442, foco em `com.philco.dynbar/.HomeActivity`, log proprio `I/PhilcoHome: Home pronta: apps=4 fixados=4`, **0 FATAL / 0 ANR**. Memoria: PSS TOTAL 17.234 KB, 7 views, 1 activity (leve, coerente com 512MB).
+
+## DEFEITO AINDA ABERTO (medido, nao corrigido)
+- O log do proprio app (`LogOnce` em `onDraw`): `draw contentT=0.0 shown=5 anim=false` — o alpha do conteudo da pill comeca em 0 e nada revalida o quadro, entao a linha da pill (relogio/rotulos) some. Pixel: 179 claros/14.720 (1,22%) com luminancia media 148 — a cor do texto deveria ser ~245 (`TEXT = 0xFFF5F7FB`). E o que aparece fica na faixa y 90-100, nao correlacionada com a geometria calculada (`padT = dp(10)` + status bar do sistema visivel).
+- INFERIDO (nao verificado): o `Tween.step`/`go` (classe aninhada em `DynamicBarView`) nao revalida a view quando o tween ja está no alvo, e o primeiro `put()` ocorre apos 90ms — combinacao que deixa o conteudo em alpha 0. Precisa ler `Tween` e o `firstRender` para confirmar.
+- MEU ARTEFATO (para nao repetir): o `ResolverActivity` que apareceu nos testes foi disparado pelo MEU `input keyevent 3` (tecla HOME) — o app declara `category HOME` e a TV pergunta qual launcher usar. Nao é bug do app.
+
+## NAO VERIFICADO
+- Veredito visual do build novo (`vision` rodando em `_evidence/ultrahome-v2-home.png`).
+- Se `contentT` sobe apos os primeiros 90ms (so vi as primeiras amostras).
+- Posicao/exata geometria da pill (meu calculo de dp nao fechou com a barra de status do sistema).
+
+---
+
+# PHILCOOS-CLEANUP-01 — remoção AUTORIZADA de 2 apps lixo (stub YouTube + Play Store) (AGY, 05/12 23:0x)
+
+## Current state
+- Branch `pad/rev13-close-gaps`; **base da limpeza `cee37f146b02bcc66f6aff772754b31738c3d246`**; **HEAD final `74beda7838994982997a33ef3bde9a0082241b6e`** — houve **vários commits externos** de outros agentes durante a tarefa; **nenhum commit e nenhum codigo nosso**; arvore suja preservada.
+- Device `192.168.0.71:5555` (Android 4.4.2/API 19/armeabi-v7a). Removidos **apenas 2 alvos**: `com.google.android.youtube` (stub) e `com.android.vending` (Play Store nao funcional, 49 grants).
+- Fresh final: `pm path` dos 2 alvos **VAZIO**; foco `com.philco.dynbar/.HomeActivity`; `PlayingSource=18` (HDMI1); `/data` **2,3G livres** (antes 2,2G); logcat **0 FATAL / 0 ANR**.
+- Nenhum `su`/root explicito, nenhuma escrita em `/system` ou `/vendor`, nenhuma tecla injetada, nenhum app aberto, nenhum outro pacote alvo.
+
+## Completed work
+- Backup dos 2 APKs em `output/backup/apps-cleanup-20261205-230313/` (`com.google.android.youtube.apk`, `com.android.vending.apk`), com **SHA-256 local == device**:
+  - `com.google.android.youtube` (1.0, 10.322 B, UID de sistema): `e1c04f980c3f5e9f9b3eefa2f96c7b52a1839e9331e8675ccf694d19ad454acf`.
+  - `com.android.vending` (33.1.16-19, 27.613.741 B): `46754259352de5e86466a017640e06a767da69922e3ddf4396d5ae29d7501e17`.
+- `adb uninstall com.google.android.youtube` -> **Success**; `adb uninstall com.android.vending` -> **Success**.
+- Verificacao pos-remocao: `pm path` vazio para os 2; `PACKAGE_REMOVED` no logcat (linhas 43 e 227); `dumpsys`/hashes dos backups conferidos no fresh final pelo supervisor.
+- Preservados (checados por `pm path`): `com.google.android.youtube.tv`, `com.netflix.mediaclient`, `org.smarttube.stable`, `com.teamsmart.videomanager.tv`, `com.limelight`, `com.philco.dynbar`. O `tester` tambem confirmou `com.google.android.apps.translate`, `com.philco.ultra777.home`, `com.qjy.browser` e Aptoide (`disabled`).
+- **Concorrencia observada no log (nao causada por nos):** durante o logcat houve `Force stopping com.philco.dynbar ... uninstall pkg`, `pkg removed` e `PACKAGE_REMOVED` do dynbar/IME (linhas 357-399), seguidos de **reinstalacao por outro agente** (linhas 511-645, `PACKAGE_ADDED` + `Displayed com.philco.dynbar/.HomeActivity`). O `tester` primario interpretou isso incorretamente como "encerrou sozinho/idle" — **nao repetir**. Nossos comandos de uninstall tinham **apenas** `com.google.android.youtube` e `com.android.vending` como alvos; o dynbar **existe no fresh final**.
+- Fallback 1: apenas leitura, **cancelou sem escrever nada**; `output/backup/apps-cleanup-20261205-230517/` ficou **vazio**, sem acao.
+
+## Files modified
+- `docs/AI_HANDOFF.md`, `docs/AI_DECISIONS.md`, `docs/AI_TEST_RESULTS.md`, `docs/RESPOSTAS_AGENTES.md` (somente documentacao).
+- Nenhum arquivo de `source/`, `res/`, `AndroidManifest.xml` ou `build.gradle` tocado; nenhum APK do PhilcoOS gerado.
+- Device: 2 pacotes removidos (`pm path` vazio); backups em `output/backup/apps-cleanup-20261205-230313/`.
+
+## Tests executed
+- `output/logs/apps-cleanup-20261205-230313.log` (UTF-16LE, 932 linhas) — logcat da janela: `Force stopping ... uninstall pkg` + `pkg removed` + `PACKAGE_REMOVED` para `com.google.android.youtube` (linhas 27-49) e `com.android.vending` (linhas 91-231); remocao/reinstalacao **externa** do dynbar (linhas 357-645); 0 `FATAL EXCEPTION`, 0 `ANR in`.
+- Backups: `output/backup/apps-cleanup-20261205-230313/com.google.android.youtube.apk` e `com.android.vending.apk` — SHA-256 local == device (haches acima).
+- Fresh final do supervisor: `pm path` vazio dos 2 alvos; hashes/tamanhos dos backups; foco, `PlayingSource`, `/data`.
+
+## Results
+- **Remocao dos 2 alvos: `DEVICE_VALIDATED`** — `pm path` vazio + `PACKAGE_REMOVED` no logcat + uninstall Success.
+- **Backups: `OFFLINE_VALIDATED`** — SHA-256 local == device para os 2 APKs.
+- **`VISUALLY_CONFIRMED`: nao aplicavel** — nao houve mudanca de UI intencional; nenhuma captura nova tirada.
+- `/data` 2,2G -> 2,3G livres; 0 FATAL / 0 ANR; Home dynbar no foco no fresh final.
+
+## Problems found
+- O log e **logcat puro** (sem as linhas de script `Success`/`sha256`); as informacoes de comando e hash vem do relatorio do supervisor e dos arquivos de backup, nao do log.
+- Ruido no log: `Couldn't delete native library directory /data/app-lib/{com.google.android.youtube,com.android.vending,com.philco.dynbar}` — esperado apos uninstall, sem impacto.
+- A remocao do dynbar vista no log **nao** e nossa: e de outro agente (reinstalado em seguida).
+
+## Risks
+- **Restauracao so por reinstalacao manual** dos APKs de backup (`adb install output/backup/apps-cleanup-20261205-230313/<apk>`); nao ha restore automatico.
+- **Assinaturas antigas inseguras:** os APKs de backup sao de terceiros/versoes antigas; **nao recomendar restaurar**.
+- **Escopo conservador:** nenhum outro app lixo foi removido (ex.: YouTube TV antigo, Netflix, browser) — decisao do dono em etapa 2.
+- A reinstalacao do dynbar por outro agente mostra que a arvore/device esta sob edicao concorrente; validar estado antes de qualquer acao futura.
+
+## Next owner
+- Dono (lista explicita para etapa 2) + `tester` (revalidar `pm path`/foco antes de remover mais).
+
+## Next exact action
+- Dono pode fornecer **lista explicita** para uma segunda etapa (ex.: `com.google.android.youtube.tv` antigo, `com.netflix.mediaclient`, browser) — **sem presumir**. Nenhum build/commit pendente desta tarefa.
+
+---
+
 # PHILCOOS-APPS-01 — apps de terceiros na TV: Play Store INSTALLED -> DISABLED_USER (mitigacao); Netflix bloqueado por Widevine (AGY, 05/12 22:5x)
 
 ## Current state
@@ -151,6 +577,7 @@
 - A1/M1 (auditoria profunda): timers da barra param em onPause (`setActive`) + `syncBarInfo` no onResume (barra não congela). APK `1e22be2b`, 0 FATAL. Validado: voltar de outro app → pílula com hora/data, 0 FATAL.
 - B1: reset `down`/`longFired` em `onWindowFocusChanged` (OK não fica preso). APK `2401f663`, PSS 9,7 MB, 0 FATAL.
 - B2: `LEANBACK_LAUNCHER` como literal (API 19 estrita). APK `1cf1b465`, 0 FATAL.
+- Perf ④⑤ (Agente B, revisão→aplicar): `resultCount` cacheado (sem concat no onDraw) + rodapé TEXT_MUTED (contraste). APK `74887374`.
 
 ## Results
 - Fixes seguros aplicados e validados (A1/A2/V2/V3/M1); home 9/10, sem regressão.
@@ -4063,133 +4490,50 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 
 ---
 
-# AGY-AURORA-UI-01 - "por que a Aurora Bar ta feia": medido, e o build refinado foi instalado na TV (supervisor, 05/12)
+# AGY-DYNBAR-PORT-MUSIC-01 - dynbar único HOME; port de música/remoto validado na TV (Buffy, 06/12)
 
-Pedido do dono: investigar/refinar a Dynamic Bar + Home para TV antiga (512MB). Metricas colhidas antes de qualquer conclusao.
+## Current state
+- Branch: `pad/rev13-close-gaps`.
+- Módulo ativo: `source/philco-ultra-home` (`com.philco.dynbar`), versionCode 13, versionName `2.0-ultra-home`.
+- APK debug: `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk`, SHA-256 `771df8868e947ddab40272538e4a91aeaa2697e667621af3dfcbe61f091fe8e6` (2.136.378 bytes).
+- Pacote legado `com.philco.ultra777.home` é app de sistema (`/system/app/PhilcoOS.apk`); foi desabilitado no device (`pm disable`, estado `enabled=2`) e seu `MainActivity` foi desabilitado na fonte. `com.philco.dynbar` é o único resolvedor ativo de `android.intent.category.HOME` (confirmado via `am start -a MAIN -c HOME` → `com.philco.dynbar/.HomeActivity`).
 
-## FATOS medidos
-- Portao do launcher antigo (`source/philco-home`, arvore integrada pos-commit do Vibe): **assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL, 133 testes, 0 falhas**. A hipotese "arvore vermelha pelo WIP" foi ELIMINADA (o refactor da folha foi commitado: `6381f9a`/`d19063a`).
-- Projeto novo `source/philco-ultra-home`: 15 fontes em `app/src/main/java/com/philco/dynbar` (minha primeira medicao olhou `src/` e errou: 0 arquivos; corrigido para `app/src`). Afirmacoes do relatorio conferidas no codigo: `NAV_Y = 76` (era 228), `expanded = false` + `mode = MODE_CLOCK` no inicio, 0 ocorrencias de `Region.Op.DIFFERENCE`/posters/makePoster/makeBackdrop/4K HDR, `walls[]` -> `activeWall` unico, 0 chamadas de API 21+ (PathInterpolator/RenderScript/Elevation).
-- O APK que estava na TV era um build INTERMEDIADO: dex sem `DYNBAR`/`Entradas` e COM `Neon Horizon` (musica falsa do demo). O refino dos fontes NAO estava rodando.
-- Rebuild dos fontes atuais: `gradle assembleDebug --offline` SUCCESSFUL; dex 113.424 bytes COM `DYNBAR` (instrumentacao) — build mais novo que o da TV.
-- Install: `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES` (minha chave de debug != chave do build instalado). Resolvido com `adb uninstall` + `install -r` (app de demo, sem dados).
-- Device pos-install (05/12 21:31): pid 5442, foco em `com.philco.dynbar/.HomeActivity`, log proprio `I/PhilcoHome: Home pronta: apps=4 fixados=4`, **0 FATAL / 0 ANR**. Memoria: PSS TOTAL 17.234 KB, 7 views, 1 activity (leve, coerente com 512MB).
+## Completed work
+- Portado/integrado `MusicPlaybackService`, `PlayerController`, `MusicActivity`, `LocalMediaTransferServer`, `RemoteCommandService`/`RemoteCommandServer` em `com.philco.dynbar`.
+- `HomeActivity` inicia e faz bind dos serviços reais; mini-player da Dynamic Bar sincroniza com `PlayerStateRepository`.
+- Controles de transporte da barra chamam `resume/pause/skipNext/skipPrevious` do serviço real.
+- Home usa `AppCatalog` (launchers reais do PackageManager) e grade de fixados; sem hero de streaming falso ou cards placeholder.
+- Lint/testes/build offline passaram; TV validada.
 
-## DEFEITO AINDA ABERTO (medido, nao corrigido)
-- O log do proprio app (`LogOnce` em `onDraw`): `draw contentT=0.0 shown=5 anim=false` — o alpha do conteudo da pill comeca em 0 e nada revalida o quadro, entao a linha da pill (relogio/rotulos) some. Pixel: 179 claros/14.720 (1,22%) com luminancia media 148 — a cor do texto deveria ser ~245 (`TEXT = 0xFFF5F7FB`). E o que aparece fica na faixa y 90-100, nao correlacionada com a geometria calculada (`padT = dp(10)` + status bar do sistema visivel).
-- INFERIDO (nao verificado): o `Tween.step`/`go` (classe aninhada em `DynamicBarView`) nao revalida a view quando o tween ja está no alvo, e o primeiro `put()` ocorre apos 90ms — combinacao que deixa o conteudo em alpha 0. Precisa ler `Tween` e o `firstRender` para confirmar.
-- MEU ARTEFATO (para nao repetir): o `ResolverActivity` que apareceu nos testes foi disparado pelo MEU `input keyevent 3` (tecla HOME) — o app declara `category HOME` e a TV pergunta qual launcher usar. Nao é bug do app.
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeActivity.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/DynamicBarModel.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/media/MusicPlaybackService.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/media/PlayerController.java`
+- `source/philco-ultra-home/app/src/main/AndroidManifest.xml`
+- `docs/AI_HANDOFF.md`
 
-## NAO VERIFICADO
-- Veredito visual do build novo (`vision` rodando em `_evidence/ultrahome-v2-home.png`).
-- Se `contentT` sobe apos os primeiros 90ms (so vi as primeiras amostras).
-- Posicao/exata geometria da pill (meu calculo de dp nao fechou com a barra de status do sistema).
+## Tests executed
+- Offline: `:app:compileDebugJavaWithJavac`, `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:assembleDebug` — BUILD SUCCESSFUL.
+- Device: `adb uninstall com.philco.ultra777.home` → Success; `adb install -r app-debug.apk` → Success; `am start -n com.philco.dynbar/.HomeActivity` → OK.
+- Navegação D-pad: foco entre Home, Dynamic Bar e mini-player de música; `KEYCODE_4` abriu modo Música; `DPAD_RIGHT` trocou faixa real (`Alone Tonight` → `Duke's End`); volume via `KEYCODE_VOLUME_UP` exibiu overlay `24`.
 
----
+## Results
+- PSS total da Home em idle/uso: `15.636 KB` (Native Heap 16 KB, Dalvik Heap 2.509 KB, Dalvik Other 1.621 KB).
+- gfxinfo: processo `com.philco.dynbar` pid 26562, renderização ativa sem crash; DrawRoundRect/DrawCircle/DrawText normais.
+- Funcional: 0 `AndroidRuntime` FATAL / 0 ANR no log recente; serviço de música tocou arquivo real e trocou faixa; volume aplicado.
+- Home: sem regressão visual nas capturas `output/captures/dynbar-home.png`, `dynbar-music2.png`, `dynbar-next.png`.
 
-# AGY-AURORA-UI-02 - RE-MEDICAO pos-install do build refinado: pill legivel, MELHOROU (supervisor, 05/12)
+## Problems found
+- `Visualizer` indisponível nesta TV (RuntimeException esperado; `MusicLevels` cai no modo sintético).
+- `KEYCODE_VOLUME_UP` pode acionar OSD/overlay do firmware em alguns contextos; o volume do app ainda foi aplicado.
 
-- `vision` em `_evidence/ultrahome-v2-home.png` (build novo, pid 5442): a pill do topo **agora e legivel** — `21:33 sabado 5 de dezembro` em branco sobre fundo escuro (na versao anterior estava vazia). Home sem buraco vazio, linhas Entradas/Aplicativos/Atalhos da TV alinhadas e sem colisao de rotulo, badge `PHILCO PH42FT10 · ANDROID 4.4 · 512 MB` legivel. Veredito: **MELHOROU**.
-- CORRECAO DAS MINHAS MEDICOES: minhas sondas de pixel (regiao x480-800/y72-118) mediavam o CONTEUDO DA HOME, nao a pill — os dois builds deram o mesmo numero (179 px, 1,22%) justamente porque a regiao era a mesma area da Home. Portanto a conclusao "pill vazia por contentT=0" nao se sustenta para o build novo; o log `contentT=0.0` era do processo ANTIGO (pid 2505, build da TV antes do install). Hipotese REFUTADA pela re-medicao — registro para nao repetir o erro.
-- Restam 3 pontos medidos pelo `vision` (para a proxima rodada, nao corrigidos agora):
-  1. Nao ha indicador claro de foco no estado inicial (o `home.resetFocus()`/foco inicial da HomeSurface).
-  2. O icone do Navegador aparece como `QJY` (placeholder do catalogo de icones).
-  3. Contraste da pill `Painel Rapido` (texto branco sobre fundo claro) pode dificultar a leitura.
-- Estado: branch `70ee9db`; TV com o build refinado (lastUpdateTime 05/12 21:31), pid 5442, 0 FATAL/0 ANR, PSS 17 MB.
+## Risks
+- Pacote antigo foi removido apenas do device atual; reinstalações futuras do legado podem recriar concorrência de HOME se não for mantido desabilitado na fonte.
+- A validação visual foi feita por descrição de imagem, não por inspeção pixel a pixel.
 
----
+## Next owner
+- Buffy / supervisor de integração.
 
-# AGY-DIVISAO-MULTIAGENTE-01 — plano de divisao + tarefa delegada ao agente de build (supervisor, 05/12 22:52)
-
-Skill: `colaboracao-multiagente`. Pedido do dono: "faça com o agente build" + entregar plano, tarefas com aceite e revisão do que voltar.
-
-## MEDICAO ANTES DE DIVIDIR (anti-clobber)
-- Frente `source/philco-ultra-home` **ATIVA de outro agente**: `HomeSurface.java` mtime 22:37:54, `AppCatalog.java` 22:46:49 (< 10 min). Portanto **nada de delegar codigo para essa frente agora**.
-- TV (192.168.0.71:5555) livre — recurso unico, uso serializado pelo agente de build.
-
-## PLANO DE DIVISAO (quem faz o quê)
-| Papel | Quem | Escopo | Estado |
-|---|---|---|---|
-| Coordenacao/revisao/handoff | AGY (eu) | plano, criterio de aceite, revisao da saida, handoff, commit so de docs | ativo |
-| Build/install/TV | `tester` (agente build) | compilar fontes atuais, instalar, capturar, medir estabilidade e os 3 defeitos visuais — SEM editar fonte | DELEGADO (PHILCOOS-BUILD-001) |
-| Codigo (3 fixes visuais) | `general` | foco inicial, icone `Navegador` = `QJY`, contraste `Painel Rapido` | BLOQUEADO ate a frente do Vibe soltar (serializado por anti-clobber) |
-
-## TAREFA DELEGADA — PHILCOOS-BUILD-001 (agente de build)
-Compilar `source/philco-ultra-home` (gradle 8.9 do toolchain, `assembleDebug --offline`), instalar na TV, abrir `com.philco.dynbar/.HomeActivity`, medir estabilidade e os 3 defeitos. Restricoes: sem editar fonte, sem commit, sem uninstall.
-Criterio de aceite (verificaveis por mim):
-- A1 build com linha crua + caminho/tamanho/SHA do APK
-- A2 resultado cru do install (Success ou falha exata; `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES` -> PARAR, nao desinstalar)
-- A3 pid + `mCurrentFocus` em `.HomeActivity`
-- A4 contagem numerica de `FATAL EXCEPTION` / `ANR in com.philco` + linhas de log `DYNBAR`/`PhilcoHome`
-- A5 2 screenshots existindo (caminho + bytes): estado inicial e pos D-pad
-- A6 PSS TOTAL numerico
-- A7 veredito dos 3 defeitos visuais COM evidencia da captura (ou "nao verificado")
-
-## O QUE A REVISAO VAI CHECAR (checklist da skill)
-`git status --short` do projeto (so mudou build artifact? nenhum fonte editado?), escopo da tarefa, numeros reproduziveis, e devolucao com arquivo:linha se algo falhar.
-
-## TAREFA PRONTA MAS NAO DISPARADA (para quando a frente liberar)
-PHILCOOS-UI-FIX-002 (`general`): (1) indicador de foco no estado inicial da Home (`HomeSurface` — `resetFocus`/foco inicial); (2) icone placeholder `QJY` do Navegador (`AppCatalog`/`AppEntry` — provavel `loadIcon` falhando -> fallback de texto); (3) contraste da pill `Painel Rapido` (texto claro sobre fundo claro — `Theme`/`HomeSurface`). Aceite: build SUCCESSFUL, 0 FATAL/0 ANR apos install, e os 3 itensconfirmados por captura.
-
----
-
-# AGY-REVISAO-BUILD-001 — revisao da saida do agente de build + re dispatch (supervisor, 05/12 23:10)
-
-## O que voltou (sessao `PHILCOOS-BUILD-001`)
-- **A1 PASS**: build SUCCESSFUL (BUILD SUCCESSFUL in 3s), APK 76.822 bytes, SHA-256 F560035EA5D5ED73D021277A42D8A7A09BAE4D36647B1D5A08A44F6C03680680.
-- **A2 FAIL (bloqueio real)**: Failure [INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES] — o APK instalado na TV (22:50) tem chave diferente do build local.
-- **A3..A7 nao verificados** — o agente parou corretamente e NAO desinstalou nada sem ordem. Zero alucacoes no relatorio.
-
-## Revisao (checklist da skill `colaboracao-multiagente`)
-- **Escopo respeitado**: `git status` nao mostra nenhum fonte editado pelo agente — os `M` sao da frente ativa do Vibe (que commitou `72215ad` e criou `ime/PhilcoQwertyIme.java`). Nenhum arquivo indevido criado em `_evidence`.
-- **Numeros reproduziveis**: confirmei no host — o APK existe com 76.822 bytes e o SHA identico ao reportado. Aprovado.
-- **Ponto exato do bloqueio**: assinatura. Decisao do supervisor (app de demo, sem dados, autorizacao maxima do dono): autorizar uninstall+install.
-
-## Re-dispatch
-- A sessao original nao pode ser continuada (o harness truncava o `sessionID`). Disparei **nova sessao do mesmo papel** (`tester`) com o contexto completo: uninstall autorizado + install + A3..A7 (launch/foco, estabilidade FATAL/ANR + logs, 2 capturas, PSS, veredito dos 3 defeitos visuais).
-
-## Pendente da revisao final
-- A2..A7 da nova sessao; e a verificacao independente dos numeros que ela voltar (hash, contagens, bytes dos screenshots) antes de fechar.
-
----
-
-# AGY-REVISAO-BUILD-001b — revisao verificada da 2a delegacao (build agent) (supervisor, 05/12 23:2x)
-
-## O que voltou (sessao nova `PHILCOOS-BUILD-001b`, apos autorizacao de uninstall)
-- **A2 PASS**: UNINSTALL: Success + INSTALL: Success (76.822 bytes).
-- **A3 PASS**: m start Status ok; pid **21762**; foco em `com.philco.dynbar/.HomeActivity`.
-- **A4 PASS**: **FATAL_COUNT=0 / ANR_COUNT=0** apos navegação D-pad (2x RIGHT, 2x DOWN, 1x OK).
-- **A5 PASS**: `build-001-home.png` (407.708 B) e `build-001-nav.png` (788.220 B), copias identicas nos dois workspaces.
-- **A6 PASS**: PSS TOTAL **7.233 KB** (RSS 5.336) — muito leve.
-- **A7 nao verificado**: o agente e text-only e o `vision` estava bloqueado por profundidade — ele NAO inventou veredito visual. Correto.
-
-## Revisao independente (feita por mim no host)
-- Escopo: `git status` nao mostra nenhum fonte editado pelo agente (so a frente ativa do Vibe).
-- Numeros reproduzidos: os 2 screenshots existem **com os bytes exatos** reportados; o processo na TV e o pid 21762 que ele reportou (sem reinicio).
-- Ressalva honesta: o hash do APK em disco MUDA com a frente do Vibe (era `F560035E`/76.822 B na epoca da tarefa; agora `48091A62`/76.820 B). Os resultados A2..A6 valem para o build `F560035E` que foi instalado. A captura `build-001-nav.png` mostra um app EXTERNO (o OK abriu SmartTube/YouTube — comportamento de launcher, nao crash).
-- Delegado o A7 ao `vision` (supervisor despacha direto, sem o limite de profundidade que travou o agente).
-
----
-
-# AGY-REVISAO-FINAL-BUILD-001 — revisao completa das 2 delegacoes (supervisor, 05/12 23:3x)
-
-## Delegação 1 (agente build, sessao A) — o que voltou e a revisao
-- A1 build PASS (APK 76.822 B, SHA `F560035E`) — **verifiquei no host: hash reproduzido**.
-- A2 bloqueado (`INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES`); o agente PAROU sem desinstalar — correto.
-- Revisao: escopo respeitado (nenhum fonte editado), numeros reproduziveis. Aprovado com a ressalva do bloqueio.
-
-## Delegação 2 (agente build, sessao B, apos autorizar uninstall) — o que voltou e a revisao
-- A2 UNINSTALL: Success + INSTALL: Success; A3 pid **21762** + foco em `.HomeActivity`; A4 **FATAL=0 / ANR=0**; A5 as 2 capturas (407.708 B / 788.220 B) — **confirmei os bytes no host**; A6 PSS **7.233 KB**.
-- Revisao: aprovado. Ressalva: o hash do APK em disco voltou a mudar (frente do Vibe ativa: `72215ad` + IME novo), então A2..A6 valem para o build `F560035E` que foi o instalado.
-
-## Delegação 3 (vision, despachado por mim) — A7 medido
-- (1) Indicador de foco no estado inicial: **CORRIGIDO** (aba `Inicio` destacada em dourado).
-- (2) Contraste da pill `Painel Rapido`: **CORRIGIDO** (texto escuro sobre pill clara).
-- (3) Icone `QJY` no card Navegador: **investigado no codigo** — nosso fallback de icone nulo desenha `+` (`HomeSurface` linha 371), nao letras; portanto `QJY` e a arte do icone do proprio app da ROM. **Nao e defeito do nosso codigo.**
-
-## Resultado liquido da divisao multiagente
-- Coordenacao/revisao/handoff: AGY.
-- Build/install/medicao: agente build (2 sessoes) — 2 entregas verificadas, 0 fontes editados.
-- Visual: `vision` — 2 defeitos corrigidos, 1 descartado por medicao.
-- Codigo (3 fixes): NAO precisou ser delegado — a frente do Vibe ja os resolveu entre builds (anti-clobber evitou retrabalho e colisao).
-- TV: `com.philco.dynbar` 2.0-ultra-home rodando (pid 21762), 0 FATAL/0 ANR, PSS 7,2 MB.
+## Next exact action
+- Se necessário, desabilitar também `MainActivity` no manifesto do legado para evitar build futuro como HOME; manter `com.philco.dynbar` como único launcher e repetir smoke test após qualquer alteração de manifest.

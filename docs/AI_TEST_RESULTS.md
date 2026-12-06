@@ -1,3 +1,117 @@
+## DYNBAR-MISSION-02 — Preferências, repouso, diagnóstico, LAN real e apps leves (06/12 2026)
+- Task: DYNBAR-MISSION-02. Agente: Buffy. Branch `pad/rev13-close-gaps`, base `fe15d02` + commit seletivo. Device `192.168.0.71:5555`, Android 4.4.2/API 19.
+- **COMPILED** — `:app:compileDebugJavaWithJavac` offline: `BUILD SUCCESSFUL`.
+- **OFFLINE_VALIDATED (JVM)** — `:app:testDebugUnitTest`: 27 testes, 0 failures/errors.
+- **OFFLINE_VALIDATED (lint)** — `:app:lintDebug`: `BUILD SUCCESSFUL`; 0 errors / 34 warnings; 0 `NewApi`.
+- **OFFLINE_VALIDATED (APK)** — `:app:assembleDebug`: 2.326.824 B; SHA-256 `363232c62c085c67d8a703db39014629c217889cf83301bbe360cd21477a69ea`; `install -r` Success, `lastUpdateTime=2026-12-06 02:34:55`.
+- **DEVICE_VALIDATED (Preferências/Diagnóstico)** — Painel Rápido com 9 linhas; Preferências com 5; Diagnóstico abriu e exibiu o SHA do APK instalado.
+- **DEVICE_VALIDATED + VISUALLY_CONFIRMED (Repouso)** — timer forçado a 1 min; `IdleView` com `02:19`, `domingo, 6 de dezembro`, SSID e `-35 dBm`; primeira tecla voltou à Home.
+- **DEVICE_VALIDATED (LAN)** — `POST /upload?name=philco-lan-20261206.wav` → HTTP 201; 16.044 B em `/sdcard/Music/PhilcoOS`; biblioteca 22→23 faixas; teste removido depois.
+- **DEVICE_VALIDATED (catálogo)** — 4→16 apps; Kodi/VLC/TC visíveis no overlay; 6 fixados restaurados; TC em “Ver todos”.
+- **DEVICE_VALIDATED (apps leves)** — Kodi 16.1: SHA `165ace56…e626`, cert `f517b44b…b8d5`, API 17, armv7, PSS 75.312 KB; VLC 3.7.2: SHA `ae0650e7…5e41`, cert `c8768d2c…f68e`, API 17, armv7, PSS 38.475 KB; TC 3.62d: SHA `d918ccc0…67e4`, cert `e50eb216…f00fd`, API 8, armv7, PSS 16.506 KB.
+- **VISUALLY_CONFIRMED** — `prefs.png`, `diagnostics.png`, `idle.png`, `lan-transfer.png`, `lan-transfer-after.png`, `vlc.png`, `total-commander.png`, `apps-after-install.png`, `quick-final.png`, `home-after-reboot.png`.
+- **DEVICE_VALIDATED (reboot)** — dois ciclos, `sys.boot_completed=1` em ~15 s; HOME `com.philco.dynbar/.HomeActivity`; `PlayingSource=18`; `RemoteCommandService` count 0; 16 apps/6 fixados; IME `com.philco.dynbar/.ime.PhilcoQwertyIme` persistiu após configurar e reiniciar.
+- **PERF** — PSS Home `10.322 KB`; `/data` 1,9 GB livres; `MemFree=10.248 kB`; `Cached=190.124 kB`; 0 FATAL/ANR do dynbar.
+- **Limitação:** Kodi não pôde ser confirmado por screenshot (superfície nativa não aparece no `screencap` KitKat); processo/activity e ausência de crash foram confirmados. Total Commander aguarda aceite da política de privacidade pelo dono. VLC não testou vídeo/DRM.
+
+---
+## DYNBAR-MISSION-01 — Home real, remoto opt-in, fonte Realtek e barra sem mocks (06/12 2026)
+- Task: DYNBAR-MISSION-01. Agente: Buffy. Branch `pad/rev13-close-gaps`, HEAD `fe15d02` (sem commit). Device `192.168.0.71:5555`, Android 4.4.2/API 19.
+- **COMPILED** — `:app:compileDebugJavaWithJavac` offline: `BUILD SUCCESSFUL in 4s`.
+- **OFFLINE_VALIDATED (JVM)** — `:app:testDebugUnitTest`: 27 testes, 0 failures/errors. Inclui `DynamicBarModelTest` (4): estado vazio, fila real, clamp de fonte, transferência sem progresso falso.
+- **OFFLINE_VALIDATED (lint)** — `:app:lintDebug`: `BUILD SUCCESSFUL`; 0 errors / 34 warnings; 0 `NewApi`.
+- **OFFLINE_VALIDATED (APK)** — `:app:assembleDebug`: `BUILD SUCCESSFUL`; 2.136.378 B; SHA-256 `6bc8b01e15b08722ad00d280d954cbe7afc24411f985134d66ca6abda73e42d7`.
+- **INSTALLED** — `adb install -r` **Success**, `lastUpdateTime=2026-12-06 02:00:33`; sem uninstall.
+- **DEVICE_VALIDATED (Home/IME/HOME resolver)** — foco `com.philco.dynbar/.HomeActivity`; IME `com.philco.dynbar/.ime.PhilcoQwertyIme`; `com.philco.ultra777.home` `enabled=2`.
+- **DEVICE_VALIDATED (entrada Realtek)** — Home HDMI1 → TV: `PlayingSource=27`, `com.tsb.tv/.Tv_strategy` aberto; retorno TV → HDMI1: `PlayingSource=18`. Log `PhilcoInput: Realtek source 18 (HDMI 1) result=false` (retorno booleano do firmware não confirma; valor persistido confirma).
+- **DEVICE_VALIDATED (Central Remota)** — start opt-in: `remote_command_active=true`, `192.168.0.71:8766`, PIN `619737`; barra `REMOTO / 619737`; stop: `grep -c RemoteCommandService = 0`.
+- **DEVICE_VALIDATED (música real)** — barra exibiu `Genesis - Follow You...` com progresso; MusicActivity abriu biblioteca real com 22 faixas.
+- **VISUALLY_CONFIRMED** — `output/captures/dynbar-mission-20261206/{home-real,home-final,bar-music-real2,bar-remote-pin,quick-remote-active,quick-remote-off,apps-overlay,search-overlay,music-activity}.png`; sem sobreposição, anel HDMI1 e chip Central Remota visíveis.
+- **PERF** — PSS final `18.768 KB` (Native 16 KB, Dalvik 3.524 KB); gfxinfo 2 ViewRootImpl / 14 views / 2.327 + 433 frames / display lists 10,78 kB / 2,38 MB gráficos. KitKat não expõe janky frames neste dump.
+- **FATAL/ANR** — 0 do dynbar (`pid=27519`); FATAL de `com.haiersoft.launcherproject2995hk` (PID 2611) é app de fábrica.
+- **Pendente:** reboot completo, transferência LAN de arquivos e provedor real de clima/notícias. `source/philco-home` não tocado.
+
+---
+## PHILCOOS-HYDROGEN-01 — 06/12 2026
+- Task identifier: PHILCOOS-HYDROGEN-01 (Tasks 1–5 + lintfix: keystore único, manifest leanback/banner, drawable tv_banner, HomeSurface canto direito, remoção do label de data independente). Sem código, sem commit.
+- Agente/role: docs (AGY) — build/install/medidas pelo supervisor/`tester`; evidência visual por `vision`.
+- Branch: `pad/rev13-close-gaps` Base/HEAD: `824ad95097ee099153f2ddf48620a69857857d6b` (verificado). APK: `output/builds/dynbar-hydrogen-01-final-20261206-003446.apk`, versionCode 13 / 2.0-ultra-home, 74255 B, SHA-256 `5C79D562E5DEBF4C06F9264A09BD85243DF380607BD2CBDDDABBEF1B2FE7F227`. Device: `192.168.0.71:5555`, Android 4.4.2/API 19/armeabi-v7a.
+- Tests:
+  - **COMPILED** — `assembleDebug` offline `BUILD SUCCESSFUL in 3s` (log linha 41).
+  - **OFFLINE_VALIDATED (lint)** — `lintDebug` `BUILD SUCCESSFUL in 5s`, **0 errors / 15 warnings** (log linha 77), 0 `NewApi`; warning `UnusedAttribute` do `banner` (API 21 em minSdk 19) benigno. 1ª tentativa `…-001705` **falhou** (`Lint found errors; aborting build`), corrigida pelo lintfix.
+  - **INSTALLED** — `adb install -r` **sem uninstall** `Success` (log linha 90), `lastUpdateTime 2026-12-06 00:35:16`, hash instalado == build, cert `C7:74` (`c77410bd…0705a`).
+  - **DEVICE_VALIDATED (HOME/IME/smoke/perf)** — baseline preferred `ultra777.home`; `keyevent 3`→Haier; `pm disable-user --user 0` em `ultra777/.MainActivity` + Haier → dynbar direta sem resolver (reversível `pm enable-user`); IME dynbar; smoke 30 s **0 FATAL / 0 ANR**; `gfxinfo` 88 frames **0 janky**; PSS **13240→14964 KB**.
+  - **VISUALLY_CONFIRMED (vision, 2 capturas)** — `output/captures/hydrogen-01/home-compact.png` e `bar-clock-expanded.png`: **não há texto de data fora da pílula central-direita**; canto superior direito **vazio**; única data `00:38 domingo 6 de dezembro` **contida na pílula** da Dynamic Bar em ambas. Confirma a **ausência do label independente** e a **preservação da data na pílula**.
+- **Nao verificado / pendente:** incerteza do `vision` é apenas **histórico/componente**, **não** geometria; fonte não re-medida no final (baseline `PlayingSource=18`/HDMI1); GMS/Netflix não reabertos.
+- **Rotulos finais:** `COMPILED` + `OFFLINE_VALIDATED` + `INSTALLED` + `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED`. Nada commitado.
+- **Resumo:** HYDROGEN-01 fecha com build/lint/install/HOME/IME/perf `DEVICE_VALIDATED` e ausência do label de data `VISUALLY_CONFIRMED`; árvore suja preservada, sem commit.
+
+## PHILCOOS-CLEANUP-01 — 05/12 2026
+- Task identifier: PHILCOOS-CLEANUP-01 (remoção AUTORIZADA de 2 apps lixo: stub `com.google.android.youtube` e `com.android.vending`). Sem codigo e sem commit.
+- Agente/role: AGY (documentacao) — remocao executada pelo supervisor/`tester` na sessao CLEANUP-01; dados lidos dos artefatos em disco e do fresh final.
+- Branch: `pad/rev13-close-gaps` Base: `cee37f146b02bcc66f6aff772754b31738c3d246`; **HEAD final `74beda7838994982997a33ef3bde9a0082241b6e`** (varios commits externos; nenhum nosso). APK do PhilcoOS: nenhum gerado. Device: `192.168.0.71:5555`, Android 4.4.2/API 19/armeabi-v7a.
+- Tests:
+  - **DEVICE_VALIDATED (remocao dos 2 alvos)** — `adb uninstall com.google.android.youtube` -> Success e `adb uninstall com.android.vending` -> Success; `pm path` dos 2 **VAZIO** no fresh final; `PACKAGE_REMOVED` no logcat (`apps-cleanup-20261205-230313.log` linhas 43 e 227). Alvos: stub YouTube 1.0 10.322 B (UID de sistema) e vending 33.1.16-19 27.613.741 B (nao funcional, 49 grants).
+  - **OFFLINE_VALIDATED (backups)** — `output/backup/apps-cleanup-20261205-230313/`: `com.google.android.youtube.apk` SHA-256 `e1c04f980c3f5e9f9b3eefa2f96c7b52a1839e9331e8675ccf694d19ad454acf` (local == device); `com.android.vending.apk` SHA-256 `46754259352de5e86466a017640e06a767da69922e3ddf4396d5ae29d7501e17` (local == device).
+  - **PASS (preservados)** — `pm path` presente para `com.google.android.youtube.tv`, `com.netflix.mediaclient`, `org.smarttube.stable`, `com.teamsmart.videomanager.tv`, `com.limelight`, `com.philco.dynbar`; `tester` confirmou tambem `com.google.android.apps.translate`, `com.philco.ultra777.home`, `com.qjy.browser`, Aptoide (`disabled`).
+  - **PASS (higiene)** — `/data` 2,2G -> 2,3G livres; logcat **0 FATAL / 0 ANR**; nenhum `su`/root, nenhuma escrita `/system`/`/vendor`, nenhuma tecla/app aberto, nenhum outro alvo.
+  - **CONCORRENCIA (registrada, nao nossa)** — no log, `Force stopping com.philco.dynbar ... uninstall pkg`, `pkg removed` e `PACKAGE_REMOVED` do dynbar/IME (linhas 357-399) seguidos de **reinstalacao por outro agente** (`PACKAGE_ADDED` linha 517, `Displayed ... HomeActivity` linha 645). O `tester` primario leu isso como "encerrou sozinho/idle" — **interpretacao incorreta, nao repetir**. Nossos uninstalls tinham apenas youtube/vending como alvos; dynbar existe no fresh final.
+  - **Fallback 1:** somente leitura, **cancelou sem escrever**; `output/backup/apps-cleanup-20261205-230517/` vazio, sem acao.
+- **VISUALLY_CONFIRMED:** **nao aplicavel** — nenhuma mudanca de UI intencional, nenhuma captura nova.
+- **Nao verificado / pendente:** etapa 2 (outros apps lixo) depende de **lista explicita do dono**; restauracao dos backups (nao recomendada, assinaturas antigas); nenhum teste de UI.
+- **Device state no fresh final:** foco `com.philco.dynbar/.HomeActivity`, `PlayingSource=18` (HDMI1), `/data` 2,3G livre, 0 FATAL/ANR.
+- **Resumo:** 2 apps lixo removidos com backup verificado por SHA-256; 6 apps relevantes preservados; remocao/reinstalacao externa do dynbar registrada como concorrente; nada commitado, nenhum codigo alterado.
+
+## DYNBAR-HOME-QA-01 — 05/12 2026 (noite)
+- Task identifier: DYNBAR-HOME-QA-01 (validacao/qualidade da nova Home `com.philco.dynbar` promovida a HOME padrao). Sem commit.
+- Agente/role: AGY (supervisor) + 2 agentes `general` (auditoria/perf) + `vision` (evidencia visual).
+- Branch: `pad/rev13-close-gaps`. `source/philco-ultra-home/` **untracked** (WIP). APK assinado com keystore 04:5A (`C:/PhilcoOS/.toolchain/android-user-home/debug.keystore`). Device `192.168.0.71:5555`, Android 4.4.2/API 19, 1280x720, 512 MB.
+- **HOME padrao (DEVICE_VALIDATED):** launchers antigos desabilitados em user-space (`pm disable-user com.haiersoft.launcherproject2995hk` e `com.philco.ultra777.home/.MainActivity`; pacote ultra777 fica habilitado p/ IME do Vibe). `am start HOME` cai direto em `com.philco.dynbar/.HomeActivity`, sem chooser. Reverter: `pm enable <pacote>`.
+- Build final: `1cf1b465` (SHA-256 do APK `1cf1b4654ed8e49fc3dac9ed4394049bcbe1968cefcd32b7e6db78e946706cc5`), `versionCode 13`, `versionName 2.0-ultra-home`.
+- Tests:
+  - **COMPILED** — `gradle assembleDebug` (Gradle 8.9, JDK 17, offline) BUILD SUCCESSFUL; `apksigner` v1 (API 19) verify OK cert `045a2f85…`; `adb install -r` Success (repetido em ~10 builds).
+  - **VISUALLY_CONFIRMED** — `vision` nas capturas `output/captures/audit2/` (home 8–9/10; grade de apps, busca, painel rápido, energia, wallpapers, Dynamic Bar clock/source). Sem corte/sobreposição/área preta.
+  - **DEVICE_VALIDATED (funções)** — troca de wallpaper (5 papéis) reverte; navegação D-pad (foco sempre visível); abrir app (Definições abriu, Home voltou); busca filtra; fixar/desafixar alterna; BACK com foco na barra não finaliza a Home; Volume (0→3%) e Mudo (mudo↔som ativo) respondem; `onResume` ressincroniza a barra (hora/data).
+  - **OFFLINE/DEVICE (robustez)** — cold start (force-stop + HOME) OK; 15+ ciclos abre/fecha 0 FATAL/ANR; soak CPU idle ~0,95–1% (CLK_TCK 100); PSS ~9,7–12 MB (varia com ícones carregados); camada GPU idêntica à software (sem artefato).
+  - **Correcoes aplicadas (seguras):** grade de apps adaptativa; busca compacta; barras do painel; `onBackPressed`; `clockTick` só invalida na data; `LAYER_TYPE_SOFTWARE` removido; `toUpperCase` pré-computado; alinhamento '+'; guarda `max==0`; perf ①②③ (sem redraw em A_TICK, arrays hoisted, chave do app cacheada); A1/M1 (timers param em onPause + resync); B1 (reset down/longFired); B2 (API 19 estrita).
+- **Nao verificado / pendente (decisao do dono):** M2 (`isMuted` real via `setStreamMute` — fonte de verdade), M3 (reload de apps instalados/removidos em vida), M5 (`FLAG_KEEP_SCREEN_ON` no launcher); A3 (abrir app pelo grid) / A4 (realocar wallpaper fora do onDraw).
+- **Rotulos finais:** `COMPILED` + `INSTALLED` + `DEVICE_VALIDATED` + `VISUALLY_CONFIRMED`. Nada commitado.
+
+## PHILCOOS-APPS-01 — 05/12 2026
+- Task identifier: PHILCOOS-APPS-01 (diagnostico de apps de terceiros na TV: Play Store oficial, Netflix, shortlist API 19). Sem alteracao de codigo e sem commit.
+- Agente/role: AGY (documentacao) — coleta de device feita pelo supervisor/`tester` na sessao APPS-01; dados lidos dos artefatos em disco.
+- Branch: `pad/rev13-close-gaps` Base commit: `db204a549ac7fc61442dbf08b0624df8f43242b7`; **HEAD final `72215ad4bb4073a745510f703234ad89f7f99493` (commit externo de outro agente durante a tarefa — nao atribuido a PHILCOOS-APPS-01; nenhum commit nosso)**. APK do PhilcoOS: nenhum gerado nesta tarefa. Device: `192.168.0.71:5555`, Android 4.4.2/API 19/armeabi-v7a, RAM 456492 kB, `/data` 2,3G livres antes.
+- Tests:
+  - **PASS (baseline read-only)** — `output/logs/apps-01-baseline-20261205-2159.log`: 8 pacotes de terceiros; `pm list packages` sem GMS/GSF/Vending; `pm list features` sem `leanback`; `/system/lib/drm` so `libfwdlockengine.so`; `/vendor/lib/mediadrm` inexistente; `find /system /vendor` por `*widevine*`/`*wvdrm*`/`libwv*` vazio; `nc -w 4` em clients3.google.com:443, www.netflix.com:443, play.googleapis.com:443 -> rc 0, com controle de porta fechada rc 1 (`G1`); `df /data` 1.7G used / 2.3G free; `ro.build.tags=test-keys`, `ro.secure=0`.
+  - **PASS (install user-space)** — `adb install` -> `Success`, `firstInstallTime 2026-12-05 22:06:45`, `/data/app/com.android.vending-1.apk`, `versionCode 83311600`, `versionName 33.1.16-19 [0] [PR] 487270566`, APK 27.613.741 B, SHA-256 `46754259352de5e86466a017640e06a767da69922e3ddf4396d5ae29d7501e17`, minSdk 19 / targetSdk 33 (aapt), assinatura v1+v2+v3 cert `f0fd6c5b...` (Google Inc.). Evidencia: `output/logs/apps-01-playstore-20261205-2207.log:501-510`.
+  - **FAIL (UI/login da loja)** — `W/Finsky (10674): AuthenticatorException while adding account: android.accounts.AuthenticatorException: bind failure. Finishing.`; `Accounts: 0`; `Views: 181 / ViewRootImpl: 0`; gfxinfo `Total ViewRootImpl: 0 / Total Views: 0`; `dumpsys window` sem janela de vending; `mCurrentFocus=com.philco.dynbar/.HomeActivity`. 0 `FATAL EXCEPTION` / 0 `ANR in` em 30 s. `output/logs/apps-01-playstore-ui.xml` e `-ui-final.xml` com `package="com.philco.dynbar"` e nenhum no de vending. Capturas `output/captures/apps-01-playstore-20261205-2209.png`, `...-2213.png`.
+  - **VISUALLY_CONFIRMED (ausencia de UI da loja)** — `vision` nas capturas `output/captures/apps-01-playstore-20261205-2209.png` e `output/captures/apps-01-playstore-20261205-2213.png`: somente a Home "Central da TV", **nenhuma** janela/dialogo/icone/texto da Play Store, sem corte/overscan. Confirma a **ausencia de UI**; **nao** confirma funcionalidade (loja segue `FAIL` pelo log).
+  - **BLOCKED (login/credenciais)** — sem GMS/GSF e sem conta; nao testado (nenhuma credencial usada).
+  - **PASS (force-stop)** — `force-stop` aplicado em 22:0x, pacote **nao** desinstalado: `stopped=true`; `df /data` apos install 1.8G used / 2.2G free; PSS antes do force-stop ~52,8 MB (53948/54035 kB). Nao tratar como "limpeza": o pacote retem 49 grants de sistema (ver abaixo).
+  - **PASS (disable-user — mitigacao pos-reviewer)** — `pm disable-user --user 0 com.android.vending` -> `Package com.android.vending new state: disabled-user`; `User 0: installed=true blocked=false stopped=true enabled=3`; `pm path` ainda `/data/app/com.android.vending-1.apk`; pacote em `pm list packages -d`; processo ausente (`ps | grep vending` vazio); APK inalterado: MD5 device = local `b06d28269b2d67a5bc6a228c0cc899c5`, 27.613.741 B (SHA-256 de origem continua `46754259...d7501e17`). Sem `su`/root explicito, sem escrita em `/system`/`/vendor`, sem alterar ADB/mount. Reversao: `pm enable com.android.vending`. Evidencia: `output/logs/apps-01-playstore-disable-20261205-2238.log`.
+  - **PASS (auditoria de permissoes)** — 49 `grantedPermissions` no vending (medido pelo `reviewer`, confirmado pelo `tester`; bloco reproduzido no log de disable), incluindo `INSTALL_PACKAGES`, `DELETE_PACKAGES`, `REBOOT`, `FORCE_STOP_PACKAGES`, `WRITE_SECURE_SETTINGS`, `WRITE_SETTINGS`, `CHANGE_COMPONENT_ENABLED_STATE`, `MANAGE_USERS`, `PACKAGE_VERIFICATION_AGENT`, `DUMP`, `GET_APP_OPS_STATS`, `READ_SMS`/`SEND_SMS`, `AUTHENTICATE_ACCOUNTS`. Achado: pacote **nao e inerte**.
+  - **DEVICE_VALIDATED (somente diagnostico de DRM do Netflix)** — `com.netflix.mediaclient` 4.8.4 build 9676 (`versionCode 9676`, `targetSdk 24`) intacto em `/data/app/com.netflix.mediaclient-1.apk`; aapt revisado prova **minSdk 19 / targetSdk 24**. Nao e validacao de playback. Captura historica `output/captures/netflix_diag.png`.
+- **Corrigenda:** as entradas de 2026-12-01 (NETFLIX/WIDEVINE/GMS diagnostic, `NETFLIX-WIDEVINE-GMS-01`) afirmam "Netflix exige Android 5.0+/API 21+". **Errado por medicao:** o APK instalado declara minSdk 19. O bloqueio comprovado e ausencia de Widevine. Entradas antigas preservadas; a correcao vive nesta entrada.
+- **Nao verificado / pendente:** APK Netflix 4.16.1 build200147 (existe para API 19, nao instalado, nao testado, nao resolve DRM); playback Netflix (**nao validado; inviavel sem Widevine**); D-pad de VLC 3.7.2 e Total Commander 3.62; Kodi 16.1 apenas pesquisado (mirror oficial, minSdk 17); funcionalidade da loja (UI ausente ja `VISUALLY_CONFIRMED`, login `FAIL`); remocao do stub `com.google.android.youtube` (10.322 B, UID de sistema) — **exige aprovacao do dono, nao removido**; Aptoide TV 2.2.6 permanece desabilitado (telemetria documentada, nao recomendado habilitar). GMS/GSF: **decisao de nao instalar** (sem teste futuro previsto).
+- **Device state no fresh check:** foco `com.haiersoft.launcherproject2995hk/.MainActivity` (mudanca externa, nao restaurada), `PlayingSource=18` (HDMI1), `com.philco.dynbar` v13 **instalado** (nao e a Home ativa), `com.android.vending` `disabled-user` + `stopped=true`, Netflix intacto, Free RAM 203084 kB, `/data` 2,2G livres.
+- **Achado separado (nao corrigido):** `com.google.android.youtube` e stub de 10.322 B (`versionName 1.0`, `versionCode 1`, `targetSdk 21`, `firstInstallTime 2020-03-07`) em `/data/app/com.google.android.youtube-1.apk`, com UID de sistema. **Nao removido** — remocao exige aprovacao do dono; escopo nao ampliado.
+- **Rotulos finais:** Play Store `INSTALLED` + `DISABLED_USER` (mitigacao); UI/login `FAIL`; ausencia de UI `VISUALLY_CONFIRMED`; Netflix `DEVICE_VALIDATED` **somente** como diagnostico de ausencia de DRM (playback nao validado e inviavel sem Widevine).
+- **Resumo:** loja oficial instala e assina corretamente, mas sem GMS/GSF nao abre janela nem autentica; apos a auditoria dos 49 grants privilegiados, foi **desabilitada em user-space** (`disabled-user`, reversivel, APK preservado); **GMS/GSF nao sera instalado**; Netflix permanece bloqueado por DRM (Widevine ausente), nao por versao de Android; caminho real de streaming protegido e dongle/box certificado em HDMI. Nada commitado, nenhum codigo do PhilcoOS alterado.
+
+## 2026-12-05 13:33 — SHEET-MENUS-DEVICE-01: APK d0844f5c instalado na TV; validação da folha no controle físico PENDENTE (Buffy)
+- **Task identifier:** SHEET-MENUS-DEVICE-01 (instalação do `d0844f5c` + folha de menus HOME-MENUS-01 no device real).
+- **Branch / HEAD:** `pad/rev13-close-gaps`, HEAD `1eafc01` — o código é o de `d19063a`: `git diff --stat d19063a..1eafc01` = apenas `docs/AI_HANDOFF.md` (+16 linhas de documentação).
+- **APK:** `source/philco-home/build/outputs/apk/release/philco-home-release.apk`, **4.082.558 bytes**, SHA-256 `d0844f5c8682417b016f7813009a1fdb5819e58e9d0b2ad635f47a6b27646f65`. SHA conferido **antes e depois** do install (inalterado; nenhum rebuild nesta tarefa).
+- **INSTALLED:** `adb -s 192.168.0.71:5555 install -r` → `Performing Push Install` + `Success`; `dumpsys package com.philco.ultra777.home` → `lastUpdateTime=2026-12-05 13:33:21`, `versionCode=7778`, `versionName=1.0.0-ultra777`, `targetSdk=19`.
+- **Processo/janela:** `am start -n com.philco.ultra777.home/.MainActivity` → `pidof` = **8600**; `dumpsys window` → `mCurrentFocus=Window{42bdcdb0 u0 com.philco.ultra777.home/com.philco.ultra777.home.MainActivity}`.
+- **Home observada (screenshot):** relógio 13:33 / "Sáb, 05/12/2026", dock com os 9 tiles, legenda **"SmartTube"** no tile focado, ticker de notícias no topo — `output/captures/sheet-20261205/home-baseline.png`.
+- **Logcat:** sem `FATAL EXCEPTION` / `ANR in` do app na janela inicial (só ruído de `com.android.commands.am/pm/input`).
+- **Captura da sessão de validação (em andamento):** `screenrecord` em `/sdcard/sheet-test.mp4` + capturas seriadas em `output/captures/sheet-20261205/seq/` (1 PNG a cada ~8 s).
+- **Regra respeitada:** nenhuma tecla injetada via `adb input` — a sequência é feita pelo **controle físico** do dono (a TV pode estar em uso).
+- **PENDENTE — DEVICE_VALIDATED** (depende da sequência no controle físico): abrir a folha pelo tile **Apps** (ESQUERDA ×2 + OK a partir de SmartTube), navegar a grade com o D-pad sem o foco escapar para o dock atrás do scrim, e **fechar com BACK devolvendo o foco ao tile "Apps"** com o D-pad vivo em seguida (ESQUERDA/DIREITA movendo a legenda). Cobre o fix `d19063a` (`focusInside` no `close(false)`).
+- **PENDENTE — VISUALLY_CONFIRMED:** aspecto da folha (vidro, hairline, cantos 24 dp) e realce de foco da grade na tela física — só depois de DEVICE_VALIDATED.
+- **Rótulo atual: `INSTALLED`** — nada além disso. Sem pedido de commit/push nesta tarefa.
+
 ## AGENTS-TEST-01 — teste de fumaça dos agentes do time (05/12)
 | Agente | Resultado | Evidência |
 |---|---|---|

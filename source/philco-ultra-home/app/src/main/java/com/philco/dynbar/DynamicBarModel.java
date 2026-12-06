@@ -15,15 +15,8 @@ public final class DynamicBarModel {
     public static final int A_MODE = 0, A_OPEN = 1, A_VOL = 2, A_RESTORE = 3, A_PLAY = 4, A_TRACK = 5,
             A_NEWS = 6, A_REFRESH = 7, A_FRESH_OFF = 8, A_SRC = 9, A_TICK = 10, A_DATA = 11;
 
-    public static final String[] DEFAULT_NEWS = {
-            "Ponte nova liga as duas margens e encurta o trajeto em 18 minutos",
-            "Pesquisa aponta alta no uso de energia solar em residências",
-            "Festival de cinema abre inscrições para curtas independentes",
-            "Seleção feminina divulga lista de convocadas para os amistosos",
-            "Novo satélite brasileiro entra em órbita após lançamento",
-            "Mercado formal cria 120 mil vagas no trimestre",
-            "Museu inaugura mostra imersiva sobre os oceanos",
-            "Fim de semana deve ter sol e temperaturas amenas"};
+    /** Sem provedor de noticias real no pacote: nao inventar manchetes. */
+    public static final String[] DEFAULT_NEWS = {"Sem notícias disponíveis"};
 
     public static final class Track {
         public final String title, artist;
@@ -31,10 +24,9 @@ public final class DynamicBarModel {
         public Track(String t, String a, int d) { title = t; artist = a; dur = Math.max(1, d); }
     }
 
+    /** Estado honesto quando o servico de musica ainda nao tem uma fila real. */
     public static final Track[] DEFAULT_TRACKS = {
-            new Track("Neon Horizon", "Aurora Vale", 214),
-            new Track("Vidro Líquido", "Maré Alta", 187),
-            new Track("Sinal Fraco", "Lumen", 241)};
+            new Track("Nenhuma música", "Abra Música", 1)};
 
     public static final String[] DEFAULT_SOURCES = {"TV", "HDMI 1", "HDMI 2 · AV", "USB"};
 
@@ -101,12 +93,20 @@ public final class DynamicBarModel {
         sources = safe; src = clamp(src, 0, safe.length - 1); fire(A_DATA);
     }
 
+    /** Fonte ativa informada pelo firmware, sem disparar uma troca fisica. */
+    public void setSourceIndex(int index) {
+        if (sources == null || sources.length == 0) return;
+        int safe = clamp(index, 0, sources.length - 1);
+        if (src == safe) return;
+        src = safe; fire(A_DATA);
+    }
+
     // ---- ações
     public void setMode(int m) {
         if (m < 0 || m >= MODE_COUNT) return;
         if (mode != m) prev = mode;
         mode = m; bumpActive = false; muted = (m == MODE_MUTE);
-        if (m == MODE_TRANSFER) xfer = 38f;
+        if (m == MODE_TRANSFER) xfer = 0f;
         fire(A_MODE);
     }
 
@@ -137,6 +137,33 @@ public final class DynamicBarModel {
     public void freshOff() { fresh = false; fire(A_FRESH_OFF); }
     public void stepSrc(int d) { src = mod(src + d, sources.length); fire(A_SRC); }
 
+    /**
+     * Sincroniza o mini-player da Dynamic Bar com o estado real do MusicPlaybackService.
+     * Nao deve ser chamado a partir de acoes do usuario na barra (evita loop com o servico).
+     */
+    public void setPlaybackState(boolean playing, int trackIndex, float posSeconds, Track[] newTracks) {
+        if (newTracks != null && newTracks.length > 0) {
+            Track[] safe = new Track[newTracks.length];
+            for (int i = 0; i < newTracks.length; i++) {
+                Track item = newTracks[i];
+                safe[i] = item == null ? new Track("Faixa desconhecida", "", 1) : item;
+            }
+            tracks = safe;
+            track = clamp(trackIndex, 0, safe.length - 1);
+        } else {
+            // Servico sem fila real: limpa a faixa anterior em vez de manter um mock.
+            tracks = new Track[] { new Track("Nenhuma música", "Abra Música", 1) };
+            track = 0;
+            posSeconds = 0f;
+        }
+        if (track < 0 || track >= tracks.length) track = 0;
+        this.playing = playing;
+        if (posSeconds >= 0f && !Float.isNaN(posSeconds) && !Float.isInfinite(posSeconds)) {
+            this.pos = posSeconds;
+        }
+        fire(A_DATA);
+    }
+
     public void tick(float dt) {
         if (tracks == null || tracks.length == 0) return;
         if (Float.isNaN(dt) || Float.isInfinite(dt) || dt <= 0f) dt = 0f;
@@ -157,9 +184,9 @@ public final class DynamicBarModel {
             guard++;
         }
 
-        float x = (mode == MODE_TRANSFER) ? Math.min(100f, xfer + 1.4f) : xfer;
-        if (p == pos && t == track && x == xfer) return;
-        pos = p; track = t; xfer = x;
+        // Sem progresso ficticio: xfer so muda quando houver transferencia real.
+        if (p == pos && t == track) return;
+        pos = p; track = t;
         fire(A_TICK);
     }
 }
