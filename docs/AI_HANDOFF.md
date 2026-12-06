@@ -3846,3 +3846,15 @@ Pedido do dono: investigar/refinar a Dynamic Bar + Home para TV antiga (512MB). 
 - Veredito visual do build novo (`vision` rodando em `_evidence/ultrahome-v2-home.png`).
 - Se `contentT` sobe apos os primeiros 90ms (so vi as primeiras amostras).
 - Posicao/exata geometria da pill (meu calculo de dp nao fechou com a barra de status do sistema).
+
+---
+
+# AGY-AURORA-UI-02 - RE-MEDICAO pos-install do build refinado: pill legivel, MELHOROU (supervisor, 05/12)
+
+- `vision` em `_evidence/ultrahome-v2-home.png` (build novo, pid 5442): a pill do topo **agora e legivel** — `21:33 sabado 5 de dezembro` em branco sobre fundo escuro (na versao anterior estava vazia). Home sem buraco vazio, linhas Entradas/Aplicativos/Atalhos da TV alinhadas e sem colisao de rotulo, badge `PHILCO PH42FT10 · ANDROID 4.4 · 512 MB` legivel. Veredito: **MELHOROU**.
+- CORRECAO DAS MINHAS MEDICOES: minhas sondas de pixel (regiao x480-800/y72-118) mediavam o CONTEUDO DA HOME, nao a pill — os dois builds deram o mesmo numero (179 px, 1,22%) justamente porque a regiao era a mesma area da Home. Portanto a conclusao "pill vazia por contentT=0" nao se sustenta para o build novo; o log `contentT=0.0` era do processo ANTIGO (pid 2505, build da TV antes do install). Hipotese REFUTADA pela re-medicao — registro para nao repetir o erro.
+- Restam 3 pontos medidos pelo `vision` (para a proxima rodada, nao corrigidos agora):
+  1. Nao ha indicador claro de foco no estado inicial (o `home.resetFocus()`/foco inicial da HomeSurface).
+  2. O icone do Navegador aparece como `QJY` (placeholder do catalogo de icones).
+  3. Contraste da pill `Painel Rapido` (texto branco sobre fundo claro) pode dificultar a leitura.
+- Estado: branch `70ee9db`; TV com o build refinado (lastUpdateTime 05/12 21:31), pid 5442, 0 FATAL/0 ANR, PSS 17 MB.
