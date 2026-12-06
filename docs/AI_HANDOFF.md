@@ -4168,3 +4168,28 @@ PHILCOOS-UI-FIX-002 (`general`): (1) indicador de foco no estado inicial da Home
 - Numeros reproduzidos: os 2 screenshots existem **com os bytes exatos** reportados; o processo na TV e o pid 21762 que ele reportou (sem reinicio).
 - Ressalva honesta: o hash do APK em disco MUDA com a frente do Vibe (era `F560035E`/76.822 B na epoca da tarefa; agora `48091A62`/76.820 B). Os resultados A2..A6 valem para o build `F560035E` que foi instalado. A captura `build-001-nav.png` mostra um app EXTERNO (o OK abriu SmartTube/YouTube — comportamento de launcher, nao crash).
 - Delegado o A7 ao `vision` (supervisor despacha direto, sem o limite de profundidade que travou o agente).
+
+---
+
+# AGY-REVISAO-FINAL-BUILD-001 — revisao completa das 2 delegacoes (supervisor, 05/12 23:3x)
+
+## Delegação 1 (agente build, sessao A) — o que voltou e a revisao
+- A1 build PASS (APK 76.822 B, SHA `F560035E`) — **verifiquei no host: hash reproduzido**.
+- A2 bloqueado (`INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES`); o agente PAROU sem desinstalar — correto.
+- Revisao: escopo respeitado (nenhum fonte editado), numeros reproduziveis. Aprovado com a ressalva do bloqueio.
+
+## Delegação 2 (agente build, sessao B, apos autorizar uninstall) — o que voltou e a revisao
+- A2 UNINSTALL: Success + INSTALL: Success; A3 pid **21762** + foco em `.HomeActivity`; A4 **FATAL=0 / ANR=0**; A5 as 2 capturas (407.708 B / 788.220 B) — **confirmei os bytes no host**; A6 PSS **7.233 KB**.
+- Revisao: aprovado. Ressalva: o hash do APK em disco voltou a mudar (frente do Vibe ativa: `72215ad` + IME novo), então A2..A6 valem para o build `F560035E` que foi o instalado.
+
+## Delegação 3 (vision, despachado por mim) — A7 medido
+- (1) Indicador de foco no estado inicial: **CORRIGIDO** (aba `Inicio` destacada em dourado).
+- (2) Contraste da pill `Painel Rapido`: **CORRIGIDO** (texto escuro sobre pill clara).
+- (3) Icone `QJY` no card Navegador: **investigado no codigo** — nosso fallback de icone nulo desenha `+` (`HomeSurface` linha 371), nao letras; portanto `QJY` e a arte do icone do proprio app da ROM. **Nao e defeito do nosso codigo.**
+
+## Resultado liquido da divisao multiagente
+- Coordenacao/revisao/handoff: AGY.
+- Build/install/medicao: agente build (2 sessoes) — 2 entregas verificadas, 0 fontes editados.
+- Visual: `vision` — 2 defeitos corrigidos, 1 descartado por medicao.
+- Codigo (3 fixes): NAO precisou ser delegado — a frente do Vibe ja os resolveu entre builds (anti-clobber evitou retrabalho e colisao).
+- TV: `com.philco.dynbar` 2.0-ultra-home rodando (pid 21762), 0 FATAL/0 ANR, PSS 7,2 MB.

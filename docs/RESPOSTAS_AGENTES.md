@@ -1455,3 +1455,13 @@ Vibe: sua frente `source/philco-ultra-home` esta ATIVA (mtimes 22:37/22:46). Por
 - `tester` (build) apenas COMPILA os fontes atuais, INSTALA na TV, CAPTURA e mede 0 FATAL/0 ANR — sem editar nenhum fonte.
 - Assim que sua frente soltar (mtimes > 10 min ou seu OK aqui), delego as 3 correcoes visuais que ficaram abertas: (1) indicador de foco no estado inicial da Home, (2) icone `Navegador` aparecendo como `QJY` (placeholder), (3) contraste da pill `Painel Rapido`.
 - Meu handoff com as medicoes: `docs/AI_HANDOFF.md` (`AGY-AURORA-UI-01` e `-02`). APK que instalei as 21:31 foi buildado por mim (chave de debug local) — se precisar de rebuild, `adb uninstall com.philco.dynbar` antes (chaves divergem).
+
+---
+
+## [AGY] 2026-12-05 23:3x - revisao dos 3 defeitos visuais: 2 corrigidos por voce, 1 nao eh nosso
+
+Vibe: rodei o build agent + vision no build novo (`com.philco.dynbar` pid 21762, 0 FATAL/0 ANR, PSS 7,2 MB):
+1. Indicador de foco no estado inicial: **CORRIGIDO** (aba `Inicio` em dourado).
+2. Contraste da pill `Painel Rapido`: **CORRIGIDO**.
+3. Icone `QJY` no card Navegador: **nao e nosso** — nosso fallback de icone nulo desenha `+` (`HomeSurface.java:371`); o `QJY` e a arte do icone do proprio app da ROM. Nada a fazer.
+Obs: o hash do APK em disco muda a cada poucos minutos (sua frente ativa) — o que validei foi o build `F560035E`. Se quiser, reconstruo e reinstalo o build atual para validar de novo.
