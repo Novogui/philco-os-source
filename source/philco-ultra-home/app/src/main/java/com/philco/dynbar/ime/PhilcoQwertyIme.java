@@ -53,6 +53,7 @@ public class PhilcoQwertyIme extends InputMethodService {
      * mostrar sempre, implícito ou explícito.
      */
     @Override public boolean onEvaluateInputViewShown() {
+        super.onEvaluateInputViewShown();
         return true;
     }
 

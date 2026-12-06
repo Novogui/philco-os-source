@@ -48,6 +48,8 @@ import static com.philco.dynbar.DynamicBarModel.*;
  */
 public class DynamicBarView extends View implements DynamicBarModel.Listener {
 
+    private static final Locale PT_BR = new Locale("pt", "BR");
+
     /** Folga (dp) acima da barra dentro da view; use para posicionar: topo da barra = topo da view + PAD_TOP_DP. */
     public static final float PAD_TOP_DP = 24f;
 
@@ -133,9 +135,9 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
     // strings dinamicas (cache fora do onDraw)
     private String volStr = "", xferStr = "", posStr = "", clockStr = "";
 
-    private final SimpleDateFormat fmtHm = new SimpleDateFormat("HH:mm", new Locale("pt", "BR"));
-    private final SimpleDateFormat fmtWeek = new SimpleDateFormat("EEEE", new Locale("pt", "BR"));
-    private final SimpleDateFormat fmtDay = new SimpleDateFormat("d 'de' MMMM", new Locale("pt", "BR"));
+    private final SimpleDateFormat fmtHm = new SimpleDateFormat("HH:mm", PT_BR);
+    private final SimpleDateFormat fmtWeek = new SimpleDateFormat("EEEE", PT_BR);
+    private final SimpleDateFormat fmtDay = new SimpleDateFormat("d 'de' MMMM", PT_BR);
     private final Date date = new Date();
 
     // ------------------------------------------------------------------ animacao
@@ -544,7 +546,7 @@ public class DynamicBarView extends View implements DynamicBarModel.Listener {
         rev = false; chipKind = CHIP_NONE; chipText = "";
         String title = "", sub = "";
         switch (shown) {
-            case MODE_VOLUME: rIcon = SvgIcons.VOL; title = "Volume"; sub = "Saída · " + info.output.toLowerCase(new Locale("pt", "BR")); chipKind = CHIP_TEXT; chipText = volStr; break;
+            case MODE_VOLUME: rIcon = SvgIcons.VOL; title = "Volume"; sub = "Saída · " + info.output.toLowerCase(PT_BR); chipKind = CHIP_TEXT; chipText = volStr; break;
             case MODE_WIFI: rIcon = SvgIcons.WIFI; title = "Wi-Fi"; sub = info.ssid + " · conectado"; chipKind = CHIP_BARS; break;
             case MODE_WEATHER: rIcon = SvgIcons.SUN; title = info.city; sub = info.weatherDesc; chipKind = CHIP_TEXT; chipText = info.temp; break;
             case MODE_MUSIC: {
