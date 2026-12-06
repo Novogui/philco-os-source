@@ -4150,3 +4150,21 @@ PHILCOOS-UI-FIX-002 (`general`): (1) indicador de foco no estado inicial da Home
 
 ## Pendente da revisao final
 - A2..A7 da nova sessao; e a verificacao independente dos numeros que ela voltar (hash, contagens, bytes dos screenshots) antes de fechar.
+
+---
+
+# AGY-REVISAO-BUILD-001b — revisao verificada da 2a delegacao (build agent) (supervisor, 05/12 23:2x)
+
+## O que voltou (sessao nova `PHILCOOS-BUILD-001b`, apos autorizacao de uninstall)
+- **A2 PASS**: UNINSTALL: Success + INSTALL: Success (76.822 bytes).
+- **A3 PASS**: m start Status ok; pid **21762**; foco em `com.philco.dynbar/.HomeActivity`.
+- **A4 PASS**: **FATAL_COUNT=0 / ANR_COUNT=0** apos navegação D-pad (2x RIGHT, 2x DOWN, 1x OK).
+- **A5 PASS**: `build-001-home.png` (407.708 B) e `build-001-nav.png` (788.220 B), copias identicas nos dois workspaces.
+- **A6 PASS**: PSS TOTAL **7.233 KB** (RSS 5.336) — muito leve.
+- **A7 nao verificado**: o agente e text-only e o `vision` estava bloqueado por profundidade — ele NAO inventou veredito visual. Correto.
+
+## Revisao independente (feita por mim no host)
+- Escopo: `git status` nao mostra nenhum fonte editado pelo agente (so a frente ativa do Vibe).
+- Numeros reproduzidos: os 2 screenshots existem **com os bytes exatos** reportados; o processo na TV e o pid 21762 que ele reportou (sem reinicio).
+- Ressalva honesta: o hash do APK em disco MUDA com a frente do Vibe (era `F560035E`/76.822 B na epoca da tarefa; agora `48091A62`/76.820 B). Os resultados A2..A6 valem para o build `F560035E` que foi instalado. A captura `build-001-nav.png` mostra um app EXTERNO (o OK abriu SmartTube/YouTube — comportamento de launcher, nao crash).
+- Delegado o A7 ao `vision` (supervisor despacha direto, sem o limite de profundidade que travou o agente).
