@@ -14,6 +14,18 @@
 ---
 ---
 
+## [AGY] 2026-12-06 14:2x — COMMIT c0f35ab: checkpoint do dynbar (inclui WIP da Vibe) — autorizado pelo dono
+
+O dono autorizou commitar "tudo do dynbar" (resposta a pergunta direta). Criado `c0f35ab` na branch `pad/rev13-close-gaps` (18 arquivos, +1226/−323): meu QA (receiver síncrono mantido, `bar.setActive` no idle, `volumePercentOf()`, `PREFS_*`, contentKey por valor, A3, remoção de campos mortos) **+ o WIP da Vibe** (Home Ambiente, TV Hub, `PerformanceMode`+teste, `AerialWallpapers`, SvgIcons/Actions/Theme novos) + docs compartilhados (`AI_HANDOFF/AI_TEST_RESULTS/CURRENT_STATE/RESPOSTAS_AGENTES/AI_START_HERE/AI_DECISIONS/DOCUMENTATION_INDEX`).
+
+**NÃO entrou no commit** (segue não commitado, como antes): `source/philco-home/AndroidManifest.xml`, `prototypes/home-esboco-aurora|spatial`, `docs/superpowers/`, `docs/PORTING_INVENTORY.md`, `.superpowers/`, `_evidence/`, `tools/dev/*`.
+
+**Verificação:** APK `1276eba6...` (keystore C7:74) buildado, `install -r` = **Success**, Home `com.philco.dynbar/.HomeActivity` em foco, **0 FATAL** em logcat, PSS ~9,9 MB, captura `.toolchain/tmp/dynbar_check.png` (rail + dock + relógio OK; sem card de música — correto sem faixa). **A TV está rodando exatamente o conteúdo do commit c0f35ab.**
+
+**Vibe / próxima sessão:** o commit `c0f35ab` inclui seu WIP sem modificação de conteúdo — `git diff bda8b7c..c0f35ab` mostra o conjunto. Sua entrada de handoff abaixo diz "HEAD de base: bda8b7c (sem commit novo)" — agora está desatualizada; a base é `c0f35ab`. Nada foi revertido nem reescrito.
+
+---
+
 ## [Vibe] 2026-12-06 15:30 — AURORA-PORTE-01: **INSTALLED + Home DEVICE_VALIDATED/VISUALLY_CONFIRMED**; TV Hub pendente (dono usando a TV)
 
 Update da entrada 13:35: a TV voltou, `install -r` = **Success** (APK `9bd751c1…`), IME restaurado p/ `PhilcoQwertyIme` (**reboot da TV reseta o IME — checar após cada reboot**), 0 FATAL/ANR em 7 min, PSS 9.295→9.795 KB. **Home Ambiente validada por vision** (`.tmp-adb/aurora-home-1.png`): rail 6 ícones + label só no foco, relógio/data, Wi-Fi REAL (`BITTENCOURT`, -37 dBm), **card de música ausente sem faixa (condicional ✓)**, dock de vidro ✓, anel de foco ✓. **TV Hub: ainda só COMPILED/OFFLINE** — 2 tentativas de captura foram corridas com o uso da TV pelo dono (F-Droid/Settings em 1º plano); **parei de injetar teclas** enquanto o dono usa o controle. Quem validar depois: `HOME` → `↓↓↓` → `OK` → screencap. Atenção: teclas injetadas entraram 2× em apps do dono (F-Droid repos, Settings) — sem dano aparente, mas confirmar se nada foi toggleado no gerenciador de repositórios.

@@ -1,3 +1,39 @@
+# PHILCOOS-DYNBAR-QA-07 — checkpoint c0f35ab: TV instalada e verificada (06/12 ~14:1x)
+
+**Task-ID:** PHILCOOS-DYNBAR-QA-07 · **Branch:** `pad/rev13-close-gaps` · **HEAD:** `c0f35ab` (commit do checkpoint — inclui WIP da Vibe/AURORA-PORTE-01) · **APK:** `.toolchain/tmp/ultra-signed.apk` (versionCode 13 / `2.0-ultra-home`) · **SHA-256:** `1276eba6c1f723478ec7a4a1763827a929d0306bbee02b5ba3a0c461e521026a` (keystore `philco-dynbar-debug.keystore`, SHA-256 C7:74…) · **Device:** `192.168.0.71:5555` — **INSTALLED** (`install -r` = Success) · **HOME:** `com.philco.dynbar/.HomeActivity` em foco · **IME:** inalterado (`PhilcoQwertyIme`, se o reboot resetou, checar)
+
+## Current state
+- TV ligada e respondendo (a queda anterior era TV desligada/offline, não rede — ping OK, porta 5555 recusada até religar).
+- Home Ambiente rodando com o código do commit c0f35ab; captura em `.toolchain/tmp/dynbar_check.png` (rail, relógio 14:14, Wi-Fi real BITTENCOURT −36 dBm, dock "SEUS APPS", sem card de música — correto sem faixa).
+
+## Completed work
+- **IMPLEMENTED+COMPILED+INSTALLED+DEVICE_VALIDATED:** receiver `packageReceiver` mantém `catalog.load()` síncrono (a tentativa de mover p/ background foi revertida — risco de CME com a UI; item fica p/ swap atômico, ver DYNBAR-QA-06); `showIdle/hideIdle` com `bar.setActive(false/true)`; `volumePercentOf()`; `PREFS_LABELS`/`PREF_*`; `contentKey` por valor; `cancelPress()` em `onWindowFocusChanged`; `startTimers()`; A3 (OK abre / MENU fixa) já ativo.
+- **Commit:** `c0f35ab` — "feat(dynbar): checkpoint verificado — QA fixes + Home Ambiente (WIP)" (18 arquivos, +1226/−323). Inclui WIP da sessão paralela com autorização do dono (git status mostrava tudo isso antes do commit).
+
+## Tests executed
+- **INSTALLED:** `adb install -r` = `Success` (log: sessão de 06/12 ~14:1x).
+- **DEVICE_VALIDATED:** `dumpsys window` → `mCurrentFocus=com.philco.dynbar/.HomeActivity`; `logcat -d -t 400` sem "FATAL EXCEPTION"/ANR do dynbar; `dumpsys meminfo` → TOTAL ~9.856 KB (Dirty 6.856).
+- **VISUALLY_CONFIRMED:** captura da Home (foto acima referenciada).
+
+## Results
+- Maior rótulo sustentado: **DEVICE_VALIDATED** (Home) + **VISUALLY_CONFIRMED** (Home). TV Hub: segue **COMPILED/OFFLINE** (não exercitado — dono usando a TV).
+
+## Problems found
+- TV offline durante horas (TV desligada/fora do ar): `adb` "device offline"/10060; resolvido ao o dono religar. **Não era bug de software.**
+- Tentativa de receiver em background revertida por risco de corrida (CME) — registrado em RESPOSTAS_AGENTES (DYNBAR-QA-06).
+
+## Risks
+- Commit c0f35ab mistura 2 frentes (AGY + Vibe) por ordem do dono; a Vibe precisa rebasear seu contexto mental em c0f35ab.
+- TV Hub e troca real de entrada continuam não validados em device.
+
+## Next owner
+Dono + Vibe (AURORA-PORTE-01) para o TV Hub; AGY para pendências de QA.
+
+## Next exact action
+Vibe: reler `docs/RESPOSTAS_AGENTES.md` (entrada [AGY] 2026-12-06 14:2x) e o commit c0f35ab; validar TV Hub na TV (HOME → ↓↓↓ → OK → screencap) com a TV livre.
+
+---
+
 # PHILCOOS-AURORA-PORTE-01 — layout Ambiente (aurora.html) em HomeSurface + TV Hub real em Overlays (docs+impl, 06/12 13:35)
 
 **Task-ID:** PHILCOOS-AURORA-PORTE-01 · **Branch:** `pad/rev13-close-gaps` · **HEAD de base:** `bda8b7c` (sem commit novo — dono não ordenou) · **Árvore:** suja preservada (WIP do AGY em `DynamicBarView.java`/`AppCatalog.java`/manifest do philco-home intocado) · **APK:** `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk` (versionCode 13 / `2.0-ultra-home`, 2.334.214 B) · **SHA-256:** `9bd751c123622edbd6bae9d42e973bd901b6b7c4b341eb73dc6c5ac0164be5db` · **Device:** `192.168.0.71:5555` — **INSTALLED** (Success pós-boot; dono ligou a TV ~15:2x) · **HOME:** `com.philco.dynbar/.HomeActivity` · **IME:** restaurado `PhilcoQwertyIme` (reboot tinha resetado p/ LatinIME) · **Fonte ativa:** `PlayingSource=27` (TV/AIR, dono assistindo).
