@@ -88,9 +88,9 @@ public final class HomeSurface extends View {
         }
     };
 
-    // Apenas 1 wallpaper ativo em RAM (economiza ~1.8 MB em 512MB KitKat).
-    private Bitmap activeWall;
-    private int activeWallIndex = -1;
+    // Cache dos 5 wallpapers (lazy): evita regenerar 640x360 a cada troca.
+    // Custo maximo ~2.3 MB em RGB_565 — aceitavel na TV de 512 MB.
+    private final Bitmap[] wallCache = new Bitmap[5];
 
     private int focusRow = ROW_HERO;
     private int focusCol = 0;
@@ -204,11 +204,10 @@ public final class HomeSurface extends View {
 
     private Bitmap ensureWall(int idx) {
         int safe = ((idx % 5) + 5) % 5;
-        if (activeWall != null && activeWallIndex == safe && !activeWall.isRecycled()) return activeWall;
-        if (activeWall != null && !activeWall.isRecycled()) activeWall.recycle();
-        activeWallIndex = safe;
-        activeWall = makeWall(safe, 640, 360);
-        return activeWall;
+        if (wallCache[safe] == null || wallCache[safe].isRecycled()) {
+            wallCache[safe] = makeWall(safe, 640, 360);
+        }
+        return wallCache[safe];
     }
 
     // ------------------------------------------------------------------ ciclo
@@ -226,10 +225,9 @@ public final class HomeSurface extends View {
 
     @Override protected void onDetachedFromWindow() {
         handler.removeCallbacks(clockTick);
-        if (activeWall != null && !activeWall.isRecycled()) {
-            activeWall.recycle();
-            activeWall = null;
-            activeWallIndex = -1;
+        for (int i = 0; i < wallCache.length; i++) {
+            if (wallCache[i] != null && !wallCache[i].isRecycled()) wallCache[i].recycle();
+            wallCache[i] = null;
         }
         super.onDetachedFromWindow();
     }
