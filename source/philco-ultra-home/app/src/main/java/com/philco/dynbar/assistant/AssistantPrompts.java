@@ -238,7 +238,7 @@ public final class AssistantPrompts {
     }
 
     private static int mod(int v, int n) {
-        return Math.floorMod(v, n);
+        return (v % n + n) % n; // floorMod e API 24; equiv. inteiro API 19 (REVIEW-20261208 P1)
     }
 
     // ------------------------------------------------------------- conteúdo
