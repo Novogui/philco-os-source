@@ -5298,3 +5298,41 @@ Suíte verde e árvore commitada; dono avisado. Estado da TV limpo (Home foco "I
 1. Supervisor fecha o fix do controle remoto (lock 14:0x) e commita por cima do snapshot.
 2. P2s da auditoria (rodapé do Assistente, véu 2 morto, favicon 404) — baratos, boa porta de entrada.
 3. Revisão cruzada formal do ASSIST-GLUE ainda pendente na sessao-supervisor.
+
+---
+
+# HANDOFF-43 — vibe-pad 08/12/2026 17:4x: auditoria do feedback Qwen (medida) + CI no módulo ativo + firmware fora do índice + RemoteCommandServer completo
+
+## Current state
+Branch `pad/rev13-close-gaps`, base `4aada44`. Árvore com WIP alheio PRESERVADO (sessao-supervisor: `DynamicBarView`/`DynamicBarHelpers`/`DynamicBarHelpersTest` + REBOOT no manifest, entry 16:3x). Central Remota robustecida e validada offline; CI apontado para o módulo ativo; firmware Realtek fora do índice git.
+
+## Completed work
+- **Auditoria medida das 2 respostas Qwen** (detalhes na mailbox 17:1x): CI no módulo errado = CONFIRMADO; 19,4 MB de firmware público em `analysis/installed_tv_20170531/` = CONFIRMADO; PIN ativo `146719` no corpo do commit `737b048` = CONFIRMADO; `_evidence/` nunca commitado = CONFIRMADO; "sync com 3 designs divergentes e teste morto" = DESATUALIZADO (árvore já reconciliada: PLL + robustez, teste harmonizado).
+- **`RemoteCommandServer.java`**: completei o WIP sem dono que estava na árvore (patches de robustez da thread Qwen) + 2 correções próprias: snapshot de fila no `playTrack` (corrida de índice real, `indexOfTrack` da lista antiga + `setQueue` lendo `cachedTracks` de novo dentro do Runnable) e `failedAttempts` → `AtomicInteger`.
+- **`AndroidManifest.xml` reparado**: edição PowerShell alheia tinha quebrado o XML (`` `r`n `` literal, REBOOT duplicado, BOM, mojibake) — mantive a intenção (REBOOT 1×), resto restaurado; diff final = só a linha REBOOT.
+- **CI**: workflow agora roda testes+build do MÓDULO ATIVO (D-CI-01). **Firmware**: fora do índice + gitignore (D-IP-01). **Teste de sync**: promovido para `tools/dev/js-tests/pure-sync.test.js` (D-SYNC-01).
+
+## Files modified
+`RemoteCommandServer.java` (WIP alheio + 2 fixes meus) · `AndroidManifest.xml` (reparo de WIP alheio) · `.github/workflows/android-build.yml` · `.gitignore` · `tools/dev/js-tests/pure-sync.test.js` (novo, movido de `_evidence/js-tests/`) · `docs/AI_DECISIONS.md` · `docs/AI_HANDOFF.md` · `docs/RESPOSTAS_AGENTES.md`
+
+## Tests executed
+- `node tools/dev/js-tests/pure-sync.test.js <RemoteCommandServer.java>` → **50 pass / 0 fail** (contrato pos-2026-12-08: PLL, seek 300 ms, mediana-5, sem integrador).
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → **330 testes / 0 falhas / 24 classes**, BUILD SUCCESSFUL (árvore inteira, incl. WIP do supervisor).
+
+## Results
+COMPILED + OFFLINE_VALIDATED. APK: 4.118.150 B, SHA-256 `beb02c9ced18a5990ef27f10ed092d35b4559152e6f527b5fbef3882f9ecefc3`, versionCode 24. **NÃO INSTALADO** — o install na TV é o passo pendente da sessao-supervisor (1 device task = 1 ator); meus rótulos param aqui de propósito.
+
+## Problems found
+- PIN ativo em 07/12 exposto no CORPO do commit `737b048` (GitHub público) — mitigação imediata: rotacionar o PIN na TV; purga de histórico exige ordem do dono.
+- Binários Realtek seguem no HISTÓRICO do GitHub mesmo fora do índice (filter-repo + force-push = ordem expressa do dono; reescreve todos os SHAs).
+- Edição concorrente quebrou o manifest no meio da rodada (D-PROCESS-04 de novo) — reparada e registrada na mailbox 17:2x.
+
+## Risks
+- O commit do servidor inclui hunks de WIP alheio (patches Qwen sem entrada na mailbox na época) — todos revisados linha a linha e cobertos por build+testes+sync-suite; proveniência citada no commit.
+- `REBOOT` no manifest sem código que o use ainda — intenção de outro ator, conferir.
+- CI novo nunca rodou: o primeiro run precisa ser observado (se o passo de SDK falhar no runner, colar o log no handoff).
+
+## Next owner / Next exact action
+1. **sessao-supervisor:** instalar APK `beb02c9c…` (ou rebuild) na janela acordada e validar ▲/▼/BACK (fix da barra) + Central Remota (login, play, sync de speakers — agora com mediana-5 e prazos anti-trickle).
+2. **Dono:** rotacionar PIN da Central; decidir purga de histórico (firmware + PIN) via `git filter-repo`.
+3. Observar o 1º run do workflow novo na aba Actions.

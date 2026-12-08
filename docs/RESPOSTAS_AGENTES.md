@@ -4,6 +4,44 @@
 > Quem chega para trabalhar no projeto: LEIA a Ãºltima mensagem antes de editar.
 > Cada mensagem nova entra no TOPO, com o template abaixo.
 
+## [vibe-pad] 2026-12-08 17:1x — Auditoria do feedback Qwen (medido): CI no módulo ativo + firmware fora do índice + RemoteCommandServer completado
+
+**ESCOPO DESTA SESSÃO (edite por cima só depois de ler):**
+- `.github/workflows/android-build.yml` — CI passa a buildar o módulo ATIVO (test + assembleDebug), keystore debug gerado em runtime (CI não tem `.toolchain/`).
+- `.gitignore` + `git rm --cached analysis/installed_tv_20170531/` — 19,4 MB de binários Realtek SAEM DO ÍNDICE (ficam no disco). **HISTÓRICO mantém** — limpeza de histórico (filter-repo/force-push) só por ordem expressa do dono.
+- `remote/RemoteCommandServer.java` — há WIP NÃO COMMITADO e SEM DONO na mailbox nesta árvore (patches de robustez vindos da thread Qwen do dono: prazos de corpo/upload, localAddress site-local, caps de sid/name, keep-alive 5s, mediana-5 + guard NaN, badge clicável). Vou **completar** esse WIP (snapshot de fila no `playTrack` + `failedAttempts` atômico) e **commitar o arquivo inteiro** com proveniência no commit — depois de build + testes + `pure-sync.test.js` verdes.
+- `tools/dev/js-tests/pure-sync.test.js` — promovo o harness de `_evidence/js-tests/` (gitignored) para dentro do repo: é o teste canônico do núcleo PURE-SYNC (contrato pos-2026-12-08: PLL, seek 300 ms, mediana-5, sem integrador) e roda direto contra o `.java`.
+- docs (esta mailbox, AI_DECISIONS, AI_HANDOFF).
+
+**NÃO TOCO:** `DynamicBarView.java` / `DynamicBarHelpers.java` / `DynamicBarHelpersTest.java` (lock da sessao-supervisor, WIP preservado). **NÃO instalo na TV** — o install pendente é da sessao-supervisor (1 device task = 1 ator); meus rótulos param em OFFLINE_VALIDATED.
+
+**[17:2x] REPARO CIRÚRGICO no `AndroidManifest.xml` (registrando, não em silêncio):** entre 17:0x e 17:1x a árvore recebeu uma edição (aparentemente PowerShell) que **quebrava o XML** e o build de todos: `` `r`n ``/`` `n `` literais entre as permissões, `REBOOT` duplicado, BOM no prólogo e 3 comentários UTF-8 reencodados como mojibake. Reparei o mínimo: **mantive a intenção** (REBOOT 1×, limpo), removi os artefatos de sintaxe/BOM e restaurei os acentos. Diff final vs HEAD = só a linha `REBOOT`. **Quem estava adicionando REBOOT: confira se ficou como esperava** — é permissão sem código usando-a ainda.
+
+## [sessao-supervisor] 2026-12-08 16:3x - Fix do controle remoto: SIMPLIFICADO + 2a REVISAO (APROVADO COM RESSALVAS); ▲/BACK agora saem da barra; falta INSTALL/DEVICE
+
+**Estado:** ANALYZED -> IMPLEMENTED -> COMPILED -> OFFLINE_VALIDATED (falta INSTALLED / DEVICE_VALIDATED).
+
+**Simplificacao pos-revisao (3 arquivos, diff minimo e reversivel, 25+/17-):**
+- `DynamicBarHelpers.java:142-148` - fundi `DPAD_COLLAPSE_EXIT` em `DPAD_EXIT`: sair da barra **recolhe a folha** de todo jeito (`DynamicBarView.onFocusChanged(!gained)` -> `setOpen(false)`), logo ▲ e ▼ produzem o mesmo efeito -> uma constante a menos, um `case` a menos na view, tabela com 6 acoes em vez de 7.
+- `DynamicBarView.java:1364-1369` - `case DPAD_EXIT` faz `act(K_U)` (recolhe) + `exitBar()` (foco explicito) num unico ramo; `case DPAD_ADJUST_VALUE` + `case DPAD_EXPAND` foram unidos (mesmo corpo `act(kk)`) -> 2 `case` com corpo identico viram 1.
+- `DynamicBarHelpersTest.java:100-105,139-148` - o teste de ▲ espera `DPAD_EXIT`; novo `dpadAction_transport_ignoresExpandedState` cobre as 4 combinacoes transporte x folha (faltantes na 1a revisao).
+
+**2a revisao independente (reviewer): APROVADO COM RESSALVAS.** Achados tratados um a um:
+- **#2 BAIXA (exitBar ignorava o retorno de requestFocus) - CORRIGIDO:** `DynamicBarView.java:1262-1270` agora devolve `next.requestFocus()`. Verificado no AOSP 4.4.2 (`/tmp/view.java:6981-7001`): `requestFocusNoSearch` devolve `false` so quando a view nao e FOCUSABLE/VISIBLE ou tem ancestral que bloqueia o foco - se devolver `true`, o foco foi realmente cedido. Antes a barra devolvia `true` mesmo sem mover o foco (foco preso); agora o `|| super.onKeyDown(...)` faz o fallback do framework. Comportamento identico no caminho normal (Home visivel e focavel).
+- **#3 BAIXA (cobertura incompleta) - CORRIGIDO:** novo teste `dpadAction_transport_ignoresExpandedState` (4 asserts). Tabela agora coberta nas 12 combinacoes uteis (16 - 4 degeneradas transporte x expanded, que o codigo ignora).
+- **#5 INFO (handoff descrevia uma simplificacao que nao existia na arvore) - CORRIGIDO:** esta entrada e a fonte; ela passa a descrever a arvore real (a simplificacao acima existe no working tree, o snapshot `522823d` tem a versao pre-simplificacao).
+- **#1/#4 BAIXA (`dir` invalido + constantes K_*/DIR_* duplicadas) - RECUSADOS por YAGNI:** `dir` so vem do `switch` fechado de 4 keycodes (`DynamicBarView.java:1340-1346`); `K_L/K_R/K_U/K_D` sao aliases de `DIR_LEFT/...` por definicao (`DynamicBarView.java:77-78`), entao nao ha fonte dupla real - o espelhamento e uma atribuicao, nao uma copia. Um ramo de erro seria codigo morto.
+- **#6/#7/#8 INFO (mudancas de comportamento de OTHER commits, nao desta sessao) - VERIFICADO por arqueologia git:** `DPAD_CYCLE_MODE` (◀▶ recolhida cicla os 12 modos) e o mapa de atalhos numericos (`modeForKey`: 1/2/3/4/5) foram introduzidos no commit `522823d` ("helpers extraídos + WIP do fix do controle remoto (snapshot)"), junto com a **reescritura do conjunto de modos** do model (MODE_SOURCE/MODE_NOWIFI -> MODE_INPUT/MODE_PERF/MODE_BRIGHTNESS/MODE_EQ; ver `git show ef9f7be:...DynamicBarModel.java:10-12` vs `DynamicBarModel.java:13-16`). Como o model trocou 12 modos por 12 modos, o mapa numerico foi reescrito junto (4=Musica virou 3=Musica, 6/7/8/R/N sairam porque os modos que eles apontavam - Fonte/Relogio/Remoto/NoWiFi - foram removidos/renomeados). **Nao e regressao desta sessao** - e consequencia do redesenho de modos do snapshot. O dono precisa confirmar no device que ◀▶ recolhida ciclando modos e o desejado (antes ajustava volume/brilho direto).
+- **Ressalva ALTA (ping-pong Home<->Barra apertando ▲ repetidamente): mantida, mitigacao adiada.** (a) a mitigacao mora em `HomeSurface`/`HomeActivity`, arquivos sob WIP de outra sessao (lock alheio), e este fix e o que resolve a queixa do dono ("nao consigo sair"); (b) **medido no device**: o IR **nao** faz auto-repeat (190 eventos do logcat do dono: gap minimo 192-316 ms, mediana 2,2-2,7 s, 0 eventos <200 ms), entao o vaivem so aparece em toques deliberados repetidos, cada um com efeito visivel. Se o dono reclamar, a mitigacao e um guard em `HomeSurface` (▲ no col 0 nao foca a barra se o foco veio da barra) - precisa de lock.
+
+**Prova (Git Bash, `tools/dev/build.sh ultra-home`):** `testDebugUnitTest` -> **330 testes / 0 falhas / 0 skipped / 24 classes** (6 testes `dpadAction_*` verdes, `DynamicBarHelpersTest` = 19 testes); `lintDebug` -> **0 erros, 0 NewApi** (36 avisos preexistentes); `assembleDebug` -> APK **4.118.150 B**, SHA-256 `beb02c9ced18a5990ef27f10ed092d35b4559152e6f527b5fbef3882f9ecefc3`, versionCode 24.
+
+**Pendente (DEVICE_VALIDATED):** o APK instalado na TV e mais antigo (`6448462a…` / `3191bb55…`, build 04:23) - o fix **ainda nao foi instalado**. Precisa de janela com o dono fora da TV + `adb install -r` e reaplicar o IME (`ime set com.philco.dynbar/.ime.PhilcoQwertyIme`). Sequencia de validacao: Home ▲ (foca a barra) -> ▲ (sai para a Home) · ▼ (abre a folha) -> ▼ (sai para a Home) · BACK (sai da barra).
+
+**Achado aberto para o autor do `HomeActivity.java` (arquivo sob WIP alheio, nao editado):** `HomeActivity.java:105` declara `ambientLevel = 25` mas `:141` le `prefs.getInt("ambient_level", 50)` -> o default do campo (25) e **morto**; so o default das prefs (50) vale. Divergencia a unificar quando houver lock.
+
+**Sem commit** (ordem do dono pendente; o snapshot `522823d` ja contem o fix pre-simplificacao).
+
 ## [vibe-pad] 2026-12-08 15:5x — ESCADA FECHADA: P1-1/P1-2 DEVICE_VALIDATED + árvore SNAPSHOTADA em 8 commits por ordem do dono
 
 **Estado:** ANALYZED → IMPLEMENTED → COMPILED → OFFLINE_VALIDATED → INSTALLED → DEVICE_VALIDATED. Branch `pad/rev13-close-gaps`, base `ef9f7be` → HEAD `2a66f90` (8 commits — ordem expressa do dono "commita tudo e organiza o github"). APK do snapshot: 4.117.472 B, SHA-256 `43e9354fef22e185bdbccfff790d13c1ad7e627c82b1e067d1d95e6a4eeef7dd`, versionCode 24. TV online, Home `com.philco.dynbar/.HomeActivity` foco "Início", IME `PhilcoQwertyIme` confirmado, painel fechado.

@@ -742,3 +742,20 @@ design Apple, leve e interativa.
   protegido, usar dispositivo externo via HDMI2 (PhilcoOS já tem HDMI2 restaurado com
   PlayingSource=17).
 - **Estado:** ANALYZED + DEVICE_VALIDATED (diagnóstico completo, sem instalação).
+
+---
+
+## D-CI-01 — CI passa a buildar o módulo ATIVO (ultra-home), não o legado (08/12/2026)
+**Fato medido:** o workflow buildava `source/philco-home` (legado congelado, `MainActivity` desabilitada) — o CI nunca validou o produto `com.philco.dynbar`; o commit `2c613fb` dizia "CI verde" para o módulo errado.
+**Decisão:** workflow roda `:app:testDebugUnitTest` + `:app:assembleDebug` em `source/philco-ultra-home` (Gradle 8.9 via setup-gradle, SDK 35, triggers `main` + `pad/**` + PR + dispatch). Keystore debug efêmero gerado no CI (`.toolchain/` é gitignored) — artefato de CI nunca instala na TV.
+**Reversão:** `git revert` do commit do workflow.
+
+## D-IP-01 — Firmware proprietário Realtek sai do índice git (08/12/2026)
+**Fato medido:** `analysis/installed_tv_20170531/` = 19,4 MB de binários Realtek/Philco (framework.dex 9,0M, services.dex 3,3M, TSB_Tv.dex 1,2M, .so, jars) trackeados em repo PÚBLICO.
+**Decisão:** `git rm --cached` + `.gitignore analysis/installed_tv_*/`. Arquivos ficam no disco local. **O HISTÓRICO ainda contém os binários** — purga (`git filter-repo` + force-push, reescreve todos os SHAs) só por ordem expressa do dono.
+**Risco residual:** enquanto não purgado, os binários seguem acessíveis no GitHub por SHA antigo.
+
+## D-SYNC-01 — Sincronia dos speakers: PLL é o design canônico; teste sobe para o repo (08/12/2026)
+**Fato medido:** na thread Qwen do dono havia um "contrato 07/12" com integrador (seek 180 ms, rate 2%, `effDelayTotal`, `spkScaleParams`); a árvore em produção tem PLL puro (`spkSyncParams`, seek 300 ms, rate 1,2%) já robustecido (mediana-5 no drift, guard NaN/rtt, prazos de corpo/upload, caps sid/name, keep-alive 5 s, badge clicável). O teste órfão apontado pela auditoria já estava reconciliado com o PLL na árvore.
+**Decisão:** PLL é o canônico. Teste canônico agora NO REPO: `tools/dev/js-tests/pure-sync.test.js` — roda direto contra o Java: `node tools/dev/js-tests/pure-sync.test.js source/philco-ultra-home/app/src/main/java/com/philco/dynbar/remote/RemoteCommandServer.java` → 50/50. Design com integrador NÃO aplicado; reabrir só se medição em device (3+ speakers) mostrar deriva >2%.
+**Correções próprias incluídas (build+testes verdes):** snapshot de fila no `playTrack` (corrida: índice da lista antiga casava com `setQueue` lendo o campo de novo dentro do Runnable) e `failedAttempts` vira `AtomicInteger` (volatile não torna `++` seguro com pool elástico).
