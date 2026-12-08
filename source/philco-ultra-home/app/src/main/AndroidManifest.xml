@@ -39,24 +39,30 @@
             <meta-data android:name="android.view.im" android:resource="@xml/method" />
         </service>
 
-        <activity android:name=".DemoActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:screenOrientation="landscape">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
         <!-- Remote + music player components merged from the legacy home app. -->
         <service android:name=".media.MusicPlaybackService" android:exported="false" />
         <service android:name=".remote.RemoteCommandService" android:exported="false" />
+        <!-- [REMOTE-BOOT-01] BOOT_COMPLETED é protected broadcast: só o sistema envia. -->
+        <receiver android:name=".remote.BootReceiver" android:enabled="true" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".media.MusicActivity" android:exported="false" />
 
         <!-- Shell-only one-shot Realtek tuning; preserved during the dynbar migration. -->
+        <!-- Receiver compara as actions novas (com.philco.dynbar.*); o filtro só
+             registrava as antigas (com.philco.ultra777.home.*), tornando os broadcasts
+             mortos desde a migração. Os dois conjuntos ficam registrados. -->
         <receiver android:name=".media.TvTuningReceiver" android:enabled="true" android:exported="true" android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="com.philco.ultra777.home.action.TV_TUNING_INSPECT" />
                 <action android:name="com.philco.ultra777.home.action.TV_TUNING_APPLY" />
                 <action android:name="com.philco.ultra777.home.action.TV_TUNING_RESTORE" />
+                <action android:name="com.philco.dynbar.action.TV_TUNING_INSPECT" />
+                <action android:name="com.philco.dynbar.action.TV_TUNING_APPLY" />
+                <action android:name="com.philco.dynbar.action.TV_TUNING_RESTORE" />
+                <action android:name="com.philco.dynbar.action.TV_TUNING_APPLY_SOUND" />
             </intent-filter>
         </receiver>
     </application>

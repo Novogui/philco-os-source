@@ -33,6 +33,12 @@ public final class AppCatalog {
     public final ArrayList<AppEntry> apps = new ArrayList<AppEntry>();
     public final ArrayList<AppEntry> pinned = new ArrayList<AppEntry>();
 
+    /** Nome de exibicao por pacote, quando o label do proprio app nao e o desejado. */
+    private static String displayLabel(String pkg, String label) {
+        if ("org.smarttube.stable".equals(pkg)) return "SmarTube (YouTube)";
+        return label;
+    }
+
     public void load(Context context, SharedPreferences prefs) {
         apps.clear();
         pinned.clear();
@@ -52,7 +58,7 @@ public final class AppCatalog {
                 String cls = ri.activityInfo.name;
                 if (context.getPackageName().equals(pkg)) continue;
                 CharSequence raw = ri.loadLabel(pm);
-                String label = (raw == null || raw.length() == 0) ? pkg : raw.toString();
+                String label = displayLabel(pkg, (raw == null || raw.length() == 0) ? pkg : raw.toString());
                 android.graphics.drawable.Drawable icon = null;
                 try { icon = ri.loadIcon(pm); } catch (Throwable ignored) { }
                 AppEntry entry = new AppEntry(pkg, cls, label, icon);

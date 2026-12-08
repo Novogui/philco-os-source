@@ -14,7 +14,7 @@ import java.util.Random;
  * Wallpapers procedurais cinematograficos em RGB_565 (inspirados em "Aerial").
  *
  * <p>Granulacao anti-banding e scrims de legibilidade sao pre-renderizados
- * ("baked") no proprio bitmap 640x360 para reduzir overdraw em runtime na TV
+ * ("baked") no proprio bitmap (w x h do destino) para reduzir overdraw em runtime na TV
  * de 512 MB / KitKat: {@link HomeSurface} desenha o fundo em 1 unica passada.
  */
 final class AerialWallpapers {

@@ -24,6 +24,7 @@ public final class Actions {
     public static final int OPEN_MUSIC = 55;
     public static final int TOGGLE_REMOTE = 56;
     public static final int OPEN_TV = 57;
+    public static final int OPEN_ASSISTANT = 58;
 
     // Card de musica (condicional) da Home Ambiente.
     public static final int MEDIA_TOGGLE = 60;
