@@ -99,7 +99,9 @@ final class RemoteCommandServer implements Runnable {
     private volatile String sessionId;
     /** Token efemero para <audio src="/api/audio?..."> sem vazar o PIN em URLs. */    private volatile String streamToken;
     private volatile long lastActivityMs;
-    private volatile int failedAttempts;
+    // Atômico: o pool elástico atende requests em paralelo e volatile não
+    // torna o ++ seguro (duas threads podem perder incremento e atrasar o lockout).
+    private final java.util.concurrent.atomic.AtomicInteger failedAttempts = new java.util.concurrent.atomic.AtomicInteger();
     private volatile long lockedUntilMs;
 
     private final SpeakerSyncHelper speakers = new SpeakerSyncHelper();
@@ -154,7 +156,7 @@ final class RemoteCommandServer implements Runnable {
         speakers.clear();
         // A fresh session clears any previous lockout: restarting the Central
         // Remota on the TV must always let the new PIN be used immediately.
-        failedAttempts = 0;
+        failedAttempts.set(0);
         lockedUntilMs = 0L;
         lastActivityMs = System.currentTimeMillis();
         server = new ServerSocket(PORT, 16, InetAddress.getByName("0.0.0.0"));
@@ -206,7 +208,7 @@ final class RemoteCommandServer implements Runnable {
         pin = null;
         sessionId = null;
         streamToken = null;
-        failedAttempts = 0;
+        failedAttempts.set(0);
         lockedUntilMs = 0L;
         Log.i(TAG, "Remote command listener stopped");
     }
@@ -238,7 +240,7 @@ final class RemoteCommandServer implements Runnable {
                     try { socket.close(); } catch (IOException ignored) { }
                     continue;
                 }
-                    final Socket client = socket;
+                final Socket client = socket;
                 ExecutorService pool = requestPool;
                 if (client != null && pool != null && !pool.isShutdown()) {
                     activeSockets.add(client);
@@ -288,7 +290,7 @@ final class RemoteCommandServer implements Runnable {
         OutputStream output = socket.getOutputStream();
         try { socket.setTcpNoDelay(true); } catch (Throwable ignored) { }
         for (int reqCount = 0; running && reqCount < 40; reqCount++) {
-            String raw = readHeaders(input, socket, reqCount == 0 ? HEADER_TOTAL_MS : 15000L, reqCount > 0);
+            String raw = readHeaders(input, socket, reqCount == 0 ? HEADER_TOTAL_MS : 5000L, reqCount > 0);
             if (raw == null) return;
             socket.setSoTimeout(8000);
             String[] lines = raw.split("\\r?\\n");
@@ -393,7 +395,7 @@ final class RemoteCommandServer implements Runnable {
             }
 
             Map<String, String> form = new HashMap<String, String>();
-            if ("POST".equals(method)) form = parseForm(readBody(input, lines));
+            if ("POST".equals(method)) form = parseForm(readBody(input, lines, socket));
             JSONObject result;
             try {
                 result = dispatch(path, method, query, form, socket);
@@ -463,7 +465,7 @@ final class RemoteCommandServer implements Runnable {
         // Previously the lockout check ran first, so a legitimate user could be
         // stuck re-entering the correct code and always getting 429.
         if (pinMatches(pin, token)) {
-            failedAttempts = 0;
+            failedAttempts.set(0);
             lockedUntilMs = 0L;
             return true;
         }
@@ -475,10 +477,9 @@ final class RemoteCommandServer implements Runnable {
                     jsonError("Muitas tentativas. Aguarde " + seconds + " s."));
             return false;
         }
-        failedAttempts++;
-        if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+        if (failedAttempts.incrementAndGet() >= MAX_FAILED_ATTEMPTS) {
             lockedUntilMs = now + LOCKOUT_MS;
-            failedAttempts = 0;
+            failedAttempts.set(0);
             Log.w(TAG, "Remote PIN locked after repeated failures");
         }
         respond(output, 401, "Unauthorized", jsonError("Codigo incorreto"));
@@ -523,6 +524,7 @@ final class RemoteCommandServer implements Runnable {
     private JSONObject syncState(Map<String, String> query, Socket socket) throws Exception {
         long now = System.currentTimeMillis();
         String sid = query.get("sid");
+        if (sid != null && sid.length() > 64) sid = sid.substring(0, 64);
         if (sid != null && sid.length() > 0) {
             int before = speakers.count(now);
             if ("1".equals(query.get("off"))) {
@@ -530,7 +532,9 @@ final class RemoteCommandServer implements Runnable {
             } else {
                 String peerIp = socket != null && socket.getInetAddress() != null
                         ? socket.getInetAddress().getHostAddress() : "";
-                speakers.touch(sid, query.get("name"), peerIp, now, parseInt(query.get("drift"), 0));
+                String spkName = query.get("name");
+                if (spkName != null && spkName.length() > 24) spkName = spkName.substring(0, 24);
+                speakers.touch(sid, spkName, peerIp, now, parseInt(query.get("drift"), 0));
             }
             if (speakers.count(now) != before) RemoteCommandService.publishState();
         }
@@ -885,12 +889,16 @@ final class RemoteCommandServer implements Runnable {
         final long id = parseLong(form.get("id"), -1L);
         if (id < 0) return jsonError("Faixa invalida");
         if (cachedTracks.isEmpty()) tracks();
-        final int index = indexOfTrack(id);
+        // Snapshot da fila: o Runnable roda depois; se /api/tracks trocar
+        // cachedTracks nesse intervalo, o indice calculado aqui (lista antiga)
+        // casaria com a lista nova e tocaria outra faixa.
+        final List<Track> queue = cachedTracks;
+        final int index = indexOfTrack(queue, id);
         if (index < 0) return jsonError("Faixa nao encontrada na biblioteca");
         runWithPlayer(new Runnable() {
             @Override public void run() {
                 if (player == null) return;
-                player.setQueue(cachedTracks, false, 0);
+                player.setQueue(queue, false, 0);
                 player.playQueueIndex(index, true);
             }
         });
@@ -899,9 +907,9 @@ final class RemoteCommandServer implements Runnable {
         return out;
     }
 
-    private int indexOfTrack(long id) {
-        for (int i = 0; i < cachedTracks.size(); i++) {
-            String last = cachedTracks.get(i).uri.getLastPathSegment();
+    private int indexOfTrack(List<Track> queue, long id) {
+        for (int i = 0; i < queue.size(); i++) {
+            String last = queue.get(i).uri.getLastPathSegment();
             if (last != null && parseLong(last, -1L) == id) return i;
         }
         return -1;
@@ -1115,7 +1123,10 @@ final class RemoteCommandServer implements Runnable {
         try {
             byte[] buffer = new byte[8192];
             long remaining = count;
+            // Piso de ~512 KB/s: upload nao pode segurar o slot unico para sempre.
+            long deadline = System.currentTimeMillis() + Math.max(30000L, count / 512L);
             while (remaining > 0) {
+                if (System.currentTimeMillis() > deadline) throw new IOException("Upload lento demais (piso de vazao)");
                 int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
                 if (read < 0) throw new IOException("Transferencia interrompida");
                 outputStream.write(buffer, 0, read);
@@ -1249,6 +1260,7 @@ final class RemoteCommandServer implements Runnable {
 
     private static String localAddress() {
         try {
+            String fallback = null;
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
             while (interfaces != null && interfaces.hasMoreElements()) {
                 NetworkInterface network = interfaces.nextElement();
@@ -1256,9 +1268,13 @@ final class RemoteCommandServer implements Runnable {
                 Enumeration<InetAddress> addresses = network.getInetAddresses();
                 while (addresses.hasMoreElements()) {
                     InetAddress address = addresses.nextElement();
-                    if (address instanceof Inet4Address && !address.isLoopbackAddress()) return address.getHostAddress();
+                    if (address instanceof Inet4Address && !address.isLoopbackAddress()) {
+                        if (address.isSiteLocalAddress()) return address.getHostAddress();
+                        if (fallback == null) fallback = address.getHostAddress();
+                    }
                 }
             }
+            if (fallback != null) return fallback;
         } catch (Throwable t) { Log.w(TAG, "localAddress nao pode enumerar interfaces de rede", t); }
         return "0.0.0.0";
     }
@@ -1308,14 +1324,19 @@ final class RemoteCommandServer implements Runnable {
         return RemoteCommandHelpers.contentLength(lines);
     }
 
-    private static String readBody(InputStream input, String[] lines) throws Exception {
+    private static String readBody(InputStream input, String[] lines, Socket socket) throws Exception {
         long length = contentLength(lines);
         if (length <= 0) return "";
         if (length > MAX_FORM_BYTES) throw new IOException("Corpo da requisicao muito grande");
+        // Prazo TOTAL (nao so por leitura): 1 byte a cada 7,9s nao pode segurar a thread.
+        long deadline = System.currentTimeMillis() + 10000L;
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         long remaining = length;
         byte[] buffer = new byte[4096];
         while (remaining > 0) {
+            long left = deadline - System.currentTimeMillis();
+            if (left <= 0) throw new java.net.SocketTimeoutException("Prazo total do corpo estourado");
+            socket.setSoTimeout((int) Math.min(left, 8000L));
             int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
             if (read < 0) break;
             bytes.write(buffer, 0, read);
@@ -1500,7 +1521,7 @@ final class RemoteCommandServer implements Runnable {
                 + "<button class='sec' onclick='setDelay(0)'>0</button>"
                 + "<button class='sec' onclick='nudgeDelay(100)'>+100</button>"
                 + "<button class='sec' onclick='nudgeDelay(500)'>+500</button></div>"
-                + "<div class='sub' style='margin-top:4px'>Negativo adianta este aparelho; positivo atrasa. Ate ±3 s.</div>"
+                + "<div class='sub' style='margin-top:4px'>Negativo adianta este aparelho; positivo atrasa. Ate +/-3 s.</div>"
                 + "<div class='row' style='margin-top:10px'>"
                 + "<button class='sec' id='spkAutoBtn' onclick='toggleAuto()'>Sincronia automatica: ligada</button>"
                 + "<button class='sec' id='spkCalBtn' onclick='calibrateSpeaker()'>Recalibrar</button></div>"
@@ -1584,7 +1605,7 @@ final class RemoteCommandServer implements Runnable {
                 + "function spkBadgeMs(d){if(Math.abs(d)<=25)return 0;return spkQuant10(d);}"
                 + "function spkSyncParams(){return{rttMaxMs:300,ewmaAlpha:0.15,maxRate:0.012,kp:0.012/90,hardSeekMs:300,deadbandMs:20,ringMax:20};}"
                 + "function spkClockUpdate(st,smp,rtt,now,params){"
-                + "if(rtt>params.rttMaxMs)return st;"
+                + "if(!(rtt>=0)||rtt>params.rttMaxMs)return st;"
                 + "st.ring.push(rtt);if(st.ring.length>params.ringMax)st.ring.shift();"
                 + "st.bestRtt=Math.min.apply(null,st.ring);"
                 + "if(rtt>st.bestRtt*1.5+20)return st;"
@@ -1603,7 +1624,7 @@ final class RemoteCommandServer implements Runnable {
                 + "if(ms<0)ms=0;if(s.durationMs>0&&ms>s.durationMs)ms=s.durationMs;"
                 + "return ms/1000;}"
                 + "function spkStep(st,errMs,params,stalled,readyOk){"
-                + "st.hist.push(errMs);if(st.hist.length>3)st.hist.shift();"
+                + "errMs=+errMs||0;st.hist.push(errMs);if(st.hist.length>5)st.hist.shift();"
                 + "var d=spkMedian(st.hist);"
                 + "if(!st.ewmaInit){st.errEwma=d;st.ewmaInit=true;}else{st.errEwma=st.errEwma+0.5*(d-st.errEwma);}"
                 + "var e=Math.round(st.errEwma);"
@@ -1636,9 +1657,9 @@ final class RemoteCommandServer implements Runnable {
                 + "function applyEqPreset(){var k=document.getElementById('eqPreset').value;var p=eqPresets[k]||eqPresets.flat;for(var i=0;i<7;i++)spkEqGains[i]=p[i];paintEq();var e=ensureEq();if(e)for(var j=0;j<7;j++)e.filters[j].gain.value=spkEqGains[j];try{localStorage.setItem('philcoSpkEq',JSON.stringify(spkEqGains));}catch(e2){}}"
                 + "paintEq();"
                 + "function setSpkBadge(t){document.getElementById('spkBadge').textContent=t;}"
+                + "document.getElementById('spkBadge').style.cursor='pointer';document.getElementById('spkBadge').addEventListener('click',function(){if(spkOn&&spkAudio.paused)spkAudio.play().catch(function(){setSpkBadge('toque de novo para liberar audio');});});"
                 + "function renderPeers(s){var a=s.speakers||[];var txt=a.length?('Rede ativa: TV + '+a.map(function(p){return esc(p.name);}).join(' + ')):'Rede: somente TV';document.getElementById('spkPeers').innerHTML=txt;}"
-                + "function targetSecFrom(s){var srvNow=Date.now()+spkClk.offset;var adv=s.status==='PLAYING'?Math.max(0,srvNow-s.snapshotMs):0;"
-                + "var ms=Math.max(0,s.positionMs+adv+spkDelay+spkOutLatencyMs());if(s.durationMs>0)ms=Math.min(s.durationMs,ms);return ms/1000;}"
+                + "function targetSecFrom(s){return targetSecCore(s,Date.now(),spkClk.offset,spkDelay+spkOutLatencyMs());}"
                 + "function spkOutLatencyMs(){try{var c=spkCtx;if(!c)return 0;var l=(typeof c.outputLatency==='number'&&c.outputLatency>0)?c.outputLatency:(typeof c.baseLatency==='number'?c.baseLatency:0);return Math.max(0,Math.min(400,Math.round(l*1000)));}catch(e){return 0;}}"
                 + "var lastSyncPayload=null;"
                 + "spkAudio.addEventListener('canplay',function(){if(!spkOn||!lastSyncPayload)return;var s=lastSyncPayload;"
