@@ -1,14 +1,14 @@
-name: Android build
+name: Android build (ultra-home)
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'pad/**']
   pull_request:
   workflow_dispatch:
 
 jobs:
   build:
-    name: assembleDebug
+    name: testDebugUnitTest + assembleDebug (modulo ativo)
     runs-on: ubuntu-latest
 
     steps:
@@ -21,33 +21,53 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # O runner ubuntu-latest já vem com ANDROID_HOME; basta aceitar licenças
+      # e garantir compileSdk 35. O setup-android@v3 provava falhar neste repo.
+      - name: Android SDK — licenças + platforms;android-35
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
 
-      - name: Assemble debug
-        working-directory: source/philco-home
+      # O módulo ativo não tem wrapper (e o do legado crasha neste padrão de
+      # host); instalamos o Gradle da toolchain (8.9) direto no CI.
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # .toolchain/ é gitignored: o CI gera um keystore debug efêmero no caminho
+      # que o app/build.gradle espera (rootProject.file('../../.toolchain/...')).
+      # Assinatura de CI serve só para o artefato — nunca é instalada na TV.
+      - name: Keystore debug efêmero (ausente em CI)
+        run: |
+          mkdir -p .toolchain
+          if [ ! -f .toolchain/philco-dynbar-debug.keystore ]; then
+            keytool -genkeypair -v -keystore .toolchain/philco-dynbar-debug.keystore \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Testes + build (módulo ATIVO com.philco.dynbar)
+        working-directory: source/philco-ultra-home
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
-
-      - name: Run unit tests
-        working-directory: source/philco-home
-        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+          gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace --console=plain
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
-          path: source/philco-home/build/test-results/testDebugUnitTest/*.xml
+          name: ultra-home-test-results
+          path: source/philco-ultra-home/app/build/test-results/testDebugUnitTest/*.xml
           if-no-files-found: warn
           retention-days: 14
 
       - name: Upload debug APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: philco-home-debug-apk
-          path: source/philco-home/build/outputs/apk/debug/*.apk
+          name: ultra-home-debug-apk
+          path: source/philco-ultra-home/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
