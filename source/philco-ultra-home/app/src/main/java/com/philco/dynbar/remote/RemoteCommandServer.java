@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioManager;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
@@ -14,6 +15,7 @@ import android.os.IBinder;
 import android.os.StatFs;
 import android.provider.MediaStore;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import com.philco.dynbar.media.PlayerController;
 import com.philco.dynbar.media.PlaybackState;
@@ -26,6 +28,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,15 +39,23 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.channels.FileChannel;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * Centro de Comando remoto (Etapa 7B do plano master).
@@ -66,6 +77,9 @@ final class RemoteCommandServer implements Runnable {
     // unico (slowloris) indefinidamente. 8s no total bastam para cliente LAN.
     private static final int HEADER_TOTAL_MS = 8000;
     private static final int MAX_FORM_BYTES = 65536;
+    // [robustez] Teto de conexoes simultaneas (streams de audio contam aqui). Impede
+    // esgotamento por flood; so rejeita o excedente, nao derruba quem ja esta.
+    private static final int MAX_CONNS = 32;
     // Desliga a Central Remota apos 7 horas sem atividade (pedido do dono; antes 30 min).
     private static final int INACTIVITY_TIMEOUT_MS = 7 * 60 * 60 * 1000;
     private static final int CHECK_INTERVAL_MS = 10000;
@@ -79,17 +93,22 @@ final class RemoteCommandServer implements Runnable {
 
     private volatile boolean running;
     private volatile boolean uploading;
+    private final Object uploadLock = new Object();
     private volatile String pin;
     /** Identificador aleatorio da sessao atual; o PIN nao e revelado ao navegador. */
     private volatile String sessionId;
+    /** Token efemero para <audio src="/api/audio?..."> sem vazar o PIN em URLs. */    private volatile String streamToken;
     private volatile long lastActivityMs;
     private volatile int failedAttempts;
     private volatile long lockedUntilMs;
 
+    private final SpeakerSyncHelper speakers = new SpeakerSyncHelper();
+    private final Set<Socket> activeSockets = Collections.synchronizedSet(new HashSet<Socket>());
     private ServerSocket server;
     private Thread acceptThread;
-    private PlayerController player;
-    private boolean playerBound;
+    private ExecutorService requestPool;
+    private volatile PlayerController player;
+    private volatile boolean playerBound;
 
     private final Runnable inactivityCheck = new Runnable() {
         @Override public void run() {
@@ -106,10 +125,14 @@ final class RemoteCommandServer implements Runnable {
 
     private final ServiceConnection playerConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
-            if (player != null) player.attach(binder);
+            PlayerController p = player;
+            if (p != null) p.attach(binder);
             playerBound = true;
-            List<Runnable> pending = new ArrayList<Runnable>(pendingPlayerActions);
-            pendingPlayerActions.clear();
+            List<Runnable> pending;
+            synchronized (pendingPlayerActions) {
+                pending = new ArrayList<Runnable>(pendingPlayerActions);
+                pendingPlayerActions.clear();
+            }
             for (Runnable action : pending) mainHandler.post(action);
         }
         @Override public void onServiceDisconnected(ComponentName name) {
@@ -127,13 +150,25 @@ final class RemoteCommandServer implements Runnable {
         if (running) return;
         pin = String.format(Locale.US, "%06d", Integer.valueOf(100000 + random.nextInt(900000)));
         sessionId = Long.toHexString(random.nextLong());
+        streamToken = String.format(Locale.US, "%012x", Long.valueOf(random.nextLong() & 0xFFFFFFFFFFFFL));
+        speakers.clear();
         // A fresh session clears any previous lockout: restarting the Central
         // Remota on the TV must always let the new PIN be used immediately.
         failedAttempts = 0;
         lockedUntilMs = 0L;
         lastActivityMs = System.currentTimeMillis();
-        server = new ServerSocket(PORT, 4, InetAddress.getByName("0.0.0.0"));
+        server = new ServerSocket(PORT, 16, InetAddress.getByName("0.0.0.0"));
         server.setSoTimeout(1000);
+        // Pool elastico com threads daemon e teto via MAX_CONNS no accept loop:
+        // stream de audio do speaker segura a conexao por minutos; um pool fixo de 10
+        // estrangulava a Central com 3 speakers + navegador.
+        requestPool = Executors.newCachedThreadPool(new ThreadFactory() {
+            @Override public Thread newThread(Runnable r) {
+                Thread t = new Thread(r, "PhilcoRemoteReq");
+                t.setDaemon(true);
+                return t;
+            }
+        });
         running = true;
         acceptThread = new Thread(this, "PhilcoRemoteHttp");
         acceptThread.setDaemon(true);
@@ -149,6 +184,15 @@ final class RemoteCommandServer implements Runnable {
         mainHandler.removeCallbacks(inactivityCheck);
         try { if (server != null) server.close(); } catch (IOException ignored) { }
         if (acceptThread != null) acceptThread.interrupt();
+        List<Socket> toClose;
+        synchronized (activeSockets) {
+            toClose = new ArrayList<Socket>(activeSockets);
+            activeSockets.clear();
+        }
+        for (Socket s : toClose) {
+            try { s.close(); } catch (IOException ignored) { }
+        }
+        if (requestPool != null) { requestPool.shutdownNow(); requestPool = null; }
         server = null;
         acceptThread = null;
         if (player != null && playerBound) {
@@ -156,10 +200,12 @@ final class RemoteCommandServer implements Runnable {
         }
         player = null;
         playerBound = false;
-        pendingPlayerActions.clear();
+        synchronized (pendingPlayerActions) { pendingPlayerActions.clear(); }
+        speakers.clear();
         // PIN e sessao morrem com o servidor: nada de codigo/expirado na tela.
         pin = null;
         sessionId = null;
+        streamToken = null;
         failedAttempts = 0;
         lockedUntilMs = 0L;
         Log.i(TAG, "Remote command listener stopped");
@@ -168,6 +214,7 @@ final class RemoteCommandServer implements Runnable {
     boolean isRunning() { return running; }
     boolean isUploading() { return uploading; }
     String getPin() { return pin; }
+    int getSpeakerCount() { return speakers.count(System.currentTimeMillis()); }
 
     /** null quando nao ha IP de LAN: 127.0.0.1 nao serve para o celular. */
     String getAddress() {
@@ -181,23 +228,48 @@ final class RemoteCommandServer implements Runnable {
             Socket socket = null;
             try {
                 socket = server.accept();
-                // [review] Reforco "LAN-only": continua escutando em 0.0.0.0 (alcance
-                // preservado em qualquer interface: o celular alcanca por onde estiver),
-                // mas rejeita peers fora da rede privada (site-local). finally fecha o socket.
                 if (socket != null && !isLanPeer(socket)) {
                     Log.w(TAG, "Peer fora da LAN rejeitado: " + socket.getInetAddress());
+                    try { socket.close(); } catch (IOException ignored) { }
                     continue;
                 }
-                // [vibe] Servidor single-threaded: um cliente lento segura o loop
-                // inteiro. 8s basta para qualquer cliente LAN legítimo e limita
-                // a janela de slowloris antes do PIN (revisão 27/11, item ALTO).
-                socket.setSoTimeout(8000);
-                handle(socket);
+                if (socket != null && activeSockets.size() >= MAX_CONNS) {
+                    Log.w(TAG, "Muitas conexoes (" + MAX_CONNS + "); rejeitando novo peer");
+                    try { socket.close(); } catch (IOException ignored) { }
+                    continue;
+                }
+                    final Socket client = socket;
+                ExecutorService pool = requestPool;
+                if (client != null && pool != null && !pool.isShutdown()) {
+                    activeSockets.add(client);
+                    try {
+                        pool.execute(new Runnable() {
+                            @Override public void run() {
+                                try {
+                                    client.setSoTimeout(8000);
+                                    handle(client);
+                                } catch (java.net.SocketTimeoutException ignored) {
+                                } catch (Exception error) {
+                                    if (running) Log.w(TAG, "Remote request failed", error);
+                                } finally {
+                                    activeSockets.remove(client);
+                                    try { client.close(); } catch (IOException ignored) { }
+                                }
+                            }
+                        });
+                    } catch (RejectedExecutionException rejected) {
+                        activeSockets.remove(client);
+                        try { client.close(); } catch (IOException ignored2) { }
+                    }
+                } else if (client != null) {
+                    try { client.close(); } catch (IOException ignored) { }
+                }
             } catch (java.net.SocketTimeoutException ignored) {
+            } catch (RejectedExecutionException ignored) {
+                if (socket != null) try { socket.close(); } catch (IOException ignored2) { }
             } catch (Exception error) {
-                if (running) Log.w(TAG, "Remote request failed", error);
-            } finally {
-                if (socket != null) try { socket.close(); } catch (IOException ignored) { }
+                if (running) Log.w(TAG, "Remote accept failed", error);
+                if (socket != null) try { socket.close(); } catch (IOException ignored2) { }
             }
         }
     }
@@ -214,102 +286,135 @@ final class RemoteCommandServer implements Runnable {
         // vierem no mesmo segmento TCP ficam preservados para readBody.
         InputStream input = new java.io.BufferedInputStream(socket.getInputStream(), 8192);
         OutputStream output = socket.getOutputStream();
-        String raw = readHeaders(input, socket, HEADER_TOTAL_MS);
-        socket.setSoTimeout(8000);
-        String[] lines = raw.split("\\r?\\n");
-        if (lines.length == 0) {
-            respond(output, 400, "Bad Request", jsonError("Solicitacao invalida"));
-            return;
-        }
-        String[] request = lines[0].split(" ");
-        if (request.length < 2) {
-            respond(output, 400, "Bad Request", jsonError("Solicitacao invalida"));
-            return;
-        }
-        String method = request[0];
-        String target = request[1];
-
-        // Caminho e query separados ANTES do roteamento: o navegador chama
-        // /api/ping?_=... (cache-buster) e a comparacao com o alvo inteiro
-        // fazia o ping cair na autenticacao (401) e travar o login.
-        String path = target;
-        Map<String, String> query = new HashMap<String, String>();
-        int question = target.indexOf('?');
-        if (question >= 0) {
-            path = target.substring(0, question);
-            query = parseForm(target.substring(question + 1));
-        }
-
-        // /api/ping: handshake publico e barato. Nao renova o timeout de
-        // inatividade e nao conta tentativa de PIN; serve para o navegador
-        // saber se o servidor esta vivo e se a sessao (PIN) ainda e a atual.
-        if ("/api/ping".equals(path)) {
-            if (!"GET".equals(method)) {
-                respond(output, 405, "Method Not Allowed", jsonError("Metodo nao permitido"));
+        try { socket.setTcpNoDelay(true); } catch (Throwable ignored) { }
+        for (int reqCount = 0; running && reqCount < 40; reqCount++) {
+            String raw = readHeaders(input, socket, reqCount == 0 ? HEADER_TOTAL_MS : 15000L, reqCount > 0);
+            if (raw == null) return;
+            socket.setSoTimeout(8000);
+            String[] lines = raw.split("\\r?\\n");
+            if (lines.length == 0) {
+                respond(output, 400, "Bad Request", jsonError("Solicitacao invalida"));
                 return;
             }
-            JSONObject info = new JSONObject();
-            info.put("ok", true);
-            info.put("active", running);
-            info.put("session", sessionId == null ? JSONObject.NULL : sessionId);
-            respond(output, 200, "OK", info.toString(), "application/json; charset=utf-8");
-            return;
-        }
-        if ("OPTIONS".equals(method)) {
-            respond(output, 204, "No Content", "");
-            return;
-        }
-        if ("GET".equals(method) && "/".equals(path)) {
-            // A pagina em si e publica (so o PIN habilita as rotas /api/).
-            // [vibe AUDIT-EXTERNO-01 M1] A pagina publica NAO renova a sessao de
-            // 7h: so requisicao autenticada renova (o comentario la embaixo ja
-            // dizia isso; o codigo aqui contradizia). Recarregar a pagina nao
-            // pode manter o servidor vivo no lugar de quem tem o PIN.
-            respond(output, 200, "OK", page(), "text/html; charset=utf-8");
-            return;
-        }
-
-        if (!path.startsWith("/api/") && !"/upload".equals(path)) {
-            respond(output, 404, "Not Found", jsonError("Rota nao encontrada"));
-            return;
-        }
-
-        // PIN somente no header: query string vaza em logs de proxy/navegador
-        // e fica no histórico do lado cliente. A página embutida usa o header
-        // (hdr()) em todas as chamadas.
-        String token = headerValue(lines, "x-philco-pin");
-        if (!authorize(token, output)) return;
-        // So requisicao autenticada renova a sessao: um estranho na rede nao
-        // consegue manter o servidor ligado tentando PINs errados.
-        lastActivityMs = System.currentTimeMillis();
-
-        if ("/upload".equals(path)) {
-            if (!"POST".equals(method)) {
-                respond(output, 405, "Method Not Allowed", jsonError("Metodo nao permitido"));
+            String[] request = lines[0].split(" ");
+            if (request.length < 2) {
+                respond(output, 400, "Bad Request", jsonError("Solicitacao invalida"));
                 return;
             }
-            handleUpload(input, output, lines, query);
-            return;
-        }
+            String method = request[0];
+            String target = request[1];
+            String version = request.length >= 3 ? request[2] : "HTTP/1.1";
+            boolean keepAlive = !headerValue(lines, "connection").toLowerCase(Locale.US).contains("close")
+                    && !"HTTP/1.0".equalsIgnoreCase(version);
 
-        Map<String, String> form = new HashMap<String, String>();
-        if ("POST".equals(method)) form = parseForm(readBody(input, lines));
-        JSONObject result;
-        try {
-            result = dispatch(path, method, form);
-        } catch (Throwable error) {
-            Log.e(TAG, "Command failed: " + path, error);
-            result = jsonError("O comando falhou na TV");
+            // Caminho e query separados ANTES do roteamento: o navegador chama
+            // /api/ping?_=... (cache-buster) e a comparacao com o alvo inteiro
+            // fazia o ping cair na autenticacao (401) e travar o login.
+            String path = target;
+            Map<String, String> query = new HashMap<String, String>();
+            int question = target.indexOf('?');
+            if (question >= 0) {
+                path = target.substring(0, question);
+                query = parseForm(target.substring(question + 1));
+            }
+
+            // /api/ping: handshake publico e barato. Nao renova o timeout de
+            // inatividade e nao conta tentativa de PIN; serve para o navegador
+            // saber se o servidor esta vivo e se a sessao (PIN) ainda e a atual.
+            if ("/api/ping".equals(path)) {
+                if (!"GET".equals(method)) {
+                    respond(output, 405, "Method Not Allowed", jsonError("Metodo nao permitido"));
+                    return;
+                }
+                JSONObject info = new JSONObject();
+                info.put("ok", true);
+                info.put("active", running);
+                info.put("session", sessionId == null ? JSONObject.NULL : sessionId);
+                respond(output, 200, "OK", info.toString(), "application/json; charset=utf-8", keepAlive);
+                if (!keepAlive) return;
+                continue;
+            }
+            if ("OPTIONS".equals(method)) {
+                respond(output, 204, "No Content", "", "application/json; charset=utf-8", keepAlive);
+                if (!keepAlive) return;
+                continue;
+            }
+            if ("GET".equals(method) && "/".equals(path)) {
+                // A pagina em si e publica (so o PIN habilita as rotas /api/).
+                // [vibe AUDIT-EXTERNO-01 M1] A pagina publica NAO renova a sessao de
+                // 7h: so requisicao autenticada renova (o comentario la embaixo ja
+                // dizia isso; o codigo aqui contradizia). Recarregar a pagina nao
+                // pode manter o servidor vivo no lugar de quem tem o PIN.
+                respond(output, 200, "OK", page(), "text/html; charset=utf-8", keepAlive);
+                if (!keepAlive) return;
+                continue;
+            }
+
+            if (!path.startsWith("/api/") && !"/upload".equals(path)) {
+                respond(output, 404, "Not Found", jsonError("Rota nao encontrada"));
+                return;
+            }
+
+            // Streaming de audio para a rede de speakers (<audio src="..."> nao envia
+            // header X-Philco-Pin): usa token efemero de sessao, nunca o PIN na URL.
+            if ("/api/audio".equals(path)) {
+                boolean isHead = "HEAD".equals(method);
+                if (!"GET".equals(method) && !isHead) {
+                    respond(output, 405, "Method Not Allowed", jsonError("Metodo nao permitido"));
+                    return;
+                }
+                String audioToken = query.get("token");
+                String headerPin = headerValue(lines, "x-philco-pin");
+                if (!pinMatches(streamToken, audioToken) && !pinMatches(pin, headerPin)) {
+                    respond(output, 401, "Unauthorized", jsonError("Token de audio invalido"));
+                    return;
+                }
+                lastActivityMs = System.currentTimeMillis();
+                handleAudioStream(socket, output, lines, query, isHead);
+                return;
+            }
+
+            // PIN somente no header: query string vaza em logs de proxy/navegador
+            // e fica no histórico do lado cliente. A página embutida usa o header
+            // (hdr()) em todas as chamadas.
+            String token = headerValue(lines, "x-philco-pin");
+            if (!authorize(token, output)) return;
+            // So requisicao autenticada renova a sessao: um estranho na rede nao
+            // consegue manter o servidor ligado tentando PINs errados.
+            lastActivityMs = System.currentTimeMillis();
+
+            if ("/upload".equals(path)) {
+                if (!"POST".equals(method)) {
+                    respond(output, 405, "Method Not Allowed", jsonError("Metodo nao permitido"));
+                    return;
+                }
+                handleUpload(input, output, lines, query);
+                return;
+            }
+
+            Map<String, String> form = new HashMap<String, String>();
+            if ("POST".equals(method)) form = parseForm(readBody(input, lines));
+            JSONObject result;
+            try {
+                result = dispatch(path, method, query, form, socket);
+            } catch (Throwable error) {
+                Log.e(TAG, "Command failed: " + path, error);
+                result = jsonError("O comando falhou na TV");
+            }
+            if (result == null) {
+                respond(output, 404, "Not Found", jsonError("Rota nao encontrada"));
+                return;
+            }
+            boolean canKeepAlive = keepAlive && ("GET".equals(method) || "POST".equals(method));
+            respond(output, 200, "OK", result.toString(), "application/json; charset=utf-8", canKeepAlive);
+            if (!canKeepAlive) return;
         }
-        if (result == null) {
-            respond(output, 404, "Not Found", jsonError("Rota nao encontrada"));
-            return;
-        }
-        respond(output, 200, "OK", result.toString(), "application/json; charset=utf-8");
     }
 
-    private JSONObject dispatch(String path, String method, Map<String, String> form) throws Exception {
+    private JSONObject dispatch(String path, String method, Map<String, String> query,
+                                Map<String, String> form, Socket socket) throws Exception {
         if ("/api/status".equals(path) && "GET".equals(method)) return status();
+        if ("/api/sync".equals(path) && "GET".equals(method)) return syncState(query, socket);
         if ("/api/storage".equals(path) && "GET".equals(method)) return storage();
         if ("/api/tracks".equals(path) && "GET".equals(method)) return tracks();
         if ("/api/files".equals(path) && "GET".equals(method)) return files();
@@ -321,7 +426,32 @@ final class RemoteCommandServer implements Runnable {
         if ("/api/delete".equals(path) && "POST".equals(method)) return deleteFiles(form);
         if ("/api/move".equals(path) && "POST".equals(method)) return moveFiles(form);
         if ("/api/power".equals(path) && "POST".equals(method)) return power(form);
+        if ("/api/nav".equals(path) && "POST".equals(method)) return nav(form);
         return null;
+    }
+
+    /** [REMOTE-NAV-01] D-pad vindo do navegador. Su é NEGADO ao app (uid 10054,
+     *  medido 06/12: "not allowed to su"), então nada de "input keyevent" via shell:
+     *  broadcast interno (constantes em RemoteCommandService) e a Home injeta
+     *  KeyEvent na própria janela (sem permissão). */
+
+    /** Ação de navegação -> keycode (0 = inválida). Delega para {@link RemoteCommandHelpers}. */
+    static int navKeyCode(String action) {
+        return RemoteCommandHelpers.navKeyCode(action);
+    }
+
+    private JSONObject nav(Map<String, String> form) throws Exception {
+        String action = form.get("action");
+        int code = navKeyCode(action);
+        if (code == 0) return jsonError("Acao de navegacao invalida");
+        Intent nav = new Intent(RemoteCommandService.ACTION_NAV).setPackage(context.getPackageName());
+        nav.putExtra(RemoteCommandService.EXTRA_NAV_KEY, code);
+        context.sendBroadcast(nav);
+        Log.i(TAG, "Central Remota: nav " + action);
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("action", action);
+        return out;
     }
 
     private boolean authorize(String token, OutputStream output) throws Exception {
@@ -361,16 +491,7 @@ final class RemoteCommandServer implements Runnable {
      * cliente na rede meca quanto acertou pelo tempo de resposta.
      */
     private static boolean pinMatches(String expected, String provided) {
-        if (expected == null || provided == null || expected.length() == 0) return false;
-        int diff = expected.length() ^ provided.length(); // [review] comprimentos diferentes ja reprovam
-        int n = Math.max(expected == null ? 0 : expected.length(),
-                provided == null ? 0 : provided.length());
-        for (int i = 0; i < n; i++) {
-            char e = (expected == null || i >= expected.length()) ? 0x2A : expected.charAt(i);
-            char p = (provided == null || i >= provided.length()) ? 0x2B : provided.charAt(i);
-            diff |= e ^ p;
-        }
-        return diff == 0;
+        return RemoteCommandHelpers.pinMatches(expected, provided);
     }
 
     private JSONObject status() throws Exception {
@@ -383,13 +504,207 @@ final class RemoteCommandServer implements Runnable {
                 / Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))));
         out.put("muted", isMusicMuted(audio));
         out.put("wifi", wifiName());
-        PlaybackState state = PlayerStateRepository.get().getState();
+        PlaybackState state = currentPlaybackState();
         out.put("track", state != null && state.track != null ? state.track.title : "");
         out.put("playback", state == null ? "IDLE" : state.status.name());
         // Posicao/duracao da faixa para o painel mostrar o tempo e validar o seek.
         out.put("positionMs", state == null ? 0 : state.positionMs);
         out.put("durationMs", state == null ? 0 : state.durationMs);
+        out.put("streamToken", streamToken == null ? "" : streamToken);
+        out.put("speakersCount", getSpeakerCount());
         return out;
+    }
+
+    private PlaybackState currentPlaybackState() {
+        if (playerBound && player != null) return player.getState();
+        return PlayerStateRepository.get().getState();
+    }
+
+    private JSONObject syncState(Map<String, String> query, Socket socket) throws Exception {
+        long now = System.currentTimeMillis();
+        String sid = query.get("sid");
+        if (sid != null && sid.length() > 0) {
+            int before = speakers.count(now);
+            if ("1".equals(query.get("off"))) {
+                speakers.remove(sid, now);
+            } else {
+                String peerIp = socket != null && socket.getInetAddress() != null
+                        ? socket.getInetAddress().getHostAddress() : "";
+                speakers.touch(sid, query.get("name"), peerIp, now, parseInt(query.get("drift"), 0));
+            }
+            if (speakers.count(now) != before) RemoteCommandService.publishState();
+        }
+        PlaybackState state = currentPlaybackState();
+        long serverNow = System.currentTimeMillis();
+        JSONObject out = ok();
+        out.put("serverTimeMs", serverNow);
+        out.put("snapshotMs", state == null ? serverNow : state.serverTimeMs);
+        out.put("status", state == null ? "IDLE" : state.status.name());
+        out.put("positionMs", state == null ? 0 : state.positionMs);
+        out.put("durationMs", state == null ? 0 : state.durationMs);
+        out.put("trackGen", state == null ? 0 : state.trackGen);
+        String trackId = "";
+        String title = "";
+        String artist = "";
+        String streamPath = "";
+        if (state != null && state.track != null) {
+            trackId = trackKeyOf(state.track);
+            title = state.track.title;
+            artist = state.track.artist;
+            if (streamToken != null && trackId.length() > 0) {
+                streamPath = "/api/audio?id=" + URLEncoder.encode(trackId, "UTF-8")
+                        + "&token=" + URLEncoder.encode(streamToken, "UTF-8");
+            }
+        }
+        out.put("trackId", trackId);
+        out.put("title", title);
+        out.put("artist", artist);
+        out.put("streamToken", streamToken == null ? "" : streamToken);
+        out.put("streamPath", streamPath);
+
+        List<SpeakerSyncHelper.Speaker> active = speakers.snapshot(serverNow);
+        JSONArray spArr = new JSONArray();
+        for (SpeakerSyncHelper.Speaker s : active) {
+            JSONObject item = new JSONObject();
+            item.put("id", s.id);
+            item.put("name", s.name);
+            item.put("ip", s.ip);
+            item.put("driftMs", s.driftMs);
+            spArr.put(item);
+        }
+        out.put("speakersCount", active.size());
+        out.put("speakers", spArr);
+        return out;
+    }
+
+    private static String trackKeyOf(Track track) {
+        return RemoteCommandHelpers.trackKeyOf(track);
+    }
+
+    private Track resolveTrackByKey(String key) throws Exception {
+        if (key == null || key.length() == 0) return null;
+        PlaybackState state = currentPlaybackState();
+        if (state != null && state.track != null && key.equals(trackKeyOf(state.track))) {
+            return state.track;
+        }
+        if (cachedTracks.isEmpty()) tracks();
+        for (Track t : cachedTracks) {
+            if (key.equals(trackKeyOf(t))) return t;
+        }
+        return null;
+    }
+
+    private void handleAudioStream(Socket socket, OutputStream output, String[] lines,
+                                   Map<String, String> query, boolean headOnly) throws Exception {
+        String id = query.get("id");
+        Track track = resolveTrackByKey(id);
+        if (track == null || track.uri == null) {
+            respond(output, 404, "Not Found", jsonError("Faixa nao encontrada"));
+            return;
+        }
+        AssetFileDescriptor afd = null;
+        InputStream in = null;
+        try {
+            long totalLen = -1L;
+            String mime = SpeakerSyncHelper.mimeForName(track.title);
+            if ("file".equalsIgnoreCase(track.uri.getScheme())) {
+                File f = new File(track.uri.getPath());
+                if (!f.isFile()) {
+                    respond(output, 404, "Not Found", jsonError("Arquivo ausente"));
+                    return;
+                }
+                totalLen = f.length();
+                mime = SpeakerSyncHelper.mimeForName(f.getName());
+                if (!headOnly) in = new FileInputStream(f);
+            } else {
+                ContentResolver cr = context.getContentResolver();
+                String resolvedMime = cr.getType(track.uri);
+                if (resolvedMime != null && resolvedMime.startsWith("audio/")) mime = resolvedMime;
+                afd = cr.openAssetFileDescriptor(track.uri, "r");
+                if (afd == null) {
+                    respond(output, 404, "Not Found", jsonError("Audio indisponivel"));
+                    return;
+                }
+                totalLen = afd.getLength();
+                if (totalLen <= 0L) {
+                    try { totalLen = afd.getParcelFileDescriptor().getStatSize(); } catch (Throwable ignored) { }
+                }
+                if (!headOnly) in = afd.createInputStream();
+            }
+            if (totalLen <= 0L) {
+                respond(output, 404, "Not Found", jsonError("Tamanho desconhecido"));
+                return;
+            }
+            String rangeHeader = headerValue(lines, "range");
+            boolean hasRange = rangeHeader.length() > 0;
+            SpeakerSyncHelper.ByteRange range = SpeakerSyncHelper.parseRange(hasRange ? rangeHeader : null, totalLen);
+            if (!range.valid) {
+                String hdr = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" + totalLen
+                        + "\r\nConnection: close\r\n\r\n";
+                output.write(hdr.getBytes("ISO-8859-1"));
+                output.flush();
+                return;
+            }
+            if (!headOnly && range.start > 0L) {
+                boolean seeked = false;
+                if (in instanceof FileInputStream) {
+                    try {
+                        FileChannel fc = ((FileInputStream) in).getChannel();
+                        fc.position(fc.position() + range.start);
+                        seeked = true;
+                    } catch (IOException ignored) { }
+                }
+                if (!seeked) skipFully(in, range.start);
+            }
+            long toSend = range.end - range.start + 1L;
+            StringBuilder hdr = new StringBuilder();
+            if (hasRange) {
+                hdr.append("HTTP/1.1 206 Partial Content\r\n");
+                hdr.append("Content-Range: bytes ").append(range.start).append('-').append(range.end)
+                        .append('/').append(totalLen).append("\r\n");
+            } else {
+                hdr.append("HTTP/1.1 200 OK\r\n");
+            }
+            hdr.append("Content-Type: ").append(mime).append("\r\n");
+            hdr.append("Content-Length: ").append(toSend).append("\r\n");
+            hdr.append("Accept-Ranges: bytes\r\n");
+            hdr.append("Cache-Control: private, max-age=60\r\n");
+            hdr.append("Connection: close\r\n\r\n");
+            output.write(hdr.toString().getBytes("ISO-8859-1"));
+            output.flush();
+            if (headOnly) return;
+
+            socket.setSoTimeout(30000);
+            try { socket.setTcpNoDelay(true); } catch (Throwable ignored) { }
+            try { socket.setSendBufferSize(256 * 1024); } catch (Throwable ignored) { }
+            OutputStream out = new java.io.BufferedOutputStream(output, 64 * 1024);
+            byte[] buf = new byte[32768];
+            long remaining = toSend;
+            long sinceFlush = 0;
+            boolean firstFlush = true;
+            while (running && remaining > 0) {
+                int read = in.read(buf, 0, (int) Math.min(buf.length, remaining));
+                if (read < 0) break;
+                out.write(buf, 0, read);
+                remaining -= read;
+                sinceFlush += read;
+                if (firstFlush || sinceFlush >= 65536) {
+                    out.flush();
+                    sinceFlush = 0;
+                    firstFlush = false;
+                }
+            }
+            out.flush();
+        } catch (IOException ignored) {
+            // Cliente encerrou o stream (troca de faixa ou desconexao normal).
+        } finally {
+            if (in != null) try { in.close(); } catch (IOException ignored) { }
+            if (afd != null) try { afd.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    private static void skipFully(InputStream in, long bytes) throws IOException {
+        RemoteCommandHelpers.skipFully(in, bytes);
     }
 
     private JSONObject storage() throws Exception {
@@ -533,12 +848,7 @@ final class RemoteCommandServer implements Runnable {
      * chamadas antigas; nao remover este helper sem substituir por equivalente KitKat.
      */
     private static boolean isMusicMuted(AudioManager audio) {
-        if (audio == null) return false;
-        try {
-            return audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
-        } catch (Throwable error) {
-            return false;
-        }
+        return RemoteCommandHelpers.isMusicMuted(audio);
     }
 
     private JSONObject playback(Map<String, String> form) throws Exception {
@@ -730,7 +1040,12 @@ final class RemoteCommandServer implements Runnable {
             Log.w(TAG, "su command failed: " + command, error);
             return false;
         } finally {
-            if (process != null) process.destroy();
+            if (process != null) {
+                try { process.getInputStream().close(); } catch (IOException ignored) { }
+                try { process.getErrorStream().close(); } catch (IOException ignored) { }
+                try { process.getOutputStream().close(); } catch (IOException ignored) { }
+                process.destroy();
+            }
         }
     }
 
@@ -752,10 +1067,6 @@ final class RemoteCommandServer implements Runnable {
             respond(output, 413, "Payload Too Large", jsonError("Arquivo vazio ou maior que 250 MB"));
             return;
         }
-        if (uploading) {
-            respond(output, 503, "Service Unavailable", jsonError("Aguarde o envio anterior"));
-            return;
-        }
         File parent = parentFor(name);
         if (parent == null) {
             respond(output, 415, "Unsupported Media Type", jsonError("Envie audio, imagem, video ou documento"));
@@ -771,8 +1082,14 @@ final class RemoteCommandServer implements Runnable {
             respond(output, 507, "Insufficient Storage", jsonError("Pouco espaco livre na TV"));
             return;
         }
+        synchronized (uploadLock) {
+            if (uploading) {
+                respond(output, 503, "Service Unavailable", jsonError("Aguarde o envio anterior"));
+                return;
+            }
+            uploading = true;
+        }
         File partial = new File(parent, name + ".part");
-        uploading = true;
         RemoteCommandService.publishState();
         try {
             copyExactly(input, partial, length);
@@ -818,8 +1135,13 @@ final class RemoteCommandServer implements Runnable {
 
     private void runWithPlayer(Runnable action) {
         ensurePlayerBound();
-        if (playerBound) mainHandler.post(action);
-        else if (pendingPlayerActions.size() < 8) pendingPlayerActions.add(action);
+        if (playerBound) {
+            mainHandler.post(action);
+            return;
+        }
+        synchronized (pendingPlayerActions) {
+            if (pendingPlayerActions.size() < 8) pendingPlayerActions.add(action);
+        }
     }
 
     private void removeFromMediaStore(File file) {
@@ -948,16 +1270,28 @@ final class RemoteCommandServer implements Runnable {
      * cai em no máximo HEADER_TOTAL_MS. SocketTimeoutException fecha a conexão
      * em silêncio (o loop de accept já ignora) para não inundar o log sob ataque.
      */
-    private static String readHeaders(InputStream input, Socket socket, long totalMs) throws Exception {
+    private static String readHeaders(InputStream input, Socket socket, long totalMs, boolean idleKeepAlive) throws Exception {
         long deadline = System.currentTimeMillis() + totalMs;
         byte[] bytes = new byte[MAX_HEADER_BYTES];
         int count = 0;
         while (count < bytes.length) {
             long left = deadline - System.currentTimeMillis();
-            if (left <= 0) throw new java.net.SocketTimeoutException("Prazo total dos headers estourado");
+            if (left <= 0) {
+                if (idleKeepAlive && count == 0) return null;
+                throw new java.net.SocketTimeoutException("Prazo total dos headers estourado");
+            }
             socket.setSoTimeout((int) Math.min(left, totalMs));
-            int value = input.read();
-            if (value < 0) break;
+            int value;
+            try {
+                value = input.read();
+            } catch (java.net.SocketTimeoutException e) {
+                if (idleKeepAlive && count == 0) return null;
+                throw e;
+            }
+            if (value < 0) {
+                if (count == 0) return null;
+                break;
+            }
             bytes[count++] = (byte) value;
             if (count >= 4 && bytes[count - 4] == '\r' && bytes[count - 3] == '\n'
                     && bytes[count - 2] == '\r' && bytes[count - 1] == '\n')
@@ -967,17 +1301,11 @@ final class RemoteCommandServer implements Runnable {
     }
 
     private static String headerValue(String[] lines, String wanted) {
-        for (String line : lines) {
-            int colon = line.indexOf(':');
-            if (colon > 0 && wanted.equalsIgnoreCase(line.substring(0, colon).trim()))
-                return line.substring(colon + 1).trim();
-        }
-        return "";
+        return RemoteCommandHelpers.headerValue(lines, wanted);
     }
 
     private static long contentLength(String[] lines) {
-        try { return Long.parseLong(headerValue(lines, "content-length")); }
-        catch (NumberFormatException ignored) { return -1L; }
+        return RemoteCommandHelpers.contentLength(lines);
     }
 
     private static String readBody(InputStream input, String[] lines) throws Exception {
@@ -997,44 +1325,27 @@ final class RemoteCommandServer implements Runnable {
     }
 
     private static Map<String, String> parseForm(String body) {
-        Map<String, String> values = new HashMap<String, String>();
-        if (body == null) return values;
-        for (String pair : body.split("&")) {
-            int equals = pair.indexOf('=');
-            if (equals < 0) continue;
-            try {
-                values.put(URLDecoder.decode(pair.substring(0, equals), "UTF-8"),
-                        URLDecoder.decode(pair.substring(equals + 1), "UTF-8"));
-            } catch (Exception ignored) { }
-        }
-        return values;
+        return RemoteCommandHelpers.parseForm(body);
     }
 
     private static String[] splitList(String value) {
-        if (value == null || value.length() == 0) return new String[0];
-        // [vibe AUDIT-EXTERNO-01 M3] Separador so '\n': a pagina embutida junta
-        // os caminhos com '\n'. O ',' da versao anterior partia nomes reais
-        // ("a,b.mp3" virava dois caminhos inexistentes, nunca deletaveis).
-        return value.split("\n");
+        return RemoteCommandHelpers.splitList(value);
     }
 
     private static int parseInt(String value, int fallback) {
-        try { return Integer.parseInt(value); } catch (Exception ignored) { return fallback; }
+        return RemoteCommandHelpers.parseInt(value, fallback);
     }
 
     private static long parseLong(String value, long fallback) {
-        try { return Long.parseLong(value); } catch (Exception ignored) { return fallback; }
+        return RemoteCommandHelpers.parseLong(value, fallback);
     }
 
     private static String text(String value, String fallback) {
-        return value == null || value.trim().length() == 0 || "<unknown>".equalsIgnoreCase(value)
-                ? fallback : value.trim();
+        return RemoteCommandHelpers.text(value, fallback);
     }
 
     private static JSONObject ok() throws Exception {
-        JSONObject out = new JSONObject();
-        out.put("ok", true);
-        return out;
+        return RemoteCommandHelpers.ok();
     }
 
     private static JSONObject powerResult(String action, String method) throws Exception {
@@ -1045,9 +1356,7 @@ final class RemoteCommandServer implements Runnable {
     }
 
     private static JSONObject jsonError(String message) {
-        JSONObject out = new JSONObject();
-        try { out.put("ok", false); out.put("error", message); } catch (Exception ignored) { }
-        return out;
+        return RemoteCommandHelpers.jsonError(message);
     }
 
     private static void respond(OutputStream output, int code, String reason, JSONObject body) throws Exception {
@@ -1059,12 +1368,19 @@ final class RemoteCommandServer implements Runnable {
     }
 
     private static void respond(OutputStream output, int code, String reason, String body, String type) throws Exception {
+        respond(output, code, reason, body, type, false);
+    }
+
+    private static void respond(OutputStream output, int code, String reason, String body, String type, boolean keepAlive) throws Exception {
         byte[] bytes = body.getBytes("UTF-8");
-        String headers = "HTTP/1.1 " + code + " " + reason + "\r\nContent-Type: " + type
+        byte[] hdr = ("HTTP/1.1 " + code + " " + reason + "\r\nContent-Type: " + type
                 + "\r\nContent-Length: " + bytes.length
-                + "\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n";
-        output.write(headers.getBytes("ISO-8859-1"));
-        output.write(bytes);
+                + "\r\nConnection: " + (keepAlive ? "keep-alive\r\nKeep-Alive: timeout=15, max=40" : "close")
+                + "\r\nCache-Control: no-store\r\n\r\n").getBytes("ISO-8859-1");
+        byte[] packet = new byte[hdr.length + bytes.length];
+        System.arraycopy(hdr, 0, packet, 0, hdr.length);
+        System.arraycopy(bytes, 0, packet, hdr.length, bytes.length);
+        output.write(packet);
         output.flush();
     }
 
@@ -1072,80 +1388,147 @@ final class RemoteCommandServer implements Runnable {
         return "<!doctype html><html><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
                 + "<title>PhilcoOS - Central Remota</title><style>"
-                + "*{box-sizing:border-box}body{margin:0;background:#0b0e15;color:#f5efe3;font:16px/1.4 sans-serif}"
-                + ".wrap{max-width:640px;margin:0 auto;padding:18px 14px 40px}"
-                + "h1{font-size:21px;margin:0 0 4px;color:#e8c878;letter-spacing:.06em}"
-                + "h2{font-size:16px;margin:0 0 10px;color:#e8c878;text-transform:uppercase;letter-spacing:.08em}"
-                + ".sub{color:#9aa7ba;font-size:13px;margin-bottom:16px}"
-                + ".card{background:#171b22;border:1px solid #3b3423;border-radius:16px;padding:16px;margin-bottom:14px}"
-                + ".row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}"
-                + "button,input,select{font:inherit}button{background:#e2c16f;color:#211b12;border:0;border-radius:11px;"
-                + "padding:11px 14px;font-weight:bold;cursor:pointer}button.sec{background:#2b3039;color:#e8c878;"
-                + "border:1px solid #5c5033}button.danger{background:#3a2323;color:#ffb0a5;border:1px solid #7a3b36}"
-                + "input,select{background:#222832;color:#f5efe3;border:1px solid #4a505c;border-radius:10px;padding:10px}"
-                + "input[type=range]{width:100%;height:12px;padding:0;border-radius:999px;-webkit-appearance:none;"
+                + "*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#0b0e15;color:#f5efe3;font:17px/1.45 sans-serif}"
+                + ".wrap{max-width:860px;margin:0 auto;padding:18px 14px 40px}"
+                + "h1{font-size:24px;margin:0 0 4px;color:#e8c878;letter-spacing:.06em}"
+                + ".sub{color:#9aa7ba;font-size:14px;margin-bottom:16px}"
+                + "#menu{position:sticky;top:0;z-index:9;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;"
+                + "background:rgba(11,14,21,.96);border-bottom:2px solid #3b3423;padding:10px 0;margin:0 -14px 18px;padding-left:14px;padding-right:14px}"
+                + "#menu a{display:block;text-align:center;background:#232837;color:#e8c878;border:1px solid #5c5033;"
+                + "border-radius:12px;padding:13px 4px;font-weight:bold;font-size:15px;letter-spacing:.04em;text-decoration:none}"
+                + "#menu a:active{background:#e2c16f;color:#211b12}"
+                + "section{scroll-margin-top:74px;margin-bottom:22px}"
+                + "h2{font-size:20px;margin:0 0 12px;color:#f5efe3;text-transform:uppercase;letter-spacing:.09em;"
+                + "border-left:6px solid #e2c16f;padding-left:12px}"
+                + "h3{font-size:14px;margin:14px 0 8px;color:#e8c878;text-transform:uppercase;letter-spacing:.08em}"
+                + ".card{background:#171b22;border:1px solid #3b3423;border-radius:16px;padding:18px;margin-bottom:14px}"
+                + ".row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}"
+                + "button,input,select{font:inherit}button{background:#e2c16f;color:#211b12;border:0;border-radius:12px;"
+                + "padding:13px 18px;font-weight:bold;font-size:16px;cursor:pointer;min-height:48px}"
+                + "button.sec{background:#2b3039;color:#e8c878;border:1px solid #5c5033}button.danger{background:#3a2323;color:#ffb0a5;border:1px solid #7a3b36}"
+                + "#pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px;margin:4px auto 0}"
+                + "#pad button{min-height:58px;font-size:18px}.padok{background:#2e5339;color:#fff;border:1px solid #4c8a5e;font-size:20px}"
+                + "input,select{background:#222832;color:#f5efe3;border:1px solid #4a505c;border-radius:10px;padding:12px}"
+                + "input[type=range]{width:100%;height:14px;padding:0;border-radius:999px;-webkit-appearance:none;"
                 + "background:#3a4150;background-image:linear-gradient(#e2c16f,#e2c16f);background-repeat:no-repeat;"
                 + "background-size:var(--fill,0%) 100%}"
-                + "input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;"
-                + "background:#e2c16f;border:0}label{display:block;font-size:13px;color:#9aa7ba;margin:8px 0 4px}"
-                + ".hidden{display:none}.pill{display:inline-block;background:#242a34;border-radius:999px;padding:3px 10px;"
-                + "font-size:12px;color:#cbd5e3}.bar{height:8px;background:#242a34;border-radius:8px;overflow:hidden;margin:5px 0 12px}"
-                + ".bar>i{display:block;height:100%;background:#e2c16f}.item{display:flex;gap:8px;align-items:center;"
-                + "padding:9px 4px;border-bottom:1px solid #2a303a}.item:last-child{border:0}.item div{flex:1;min-width:0}"
-                + ".item b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-                + ".item small{color:#9aa7ba;font-size:12px}.play{padding:7px 11px;font-size:13px}"
-                + "#status{font-size:13px;color:#9aa7ba;min-height:20px;margin-top:8px}"
-                + ".warn{color:#e8b26f;font-size:12px;margin-top:10px}.list{max-height:300px;overflow:auto}"
+                + "input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;"
+                + "background:#e2c16f;border:0}label{display:block;font-size:14px;color:#9aa7ba;margin:10px 0 4px}"
+                + ".hidden{display:none}.pill{display:inline-block;background:#242a34;border-radius:999px;padding:4px 12px;"
+                + "font-size:13px;color:#cbd5e3}.bar{height:8px;background:#242a34;border-radius:8px;overflow:hidden;margin:5px 0 12px}"
+                + ".bar>i{display:block;height:100%;background:#e2c16f}.item{display:flex;gap:10px;align-items:center;"
+                + "padding:11px 4px;border-bottom:1px solid #2a303a}.item:last-child{border:0}.item div{flex:1;min-width:0}"
+                + ".item b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+                + ".item small{color:#9aa7ba;font-size:12px}.play{padding:9px 13px;font-size:14px}"
+                + "#status{font-size:14px;color:#9aa7ba;min-height:22px;margin:10px 0}"
+                + ".warn{color:#e8b26f;font-size:13px;margin-top:10px}.list{max-height:320px;overflow:auto}"
                 + "</style></head><body><div class='wrap'>"
                 + "<h1>PHILCOOS / CENTRAL REMOTA</h1><div class='sub'>Controle da TV na rede local</div>"
                 + "<div id='login' class='card'><h2>Conectar</h2>"
                 + "<p>Digite o codigo de 6 digitos mostrado na TV.</p>"
-                + "<input id='pin' inputmode='numeric' maxlength='6' placeholder='Codigo da TV' style='width:100%'>"
-                + "<div id='loginErr' style='color:#ff9a8f;font-size:13px;min-height:18px;margin-top:8px'></div>"
+                + "<input id='pin' inputmode='numeric' maxlength='6' placeholder='Codigo da TV' style='width:100%;font-size:20px'>"
+                + "<div id='loginErr' style='color:#ff9a8f;font-size:14px;min-height:18px;margin-top:8px'></div>"
                 + "<div class='row' style='margin-top:4px'><button onclick='login()'>Conectar</button></div></div>"
                 + "<div id='app' class='hidden'>"
-                + "<div class='card'><div class='row'><h2 style='margin:0;flex:1'>Agora</h2>"
+                + "<nav id='menu'><a href='#sec-controle'>CONTROLE</a><a href='#sec-musicas'>MUSICAS</a>"
+                + "<a href='#sec-arquivos'>ARQUIVOS</a><a href='#sec-speaker'>SPEAKER</a><a href='#sec-energia'>ENERGIA</a></nav>"
+                + "<section id='sec-controle'>"
+                + "<h2>Controle da TV</h2>"
+                + "<div class='card'><div class='row'><span style='font-weight:bold;font-size:18px;flex:1'>Agora</span>"
                 + "<span id='badge' class='pill'>conectado</span></div>"
                 + "<label>Volume da TV <span id='volLabel'></span></label>"
                 + "<input id='vol' type='range' min='0' max='100'>"
-                + "<div class='row' style='margin-top:10px'><button id='mute' class='sec'>Mudo</button>"
+                + "<div class='row' style='margin-top:12px'><button id='mute' class='sec'>Mudo</button>"
                 + "<button class='sec' onclick='playback(\"previous\")'>Anterior</button>"
                 + "<button class='sec' onclick='playback(\"pause\")'>Pausar</button>"
                 + "<button class='sec' onclick='playback(\"resume\")'>Retomar</button>"
                 + "<button class='sec' onclick='playback(\"next\")'>Proxima</button></div>"
-                + "<div class='row' style='margin-top:8px'>"
+                + "<div class='row' style='margin-top:10px'>"
                 + "<button class='sec' onclick='seek(-30000)'>-30s</button>"
                 + "<button class='sec' onclick='seek(-10000)'>-10s</button>"
                 + "<button class='sec' onclick='seek(-5000)'>-5s</button>"
                 + "<button class='sec' onclick='seek(5000)'>+5s</button>"
                 + "<button class='sec' onclick='seek(10000)'>+10s</button>"
                 + "<button class='sec' onclick='seek(30000)'>+30s</button></div>"
-                + "<div id='now' class='sub' style='margin:10px 0 0'></div></div>"
-                + "<div class='card'><h2>Armazenamento</h2><div id='storage'></div></div>"
-                + "<div class='card'><h2>Musicas</h2><div id='tracks' class='list'></div>"
-                + "<div class='row' style='margin-top:10px'><button onclick='playSelected()'>Tocar selecionada</button>"
+                + "<div id='now' class='sub' style='margin:12px 0 0'></div></div>"
+                + "<div class='card'><div class='row'><span style='font-weight:bold;font-size:18px;flex:1'>Navegacao</span>"
+                + "<span class='pill'>D-pad</span></div>"
+                + "<div id='pad'>"
+                + "<span></span><button class='sec' onclick='nav(\"up\")'>&#9650;</button><span></span>"
+                + "<button class='sec' onclick='nav(\"left\")'>&#9664;</button>"
+                + "<button class='padok' onclick='nav(\"ok\")'>OK</button>"
+                + "<button class='sec' onclick='nav(\"right\")'>&#9654;</button>"
+                + "<span></span><button class='sec' onclick='nav(\"down\")'>&#9660;</button><span></span>"
+                + "<span></span><button class='sec' onclick='nav(\"back\")'>Voltar</button><span></span>"
+                + "</div>"
+                + "<div class='sub' style='text-align:center'>Move o foco na TV como as setas do controle.</div></div>"
+                + "</section>"
+                + "<section id='sec-musicas'>"
+                + "<h2>Musicas</h2>"
+                + "<div class='card'><div id='tracks' class='list'></div>"
+                + "<div class='row' style='margin-top:12px'><button onclick='playSelected()'>Tocar selecionada</button>"
                 + "<button class='danger' onclick='deleteSelected(\"tracks\")'>Excluir selecionadas</button></div></div>"
-                + "<div class='card'><h2>Arquivos na TV</h2>"
+                + "<h3>Armazenamento da TV</h3>"
+                + "<div class='card'><div id='storage'></div></div>"
+                + "</section>"
+                + "<section id='sec-arquivos'>"
+                + "<h2>Arquivos na TV</h2>"
+                + "<div class='card'>"
                 + "<label>Enviar varios arquivos do celular</label>"
                 + "<input id='upload' type='file' multiple>"
                 + "<div id='files' class='list' style='margin-top:12px'></div>"
-                + "<div class='row' style='margin-top:10px'><select id='dest'>"
+                + "<div class='row' style='margin-top:12px'><select id='dest'>"
                 + "<option value='music'>Mover para Musica</option><option value='pictures'>Mover para Fotos</option>"
                 + "<option value='movies'>Mover para Videos</option><option value='download'>Mover para Downloads</option>"
                 + "</select><button onclick='moveSelected()'>Mover</button>"
                 + "<button class='danger' onclick='deleteSelected(\"files\")'>Excluir selecionados</button></div></div>"
-                + "<div class='card'><h2>Energia</h2><div class='row'>"
+                + "</section>"
+                + "<section id='sec-speaker'>"
+                + "<h2>Rede de Speakers</h2>"
+                + "<div class='card'><div class='row'><span style='font-weight:bold;font-size:18px;flex:1'>Speaker deste aparelho</span>"
+                + "<span id='spkBadge' class='pill'>desligado</span></div>"
+                + "<div class='sub' style='margin:8px 0 12px'>A musica tocada na TV toca tambem neste aparelho em sincronia pela rede Wi-Fi.</div>"
+                + "<div class='row'><input id='spkName' maxlength='24' placeholder='Nome deste speaker' style='flex:1;min-width:140px'>"
+                + "<button id='spkBtn' onclick='toggleSpeaker()'>Ligar Speaker</button></div>"
+                + "<label>Volume deste aparelho <span id='spkVolLbl'>100%</span></label>"
+                + "<input id='spkVol' type='range' min='0' max='100' value='100'>"
+                + "<label>Atraso manual <span id='spkDelayLbl'>0 ms</span></label>"
+                + "<input id='spkDelay' type='range' min='-3000' max='3000' step='25' value='0'>"
+                + "<div class='row' style='margin-top:10px'>"
+                + "<button class='sec' onclick='nudgeDelay(-500)'>-500</button>"
+                + "<button class='sec' onclick='nudgeDelay(-100)'>-100</button>"
+                + "<button class='sec' onclick='setDelay(0)'>0</button>"
+                + "<button class='sec' onclick='nudgeDelay(100)'>+100</button>"
+                + "<button class='sec' onclick='nudgeDelay(500)'>+500</button></div>"
+                + "<div class='sub' style='margin-top:4px'>Negativo adianta este aparelho; positivo atrasa. Ate ±3 s.</div>"
+                + "<div class='row' style='margin-top:10px'>"
+                + "<button class='sec' id='spkAutoBtn' onclick='toggleAuto()'>Sincronia automatica: ligada</button>"
+                + "<button class='sec' id='spkCalBtn' onclick='calibrateSpeaker()'>Recalibrar</button></div>"
+                + "<div class='sub' style='margin-top:4px'>Automatica: busca o atraso sozinha (seek acima de 300 ms, ajuste fino abaixo disso).</div>"
+                + "<h3>Equalizador deste speaker</h3>"
+                + "<div class='row'><select id='eqPreset' style='flex:1'>"
+                + "<option value='flat'>Plano</option><option value='filmes'>Filmes</option><option value='musica'>Musica</option>"
+                + "<option value='voz'>Voz</option><option value='grave'>Grave</option><option value='agudo'>Agudo</option></select>"
+                + "<button class='sec' onclick='applyEqPreset()'>Aplicar</button></div>"
+                + "<div id='eqBands'></div><div id='eqHint' class='sub' style='margin-top:4px'>Ajuste ao vivo neste aparelho. O EQ da TV continua no painel da TV.</div>"
+                + "<div id='spkPeers' class='sub' style='margin:12px 0 0'></div>"
+                + "<audio id='spkAudio' preload='auto' playsinline style='display:none'></audio></div>"
+                + "</section>"
+                + "<section id='sec-energia'>"
+                + "<h2>Energia</h2>"
+                + "<div class='card'><div class='row'>"
                 + "<button class='sec' onclick='power(\"standby\")'>Standby</button>"
                 + "<button class='sec' onclick='power(\"reboot\")'>Reiniciar</button>"
                 + "<button class='danger' onclick='power(\"shutdown\")'>Desligar</button></div>"
                 + "<div class='warn'>Desligar usa acesso root da TV. Se o firmware recusar, use o botao fisico.</div></div>"
+                + "</section>"
                 + "<div id='status'></div><button class='sec' onclick='logout()'>Sair</button></div></div>"
                 + "<script>"
                 + "var pin=localStorage.getItem('philcoRemotePin')||'';"
                 + "var sess=localStorage.getItem('philcoRemoteSess')||'';var netFails=0;var volBusy=false;"
                 + "function status(m){document.getElementById('status').textContent=m||'';}"
                 + "function loginMsg(m){document.getElementById('loginErr').textContent=m||'';}"
-                + "function showLogin(m){localStorage.removeItem('philcoRemotePin');"
+                + "function showLogin(m){if(typeof stopSpeaker==='function')stopSpeaker(false);localStorage.removeItem('philcoRemotePin');"
                 + "localStorage.removeItem('philcoRemoteSess');pin='';sess='';netFails=0;volBusy=false;"
                 + "document.getElementById('app').classList.add('hidden');"
                 + "document.getElementById('login').classList.remove('hidden');loginMsg(m);}"
@@ -1165,11 +1548,170 @@ final class RemoteCommandServer implements Runnable {
                 + "catch(e){loginMsg('Servidor desligado ou inacessivel. Ative a Central Remota na TV.');return;}"
                 + "pin=v;sess=info.session||'';localStorage.setItem('philcoRemotePin',v);"
                 + "localStorage.setItem('philcoRemoteSess',sess);loginMsg('');start();}"
-                + "function logout(){localStorage.removeItem('philcoRemotePin');"
+                + "function logout(){stopSpeaker(true);localStorage.removeItem('philcoRemotePin');"
                 + "localStorage.removeItem('philcoRemoteSess');pin='';sess='';"
                 + "document.getElementById('pin').value='';document.getElementById('app').classList.add('hidden');"
                 + "document.getElementById('login').classList.remove('hidden');loginMsg('');}"
+                + "var spkId=localStorage.getItem('philcoSpeakerId')||('sp_'+Math.random().toString(36).slice(2,10));"
+                + "localStorage.setItem('philcoSpeakerId',spkId);"
+                + "var defSpkName=/Android/i.test(navigator.userAgent)?'Celular':(/iPhone|iPad/i.test(navigator.userAgent)?'iPhone':'Navegador');"
+                + "var spkNameEl=document.getElementById('spkName');spkNameEl.value=localStorage.getItem('philcoSpeakerName')||defSpkName;"
+                + "spkNameEl.addEventListener('change',function(){localStorage.setItem('philcoSpeakerName',spkNameEl.value.trim()||defSpkName);});"
+                + "var spkAudio=document.getElementById('spkAudio');var spkOn=false;var spkTimer=null;"
+                + "var spkTrack='';var spkTrackGen=-1;var spkSrc='';var spkDrift=0;"
+                + "var spkDelay=parseInt(localStorage.getItem('philcoSpeakerDelay')||'0',10)||0;if(!isFinite(spkDelay))spkDelay=0;spkDelay=Math.max(-3000,Math.min(3000,spkDelay));"
+                + "var spkAuto=true;try{spkAuto=localStorage.getItem('philcoSpkAuto')!=='0';}catch(e){}"
+                + "try{localStorage.removeItem('philcoSpkMode');localStorage.removeItem('philcoSpkGain');}catch(e){}"
+                + "var spkClk={ring:[],samples:[],bestRtt:null,offset:0,init:false,stable:false,stableTicks:0,lastOffset:0};"
+                + "var spkCtl={hist:[],errEwma:0,ewmaInit:false};var spkStallUntil=0;var spkBadgeHold=0;var spkLastPos=-1;var spkSettleUntil=0;var spkFastUntil=0;var spkCtx=null;var spkCalBusy=false;var spkRate=1;"
+                + "var spkVol=parseInt(localStorage.getItem('philcoSpeakerVol')||'100',10);if(isNaN(spkVol))spkVol=100;"
+                + "var spkVolEl=document.getElementById('spkVol');var spkDelEl=document.getElementById('spkDelay');"
+                + "function paintRange(el,pct){el.style.setProperty('--fill',pct+'%');}"
+                + "function applySpkVol(v){spkVol=Math.max(0,Math.min(100,v));spkAudio.volume=spkEq?1:spkVol/100;if(spkEq)spkEq.master.gain.value=spkVol/100;spkVolEl.value=spkVol;"
+                + "paintRange(spkVolEl,spkVol);document.getElementById('spkVolLbl').textContent=spkVol+'%';localStorage.setItem('philcoSpeakerVol',spkVol);}"
+                + "function setDelay(ms){spkDelay=Math.max(-3000,Math.min(3000,ms));spkDelEl.value=spkDelay;"
+                + "paintRange(spkDelEl,Math.round((spkDelay+3000)/60));document.getElementById('spkDelayLbl').textContent=(spkDelay>0?'+':'')+spkDelay+' ms';"
+                + "localStorage.setItem('philcoSpeakerDelay',spkDelay);}"
+                + "function nudgeDelay(d){setDelay(spkDelay+d);retargetAudio();}"
+                + "spkVolEl.addEventListener('input',function(){applySpkVol(+spkVolEl.value);});"
+                + "spkDelEl.addEventListener('input',function(){setDelay(+spkDelEl.value);});"
+                + "spkDelEl.addEventListener('change',function(){retargetAudio();});"
+                + "applySpkVol(spkVol);setDelay(spkDelay);"
+                + "/*PURE-SYNC-BEGIN nucleo testavel em node. Sem DOM/fetch. Seek acima de 300 ms; rate +/-1,2% abaixo disso; sem integrador.*/"
+                + "function spkClamp(v,lo,hi){return v<lo?lo:(v>hi?hi:v);}"
+                + "function spkMedian(a){var b=a.slice().sort(function(x,y){return x-y;});var n=b.length;if(!n)return 0;return n%2?b[(n-1)>>1]:(b[n/2-1]+b[n/2])/2;}"
+                + "function spkQuant10(v){return Math.round(v/10)*10;}"
+                + "function spkBadgeMs(d){if(Math.abs(d)<=25)return 0;return spkQuant10(d);}"
+                + "function spkSyncParams(){return{rttMaxMs:300,ewmaAlpha:0.15,maxRate:0.012,kp:0.012/90,hardSeekMs:300,deadbandMs:20,ringMax:20};}"
+                + "function spkClockUpdate(st,smp,rtt,now,params){"
+                + "if(rtt>params.rttMaxMs)return st;"
+                + "st.ring.push(rtt);if(st.ring.length>params.ringMax)st.ring.shift();"
+                + "st.bestRtt=Math.min.apply(null,st.ring);"
+                + "if(rtt>st.bestRtt*1.5+20)return st;"
+                + "if(st.init&&Math.abs(smp-st.offset)>1500){st.samples=[];st.init=false;}"
+                + "st.samples.push(smp);if(st.samples.length>5)st.samples.shift();"
+                + "var med=spkMedian(st.samples);"
+                + "if(!st.init){st.offset=Math.round(med);st.init=true;}"
+                + "else{var a=params.ewmaAlpha;st.offset=Math.round(st.offset*(1-a)+med*a);}"
+                + "var d=Math.abs(st.offset-st.lastOffset);st.lastOffset=st.offset;"
+                + "st.stableTicks=d<2?st.stableTicks+1:0;st.stable=st.stableTicks>=5;"
+                + "return st;}"
+                + "function targetSecCore(s,nowMs,offsetMs,delayTotalMs){"
+                + "var srvNow=nowMs+offsetMs;"
+                + "var adv=s.status==='PLAYING'?Math.max(0,srvNow-s.snapshotMs):0;"
+                + "var ms=s.positionMs+adv+delayTotalMs;"
+                + "if(ms<0)ms=0;if(s.durationMs>0&&ms>s.durationMs)ms=s.durationMs;"
+                + "return ms/1000;}"
+                + "function spkStep(st,errMs,params,stalled,readyOk){"
+                + "st.hist.push(errMs);if(st.hist.length>3)st.hist.shift();"
+                + "var d=spkMedian(st.hist);"
+                + "if(!st.ewmaInit){st.errEwma=d;st.ewmaInit=true;}else{st.errEwma=st.errEwma+0.5*(d-st.errEwma);}"
+                + "var e=Math.round(st.errEwma);"
+                + "var out={drift:e,action:'none',rate:1};"
+                + "if(stalled||!readyOk||params.auto!==true)return out;"
+                + "var ad=Math.abs(e);"
+                + "if(ad>=params.hardSeekMs){out.action='seek';return out;}"
+                + "if(ad>=params.deadbandMs){out.action='rate';out.rate=1+spkClamp(params.kp*e,-params.maxRate,params.maxRate);}"
+                + "return out;}"
+                + "function spkResetWindow(st){return{hist:[],errEwma:0,ewmaInit:false};}"
+                + "function spkNextPollMs(status,fastUntilMs,nowMs,clkStable){if(status==='PREPARING'||nowMs<fastUntilMs||!clkStable)return 300;if(status==='PLAYING')return 450;return 900;}"
+                + "/*PURE-SYNC-END*/"
+                + "function spkNowMs(){return (typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();}"
+                + "function spkParams(){var p=spkSyncParams();p.auto=spkAuto;return p;}"
+                + "function retargetAudio(){var s=lastSyncPayload;if(!s||!spkSrc||!spkAudio)return;var exp=targetSecFrom(s);try{if(spkAudio.readyState>=1&&Math.abs(spkAudio.currentTime-exp)>0.03){spkAudio.currentTime=exp;spkStallUntil=spkNowMs()+500;}}catch(e){}}"
+                + "function noteSpkStall(){spkStallUntil=spkNowMs()+900;}"
+                + "function toggleAuto(){spkAuto=!spkAuto;try{localStorage.setItem('philcoSpkAuto',spkAuto?'1':'0');}catch(e){}"
+                + "if(!spkAuto){spkAudio.playbackRate=1;spkRate=1;}"
+                + "paintAuto();}"
+                + "function paintAuto(){var b=document.getElementById('spkAutoBtn');if(!b)return;b.textContent='Sincronia automatica: '+(spkAuto?'ligada':'desligada');b.style.background=spkAuto?'#2e5339':'';}"
+                + "paintAuto();"
+                + "var eqFreqs=[60,170,350,1000,3500,10000,16000];"
+                + "var eqFreqNames=['60 Hz','170 Hz','350 Hz','1 kHz','3,5 kHz','10 kHz','16 kHz'];"
+                + "var eqPresets={flat:[0,0,0,0,0,0,0],filmes:[4,3,1,0,2,3,2],musica:[3,2,1,0,2,3,3],voz:[-3,-2,0,3,4,2,0],grave:[6,5,3,1,0,0,-1],agudo:[-2,-1,0,1,3,5,6]};"
+                + "var spkEqGains=[0,0,0,0,0,0,0];try{var eqs=JSON.parse(localStorage.getItem('philcoSpkEq')||'');if(eqs&&eqs.length===7)spkEqGains=eqs.map(function(v){return spkClamp(Math.round(v),-12,12);});}catch(e){}"
+                + "var spkEq=null;var spkEqTried=false;"
+                + "function ensureEq(){if(spkEq||spkEqTried)return spkEq;spkEqTried=true;try{var Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return null;var ctx=spkCtx||new Ctx();spkCtx=ctx;if(ctx.state==='suspended')ctx.resume();var src=ctx.createMediaElementSource(spkAudio);var prev=src;var filters=[];for(var i=0;i<eqFreqs.length;i++){var f=ctx.createBiquadFilter();f.type='peaking';f.frequency.value=eqFreqs[i];f.Q.value=1;f.gain.value=spkEqGains[i];prev.connect(f);prev=f;filters.push(f);}var master=ctx.createGain();master.gain.value=spkVol/100;prev.connect(master);master.connect(ctx.destination);spkAudio.volume=1;spkEq={ctx:ctx,filters:filters,master:master};}catch(err){spkEq=null;spkEqTried=false;var h=document.getElementById('eqHint');if(h)h.textContent='EQ indisponivel neste navegador; o audio continua normal.';}return spkEq;}"
+                + "function paintEq(){var box=document.getElementById('eqBands');if(!box)return;box.innerHTML='';for(var i=0;i<eqFreqs.length;i++){var l=document.createElement('label');l.textContent=eqFreqNames[i]+' ';var v=document.createElement('span');v.id='eqv'+i;v.textContent=spkEqGains[i]+' dB';l.appendChild(v);box.appendChild(l);var r=document.createElement('input');r.type='range';r.min=-12;r.max=12;r.step=1;r.value=spkEqGains[i];r.setAttribute('data-band',i);r.style.setProperty('--fill',Math.round((spkEqGains[i]+12)/24*100)+'%');r.oninput=function(){var v=+this.value;setEqBand(+this.getAttribute('data-band'),v);this.style.setProperty('--fill',Math.round((v+12)/24*100)+'%');};box.appendChild(r);}}"
+                + "function setEqBand(i,v){spkEqGains[i]=spkClamp(Math.round(+v||0),-12,12);var e=ensureEq();if(e)e.filters[i].gain.value=spkEqGains[i];var l=document.getElementById('eqv'+i);if(l)l.textContent=spkEqGains[i]+' dB';try{localStorage.setItem('philcoSpkEq',JSON.stringify(spkEqGains));}catch(e2){}}"
+                + "function applyEqPreset(){var k=document.getElementById('eqPreset').value;var p=eqPresets[k]||eqPresets.flat;for(var i=0;i<7;i++)spkEqGains[i]=p[i];paintEq();var e=ensureEq();if(e)for(var j=0;j<7;j++)e.filters[j].gain.value=spkEqGains[j];try{localStorage.setItem('philcoSpkEq',JSON.stringify(spkEqGains));}catch(e2){}}"
+                + "paintEq();"
+                + "function setSpkBadge(t){document.getElementById('spkBadge').textContent=t;}"
+                + "function renderPeers(s){var a=s.speakers||[];var txt=a.length?('Rede ativa: TV + '+a.map(function(p){return esc(p.name);}).join(' + ')):'Rede: somente TV';document.getElementById('spkPeers').innerHTML=txt;}"
+                + "function targetSecFrom(s){var srvNow=Date.now()+spkClk.offset;var adv=s.status==='PLAYING'?Math.max(0,srvNow-s.snapshotMs):0;"
+                + "var ms=Math.max(0,s.positionMs+adv+spkDelay+spkOutLatencyMs());if(s.durationMs>0)ms=Math.min(s.durationMs,ms);return ms/1000;}"
+                + "function spkOutLatencyMs(){try{var c=spkCtx;if(!c)return 0;var l=(typeof c.outputLatency==='number'&&c.outputLatency>0)?c.outputLatency:(typeof c.baseLatency==='number'?c.baseLatency:0);return Math.max(0,Math.min(400,Math.round(l*1000)));}catch(e){return 0;}}"
+                + "var lastSyncPayload=null;"
+                + "spkAudio.addEventListener('canplay',function(){if(!spkOn||!lastSyncPayload)return;var s=lastSyncPayload;"
+                + "if(s.trackId!==spkTrack)return;var t=targetSecFrom(s);"
+                + "if(Math.abs(spkAudio.currentTime-t)>0.035)try{spkAudio.currentTime=t;}catch(e){}"
+                + "if(s.status==='PLAYING'&&spkAudio.paused){spkAudio.playbackRate=1;spkAudio.play().catch(function(){setSpkBadge('toque para liberar audio');});}});"
+                + "spkAudio.addEventListener('waiting',noteSpkStall);spkAudio.addEventListener('stalled',noteSpkStall);"
+                + "spkAudio.addEventListener('seeking',function(){spkStallUntil=spkNowMs()+500;});spkAudio.addEventListener('seeked',function(){spkStallUntil=spkNowMs()+250;});"
+                + "spkAudio.addEventListener('ended',noteSpkStall);spkAudio.addEventListener('pause',noteSpkStall);"
+                + "async function burstClockSync(n){if(!spkOn||spkCalBusy)return null;spkCalBusy=true;var last=null;"
+                + "try{var nm=encodeURIComponent((spkNameEl.value||'').trim()||defSpkName);"
+                + "for(var i=0;i<(n||4)&&spkOn;i++){var t0=spkNowMs();"
+                + "var s=await req('/api/sync?sid='+encodeURIComponent(spkId)+'&name='+nm+'&drift='+spkDrift);"
+                + "var t1=spkNowMs();var rtt=t1-t0;lastSyncPayload=s;last=s;"
+                + "var smp=s.serverTimeMs-Date.now()+rtt/2;spkClk=spkClockUpdate(spkClk,smp,rtt,Date.now(),spkParams());}"
+                + "}catch(e){if(e&&(e.message==='auth'||e.message==='locked'))stopSpeaker(false);}finally{spkCalBusy=false;}return last;}"
+                + "document.addEventListener('visibilitychange',function(){if(document.hidden){spkStallUntil=spkNowMs()+3.6e6;if(spkTimer){clearTimeout(spkTimer);spkTimer=null;}}"
+                + "else if(spkOn){spkClk={ring:[],samples:[],bestRtt:null,offset:0,init:false,stable:false,stableTicks:0,lastOffset:0};spkCtl=spkResetWindow(spkCtl);spkRate=1;spkFastUntil=spkNowMs()+4000;spkStallUntil=spkNowMs()+400;if(!spkTimer)burstClockSync(4).then(function(){if(spkOn&&!spkTimer)syncTick();});}});"
+                + "window.addEventListener('pagehide',function(){if(spkOn&&pin)try{fetch('/api/sync?sid='+encodeURIComponent(spkId)+'&off=1',{headers:hdr(),keepalive:true});}catch(e){}});"
+                + "async function syncTick(){if(!spkOn)return;var pollMs=950;if(spkCalBusy){spkTimer=setTimeout(syncTick,150);return;}"
+                + "var t0=spkNowMs();"
+                + "try{var nm=encodeURIComponent((spkNameEl.value||'').trim()||defSpkName);"
+                + "var s=await req('/api/sync?sid='+encodeURIComponent(spkId)+'&name='+nm+'&drift='+spkDrift);"
+                + "var t1=spkNowMs();var rtt=t1-t0;lastSyncPayload=s;var smp=s.serverTimeMs-Date.now()+rtt/2;spkClk=spkClockUpdate(spkClk,smp,rtt,Date.now(),spkParams());"
+                + "var trackChanged=(s.trackId!==spkTrack);var genChanged=(typeof s.trackGen==='number'&&spkTrackGen>=0&&s.trackGen!==spkTrackGen);"
+                + "var posJump=(spkLastPos>=0&&!trackChanged&&s.status==='PLAYING'&&Math.abs(s.positionMs-spkLastPos)>4000);"
+                + "spkLastPos=s.positionMs;var nowMs=spkNowMs();"
+                + "renderPeers(s);document.getElementById('now').textContent=s.title?('Tocando: '+s.title+' - '+s.status):('Nenhuma faixa - '+s.status);"
+                + "if(trackChanged){spkTrack=s.trackId;spkTrackGen=(typeof s.trackGen==='number'?s.trackGen:-1);spkSrc=s.streamPath||'';"
+                + "spkCtl=spkResetWindow(spkCtl);spkDrift=0;spkRate=1;spkFastUntil=nowMs+4500;spkSettleUntil=nowMs+900;spkStallUntil=nowMs+700;"
+                + "if(!spkSrc){spkAudio.pause();spkAudio.removeAttribute('src');spkAudio.load();setSpkBadge('aguardando musica');}"
+                + "else{spkAudio.src=spkSrc;spkAudio.load();ensureEq();setSpkBadge(s.status==='PREPARING'?'pre-carregando faixa...':'carregando faixa...');}}"
+                + "else if((genChanged||posJump)&&spkSrc){spkTrackGen=(typeof s.trackGen==='number'?s.trackGen:spkTrackGen);"
+                + "spkCtl=spkResetWindow(spkCtl);spkDrift=0;spkRate=1;spkFastUntil=nowMs+4000;spkSettleUntil=nowMs+900;"
+                + "var jExp=targetSecFrom(s);spkAudio.playbackRate=1;if(spkAudio.readyState>=1)try{spkAudio.currentTime=jExp;}catch(e){}"
+                + "if(s.status==='PLAYING'&&spkAudio.paused&&spkAudio.readyState>=2)spkAudio.play().catch(function(){setSpkBadge('toque para liberar audio');});"
+                + "setSpkBadge('ressincronizando...');}"
+                + "else if(spkSrc&&s.status==='PLAYING'){if(typeof s.trackGen==='number')spkTrackGen=s.trackGen;var exp=targetSecFrom(s);"
+                + "if(spkAudio.paused&&spkAudio.readyState>=2){try{if(Math.abs(spkAudio.currentTime-exp)>0.035)spkAudio.currentTime=exp;}catch(e){}spkAudio.playbackRate=1;spkAudio.play().catch(function(){setSpkBadge('toque para liberar audio');});}"
+                + "else if(!spkAudio.paused){var stalled=nowMs<spkStallUntil||nowMs<spkSettleUntil;var readyOk=spkAudio.readyState>=3&&!document.hidden;"
+                + "if(stalled||!readyOk){spkAudio.playbackRate=1;spkRate=1;if(nowMs-spkBadgeHold>1200){spkBadgeHold=nowMs;setSpkBadge(readyOk?'estabilizando...':'bufferizando...');}}"
+                + "else{var r=spkStep(spkCtl,(exp-spkAudio.currentTime)*1000,spkParams(),false,true);spkDrift=r.drift;"
+                + "if(r.action==='seek'){spkAudio.playbackRate=1;spkRate=1;spkSettleUntil=nowMs+600;spkCtl=spkResetWindow(spkCtl);try{spkAudio.currentTime=exp;}catch(e){}}"
+                + "else{spkRate=r.rate;spkAudio.playbackRate=r.rate;}"
+                + "if(r.action!=='none'||nowMs-spkBadgeHold>3000){spkBadgeHold=nowMs;"
+                + "var dTxt=(r.drift>0?'+':'')+spkBadgeMs(r.drift)+' ms';var rTxt=(spkRate===1?'':' · '+(spkRate>1?'+':'-')+Math.round(Math.abs(spkRate-1)*1000)/10+'%');"
+                + "setSpkBadge('em sincronia ('+dTxt+rTxt+')');}}}}"
+                + "else if(spkSrc){if(typeof s.trackGen==='number')spkTrackGen=s.trackGen;if(!spkAudio.paused){spkAudio.pause();spkAudio.playbackRate=1;spkRate=1;spkCtl=spkResetWindow(spkCtl);}"
+                + "var pExp=targetSecFrom(s);if((s.status==='PAUSED'||s.status==='PREPARING')&&spkAudio.readyState>=1&&Math.abs(spkAudio.currentTime-pExp)>0.05)try{spkAudio.currentTime=pExp;}catch(e){}"
+                + "setSpkBadge(s.status==='PREPARING'?(spkAudio.readyState>=2?'pre-carregado':'pre-carregando...'):(s.status==='PAUSED'?'pausado com a TV':'aguardando play'));}"
+                + "pollMs=spkNextPollMs(s.status,spkFastUntil,nowMs,spkClk.stable);"
+                + "}catch(e){if(e&&(e.message==='auth'||e.message==='locked'))stopSpeaker(false);}"
+                + "if(spkOn&&!document.hidden)spkTimer=setTimeout(syncTick,pollMs);}"
+                + "function startSpeaker(){if(spkOn)return;spkOn=true;spkTrack='';spkTrackGen=-1;spkSrc='';spkDrift=0;spkLastPos=-1;"
+                + "spkClk={ring:[],samples:[],bestRtt:null,offset:0,init:false,stable:false,stableTicks:0,lastOffset:0};"
+                + "spkCtl={hist:[],errEwma:0,ewmaInit:false};spkDrift=0;spkRate=1;paintAuto();"
+                + "spkStallUntil=0;spkBadgeHold=0;spkSettleUntil=0;spkFastUntil=spkNowMs()+5000;"
+                + "document.getElementById('spkBtn').textContent='Desligar Speaker';setSpkBadge('calibrando relogio...');"
+                + "try{var Ctx=window.AudioContext||window.webkitAudioContext;if(Ctx&&!spkCtx)spkCtx=new Ctx();"
+                + "if(spkCtx&&spkCtx.state==='suspended')spkCtx.resume();spkAudio.play().catch(function(){});}catch(e){}"
+                + "burstClockSync(4).then(function(){if(spkOn)syncTick();});}"
+                + "function calibrateSpeaker(){if(!spkOn){startSpeaker();return;}if(spkTimer){clearTimeout(spkTimer);spkTimer=null;}"
+                + "spkClk={ring:[],samples:[],bestRtt:null,offset:0,init:false,stable:false,stableTicks:0,lastOffset:0};"
+                + "spkCtl=spkResetWindow(spkCtl);paintAuto();spkDrift=0;spkRate=1;spkFastUntil=spkNowMs()+5000;spkSettleUntil=spkNowMs()+600;spkStallUntil=0;"
+                + "setSpkBadge('calibrando...');burstClockSync(5).then(function(){if(spkOn)syncTick();});}"
+                + "function stopSpeaker(notify){spkOn=false;spkCalBusy=false;if(spkTimer){clearTimeout(spkTimer);spkTimer=null;}"
+                + "spkAudio.pause();spkAudio.playbackRate=1;spkAudio.removeAttribute('src');spkAudio.load();spkTrack='';spkTrackGen=-1;spkSrc='';"
+                + "document.getElementById('spkBtn').textContent='Ligar Speaker';setSpkBadge('desligado');"
+                + "if(notify&&pin)req('/api/sync?sid='+encodeURIComponent(spkId)+'&off=1').catch(function(){});}"
+                + "function toggleSpeaker(){if(spkOn)stopSpeaker(true);else startSpeaker();}"
+                + "window.addEventListener('beforeunload',function(){if(spkOn&&pin)try{fetch('/api/sync?sid='+encodeURIComponent(spkId)+'&off=1',{headers:hdr(),keepalive:true});}catch(e){}});"
                 + "function post(path,body){return req(path,{method:'POST',body:body});}"
+                + "function nav(a){post('/api/nav','action='+a).catch(function(){});}"
                 + "function bytes(n){n=Number(n)||0;return n>1073741824?(n/1073741824).toFixed(1)+' GB':"
                 + "(n>1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB');}"
                 + "function paintFill(v){document.getElementById('vol').style.setProperty('--fill',v+'%');}"
@@ -1232,7 +1774,7 @@ final class RemoteCommandServer implements Runnable {
                 + "function start(){volBusy=false;document.getElementById('login').classList.add('hidden');"
                 + "document.getElementById('app').classList.remove('hidden');refresh();"
                 + "if(!window.__poll){window.__poll=setInterval(function(){"
-                + "if(!document.hidden)req('/api/status').then(function(s){"
+                + "if(!document.hidden&&!spkOn)req('/api/status').then(function(s){"
                 + "syncVolume(s);document.getElementById('badge').textContent="
                 + "s.uploading?'enviando...':'conectado';}).catch(function(e){var m=e&&e.message;"
                 + "if(m==='auth'||m==='locked')return;"

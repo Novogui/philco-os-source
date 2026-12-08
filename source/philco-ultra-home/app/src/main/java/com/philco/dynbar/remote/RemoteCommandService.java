@@ -23,6 +23,12 @@ public final class RemoteCommandService extends Service {
     public static final String EXTRA_IP = "ip";
     public static final String EXTRA_PORT = "port";
     public static final String EXTRA_UPLOADING = "uploading";
+    public static final String EXTRA_SPEAKERS = "speakers";
+
+    /** [REMOTE-NAV-01] D-pad do navegador: o servidor emite, a Home injeta o
+     *  KeyEvent na própria janela (su é NEGADO ao app — uid 10054, medido 06/12). */
+    public static final String ACTION_NAV = "com.philco.dynbar.remote.NAV";
+    public static final String EXTRA_NAV_KEY = "keycode";
 
     private static volatile RemoteCommandService instance;
 
@@ -44,7 +50,10 @@ public final class RemoteCommandService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        return START_NOT_STICKY;
+        // START_STICKY: com o IR da TV morto, o servidor HTTP e o canal de controle
+        // primario — se o sistema matar o servico, ele volta sozinho (o onCreate
+        // reinicia o servidor independente do intent null do restart).
+        return START_STICKY;
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -87,6 +96,11 @@ public final class RemoteCommandService extends Service {
         return service != null && service.server != null && service.server.isUploading();
     }
 
+    public static int getSpeakerCount() {
+        RemoteCommandService service = instance;
+        return service == null || service.server == null ? 0 : service.server.getSpeakerCount();
+    }
+
     static void publishState() {
         RemoteCommandService service = instance;
         if (service == null) return;
@@ -96,6 +110,7 @@ public final class RemoteCommandService extends Service {
         state.putExtra(EXTRA_IP, service.server == null ? null : service.server.getAddress());
         state.putExtra(EXTRA_PORT, RemoteCommandServer.getPort());
         state.putExtra(EXTRA_UPLOADING, service.server != null && service.server.isUploading());
+        state.putExtra(EXTRA_SPEAKERS, service.server == null ? 0 : service.server.getSpeakerCount());
         service.sendBroadcast(state);
     }
 
