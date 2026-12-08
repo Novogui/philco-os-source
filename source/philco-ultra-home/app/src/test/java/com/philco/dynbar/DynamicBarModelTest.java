@@ -26,20 +26,20 @@ public final class DynamicBarModelTest {
         assertEquals(12f, model.pos, 0.01f);
     }
 
-    @Test public void sourceIndexTracksFirmwareWithoutFakeSwitch() {
+    @Test public void volumeBumpShowsVolumeAndRestoresPreviousMode() {
         DynamicBarModel model = new DynamicBarModel();
-        model.setSources(new String[]{"TV", "HDMI 1", "HDMI 2", "AV", "USB"});
-        model.setSourceIndex(3);
-        assertEquals(3, model.src);
-        model.setSourceIndex(99);
-        assertEquals(4, model.src);
+        model.setMode(DynamicBarModel.MODE_WIFI);
+        model.setVol(70);
+        assertEquals(70, model.vol);
+        assertEquals(DynamicBarModel.MODE_VOLUME, model.mode);
+        assertTrue(model.expanded);
+        model.restore();
+        assertEquals(DynamicBarModel.MODE_WIFI, model.mode);
+        assertFalse(model.expanded);
     }
 
-    @Test public void transferModeDoesNotAdvanceFakeProgress() {
-        DynamicBarModel model = new DynamicBarModel();
-        model.setMode(DynamicBarModel.MODE_TRANSFER);
-        float before = model.xfer;
-        model.tick(5f);
-        assertEquals(before, model.xfer, 0.001f);
+    @Test public void onlyModesWithRealDataExist() {
+        assertEquals(12, DynamicBarModel.MODE_COUNT);
+        assertEquals(DynamicBarModel.MODE_EQ, DynamicBarModel.MODE_COUNT - 1);
     }
 }

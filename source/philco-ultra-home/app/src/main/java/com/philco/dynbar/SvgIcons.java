@@ -12,7 +12,9 @@ import android.graphics.RectF;
 public final class SvgIcons {
     public static final int VOL = 0, MUTE = 1, WIFI = 2, NOWIFI = 3, SUN = 4, NEWS = 5, SRC = 6, GAME = 7,
             XFER = 8, LOCK = 9, OUT = 10, PLAY = 11, PAUSE = 12, PREV = 13, NEXT = 14,
-            HOME = 15, SEARCH = 16, GRID = 17, TVSET = 18, NOTE = 19, GEAR = 20, COUNT = 21;
+            HOME = 15, SEARCH = 16, GRID = 17, TVSET = 18, NOTE = 19, GEAR = 20,
+            CLOUD = 21, CAST = 22, SPEED = 23, EQUALIZER = 24, BRIGHTNESS_HIGH = 25, LINK = 26,
+            GAMEPAD = 27, INPUT = 28, COUNT = 29;
 
     /** stroke = contorno (stroke-width 1.7); fill = preenchimento (icones "f" e o pontinho do Wi-Fi). */
     public static final class Icon {
@@ -68,6 +70,30 @@ public final class SvgIcons {
         parse("M9.5 18V5.5L19 3.5v12M4 18a2.75 2.75 0 105.5 0 2.75 2.75 0 10-5.5 0zM13.5 15.5a2.75 2.75 0 105.5 0 2.75 2.75 0 10-5.5 0z", a[NOTE].stroke);
         a[GEAR].stroke.addCircle(12f, 12f, 3.5f, Path.Direction.CW);
         parse("M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.4 5.4l1.7 1.7M16.9 16.9l1.7 1.7M18.6 5.4l-1.7 1.7M7.1 16.9l-1.7 1.7", a[GEAR].stroke);
+
+        // Novos icones para modos extras
+        a[CLOUD].stroke.addRoundRect(new RectF(4f, 6f, 20f, 18f), 2.5f, 2.5f, Path.Direction.CW);
+        parse("M12 10v4M12 16v.01M12 4v2M12 18v2M5.5 11.5l1.5 1.5M17 11.5l-1.5 1.5M5.5 16.5l1.5-1.5M17 16.5l-1.5-1.5", a[CLOUD].stroke);
+
+        a[CAST].stroke.addRect(new RectF(6f, 14f, 18f, 18f), Path.Direction.CW);
+        parse("M9 14V6M12 14V6M15 14V6", a[CAST].stroke);
+
+        a[SPEED].stroke.addCircle(12f, 12f, 9f, Path.Direction.CW);
+        parse("M12 4v3M12 17v3M4 12h3M17 12h3M6.3 6.3l2.1 2.1M15.6 15.6l2.1 2.1M6.3 17.7l2.1-2.1M15.6 8.4l2.1-2.1", a[SPEED].stroke);
+
+        a[EQUALIZER].stroke.addRect(new RectF(4f, 7f, 8f, 17f), Path.Direction.CW);
+        parse("M10 7h4v10h-4zM14 4h4v13h-4zM18 10h4v7h-4z", a[EQUALIZER].stroke);
+
+        a[BRIGHTNESS_HIGH].stroke.addCircle(12f, 12f, 5f, Path.Direction.CW);
+        parse("M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4", a[BRIGHTNESS_HIGH].stroke);
+
+        parse("M4 12h16M8 8l4-4 4 4M16 8l-4 4", a[LINK].stroke);
+
+        a[GAMEPAD].stroke.addRoundRect(new RectF(2.5f, 7.5f, 21.5f, 17.5f), 5f, 5f, Path.Direction.CW);
+        parse("M7.5 10.5v4M5.5 12.5h4M16 11.2v.1M18.3 13.6v.1", a[GAMEPAD].stroke);
+
+        parse("M4 12h11M11 7l5 5-5 5M15 4h3.5A1.5 1.5 0 0120 5.5v13a1.5 1.5 0 01-1.5 1.5H15", a[INPUT].stroke);
+
         return a;
     }
 

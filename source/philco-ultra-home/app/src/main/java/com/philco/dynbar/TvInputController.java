@@ -23,8 +23,8 @@ public final class TvInputController {
     private static final String PLAYING_SOURCE = "PlayingSource";
     private static final String SOURCE_CHANGE_ACTION = "com.realtek.TVSignalAlarm.SourceChange";
 
-    public static final String[] NAMES = {"TV", "HDMI 1", "HDMI 2", "AV", "USB"};
-    private static final int[] IDS = {27, 18, 17, 5, -1};
+    public static final String[] NAMES = TvInputHelpers.NAMES;
+    private static final int[] IDS = TvInputHelpers.IDS;
 
     private TvInputController() { }
 
@@ -44,14 +44,13 @@ public final class TvInputController {
                 }
             } catch (Throwable ignored) { }
         }
-        for (int i = 0; i < IDS.length; i++) if (IDS[i] == id) return i;
-        return -1;
+        return TvInputHelpers.indexForSourceId(id);
     }
 
     public static boolean switchTo(Context context, int index) {
-        if (index < 0 || index >= IDS.length) return false;
-        int sourceId = IDS[index];
-        if (sourceId < 0) {
+        if (!TvInputHelpers.isValidIndex(index)) return false;
+        int sourceId = TvInputHelpers.sourceIdForIndex(index);
+        if (TvInputHelpers.isUsbIndex(index)) {
             Toast.makeText(context, "USB: abra um app de mídia para acessar o pendrive.",
                     Toast.LENGTH_SHORT).show();
             return false;
@@ -84,8 +83,7 @@ public final class TvInputController {
     }
 
     private static boolean known(int id) {
-        for (int value : IDS) if (value == id) return true;
-        return false;
+        return TvInputHelpers.known(id);
     }
 
     private static void toastFallback(Context context, int index) {
