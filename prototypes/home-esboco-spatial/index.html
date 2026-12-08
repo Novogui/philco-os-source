@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<!--
+PHILCOOS ULTRA 777 — ESBOÇO NAVEGÁVEL DA NOVA HOME (HTML/CSS/JS vanilla · 1 arquivo · zero dependências)
+Especificação: tmp/prompt-home-esboco-sonnet.md · Palco fixo 1280×720 escalado · Remote-first (D-pad)
+
+CONCEITO ESCOLHIDO — (A) SPATIAL CINEMATIC (visionOS + Apple TV), com a trilha de conteúdo do Google TV
+e painéis sob demanda do webOS: a identidade da casa já é vidro escuro + aurora (Dynamic Bar), a profundidade
+por camadas translúcidas dá a sensação de "TV nova" sem blur, o hero cinematográfico com progresso dá
+conteúdo imediato e toda a navegação é geométrica e previsível ao D-pad.
+
+NAVEGAÇÃO PRINCIPAL — sidebar vertical à esquerda (visionOS-style), não tabs superiores: (1) com a pílula no
+topo centro, tabs competiriam com ela e roubariam altura do hero; (2) o rail põe os 7 destinos a um ↑/↓ de
+qualquer linha, com ordem geométrica trivial; (3) rótulos de texto — em vez de ícones pequenos — mantêm
+legibilidade a 3 m em 720p e portam 1:1 para TextViews (desvio consciente de "ícones + label no foco",
+registrado como decisão de fidelidade).
+
+TECLAS: ← ↑ → ↓ navegar · Enter OK · Backspace/Esc Voltar · Q Dynamic Bar · S Painel Rápido · T TV Hub ·
+P Repouso. Mouse (só para testar no desktop): clique foca; clique no elemento focado ativa.
+
+A tabela de fidelidade completa (tokens → 0xAARRGGBB / dp / ms) está no comentário FINAL do arquivo.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>PhilcoOS Ultra 777 — Home · Esboço Spatial</title>
+<style>
+/* ============ TOKENS (:root) ============ */
+:root{
+  --bg0:#070B12; --bg1:#10151D; --bg2:#141C28;
+  --ink-hi:#F5F7FB;
+  --ink-dim:rgba(245,247,251,.72);
+  --ink-faint:rgba(245,247,251,.55);
+  --ink-ghost:rgba(245,247,251,.42);
+  --gold:#E8C97A; --ice:#7FD8E8; --mint:#70DCB2; --rose:#F27A9D;
+  --glass-a:rgba(82,46,68,.91);
+  --glass-b:rgba(38,43,51,.91);
+  --glass-c:rgba(32,60,64,.91);
+  --line:rgba(255,255,255,.11);
+  --sheen:rgba(255,255,255,.14);
+  --aur-rose:rgba(242,122,157,.40);
+  --aur-cyan:rgba(127,216,232,.40);
+  --ring:#DDFFFFFF;
+  --fill:#28FFFFFF;
+  --sh:0 18px 44px rgba(0,0,0,.45);
+  --t-focus:120ms; --t-panel:200ms; --t-bar:220ms; --t-content:200ms; --t-toast:160ms;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --f:"Roboto","Segoe UI","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:#04060B;overflow:hidden;font-family:var(--f);color:var(--ink-hi);-webkit-font-smoothing:antialiased}
+#fit{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#stage{position:relative;width:1280px;height:720px;flex:none;overflow:hidden;transform-origin:center center;user-select:none}
+
+/* ============ FOCO (remoto) ============ */
+.fx{position:relative;cursor:pointer;transition:transform var(--t-focus) var(--ease)}
+.fx::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--fill);opacity:0;transition:opacity var(--t-focus) linear;pointer-events:none;z-index:-1}
+.fx::after{content:"";position:absolute;inset:-4px;border:2px solid var(--ring);border-radius:calc(var(--r,12px) + 4px);box-shadow:0 14px 34px rgba(0,0,0,.5);opacity:0;transition:opacity var(--t-focus) linear;pointer-events:none;z-index:3}
+.fx.focused{transform:scale(1.03);z-index:6}
+.fx.focused::before,.fx.focused::after{opacity:1}
+
+/* ============ PALCO / WALLPAPER ============ */
+#wallpaper{position:absolute;inset:0;z-index:0}
+#wallpaper::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 52%,rgba(0,0,0,.34) 100%)}
+.wp-0{background:
+  linear-gradient(115deg,rgba(242,122,157,.10) 0%,rgba(242,122,157,0) 34%),
+  linear-gradient(245deg,rgba(127,216,232,.12) 0%,rgba(127,216,232,0) 42%),
+  linear-gradient(180deg,#141C28 0%,#0A0F18 58%,#070B12 100%)}
+.wp-1{background:
+  linear-gradient(115deg,rgba(232,201,122,.10) 0%,rgba(232,201,122,0) 38%),
+  linear-gradient(220deg,rgba(127,216,232,.07) 0%,rgba(127,216,232,0) 40%),
+  linear-gradient(180deg,#16151D 0%,#0D0C13 60%,#08070C 100%)}
+.wp-2{background:
+  linear-gradient(135deg,rgba(127,216,232,.14) 0%,rgba(127,216,232,0) 46%),
+  linear-gradient(180deg,#101A26 0%,#0A111B 58%,#060A11 100%)}
+
+/* ============ ESTADOS ============ */
+.state{position:absolute;inset:0;z-index:10;opacity:0;visibility:hidden;transform:scale(.985);
+  transition:opacity var(--t-content) var(--ease),transform var(--t-content) var(--ease),visibility 0s linear var(--t-content)}
+.state.active{opacity:1;visibility:visible;transform:none;transition:opacity var(--t-content) var(--ease),transform var(--t-content) var(--ease),visibility 0s}
+#s-standby{z-index:30;background:rgba(3,5,9,.58);display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+/* ============ SCRIM / PAINÉIS / TOAST / HINT / DIM ============ */
+#scrim{position:absolute;inset:0;z-index:40;background:rgba(4,6,10,.42);opacity:0;visibility:hidden;
+  transition:opacity var(--t-panel) var(--ease),visibility 0s linear var(--t-panel)}
+.panel-open #scrim{opacity:1;visibility:visible;transition:opacity var(--t-panel) var(--ease),visibility 0s}
+.ovl{border-radius:14px;border:1px solid #24FFFFFF;box-shadow:var(--sh);
+  background:linear-gradient(165deg,var(--glass-a) 0%,var(--glass-b) 52%,var(--glass-c) 100%);
+  opacity:0;visibility:hidden;transform:translateY(-10px) scale(.97);z-index:50;
+  transition:opacity var(--t-bar) var(--ease),transform var(--t-bar) var(--ease),visibility 0s linear var(--t-bar)}
+.bar-open #dynpanel,.qs-open #qs{opacity:1;visibility:visible;transform:none;transition:opacity var(--t-bar) var(--ease),transform var(--t-bar) var(--ease),visibility 0s}
+.ovl::before{content:"";position:absolute;left:10%;right:10%;top:0;height:1px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.25),rgba(255,255,255,0))}
+.ovl-hint{position:absolute;top:14px;right:16px;font-size:11px;letter-spacing:.06em;color:var(--ink-ghost)}
+#toast{position:absolute;left:50%;bottom:52px;z-index:60;transform:translate(-50%,8px);
+  background:rgba(10,14,22,.94);border:1px solid rgba(255,255,255,.16);color:var(--ink-hi);
+  font-size:13px;padding:10px 18px;border-radius:999px;opacity:0;pointer-events:none;
+  transition:opacity var(--t-toast) var(--ease),transform var(--t-toast) var(--ease)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#hint{position:absolute;left:0;right:0;bottom:8px;z-index:45;text-align:center;font-size:11px;letter-spacing:.05em;color:var(--ink-ghost)}
+#dim{position:absolute;inset:0;z-index:70;background:#000;opacity:0;pointer-events:none;transition:opacity var(--t-panel) linear}
+
+/* ============ DYNAMIC BAR (pílula) ============ */
+#pillbox{position:absolute;top:14px;left:0;right:0;z-index:20;display:flex;justify-content:center}
+#pill{padding:1px;border-radius:999px;background:linear-gradient(90deg,var(--aur-rose),var(--aur-cyan))}
+#pill-in{height:42px;border-radius:999px;background:linear-gradient(180deg,#F210151D,#F50A0E16);
+  display:flex;align-items:center;gap:12px;padding:0 18px}
+#p-time{font-size:14px;font-weight:500;color:var(--ink-hi);font-variant-numeric:tabular-nums}
+#p-date{font-size:12px;color:var(--ink-dim)}
+.psep{width:1px;height:14px;background:var(--sheen);border-radius:1px}
+.pnet{display:flex;align-items:center;gap:6px}
+#p-ssid,#p-audio{font-size:12px;color:var(--ink-dim)}
+#p-audio.mute{color:var(--gold)}
+#p-dot{width:6px;height:6px;border-radius:50%;background:var(--gold)}
+.chipgame{font-size:9px;font-weight:500;letter-spacing:.12em;color:#0B0F16;background:var(--gold);padding:2px 6px;border-radius:4px}
+.wbars{display:inline-flex;align-items:flex-end;gap:2px;height:11px}
+.wbars i{width:3px;background:var(--ice);border-radius:1px}
+.wbars i:nth-child(1){height:4px}
+.wbars i:nth-child(2){height:7px}
+.wbars i:nth-child(3){height:11px}
+.wbars.off i{background:rgba(245,247,251,.22)}
+
+/* ============ RAIL (sidebar) ============ */
+#rail{position:absolute;left:40px;top:96px;width:140px;display:flex;flex-direction:column;gap:4px}
+.rail-it{height:42px;border-radius:10px;display:flex;align-items:center;padding:0 12px;font-size:13.5px;color:var(--ink-dim);border:1px solid transparent}
+.rail-it i{width:3px;height:16px;border-radius:2px;background:rgba(232,201,122,0);margin-right:12px;transition:background-color var(--t-focus) linear}
+.rail-it.focused{color:var(--ink-hi)}
+.rail-it.focused i{background:var(--gold)}
+#sysline{position:absolute;left:40px;bottom:30px;font-size:10.5px;line-height:1.6;color:var(--ink-ghost)}
+
+/* ============ HERO ============ */
+#hero{position:absolute;left:196px;top:92px;right:40px;height:300px;border-radius:14px;overflow:hidden;
+  border:1px solid var(--line);display:flex;align-items:center;gap:30px;padding:0 34px;
+  background:
+    linear-gradient(115deg,rgba(242,122,157,.16) 0%,rgba(242,122,157,0) 38%),
+    linear-gradient(255deg,rgba(127,216,232,.18) 0%,rgba(127,216,232,0) 44%),
+    linear-gradient(180deg,rgba(20,28,40,.92) 0%,rgba(10,14,22,.94) 100%)}
+.h-in{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
+.h-in::before{content:"";position:absolute;left:8%;right:8%;top:0;height:1px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.30),rgba(255,255,255,0))}
+.h-in::after{content:"";position:absolute;right:-70px;top:-50px;width:340px;height:340px;border-radius:50%;
+  background:rgba(242,122,157,.05);
+  box-shadow:0 0 0 70px rgba(242,122,157,.04),0 0 0 150px rgba(127,216,232,.03),0 0 0 240px rgba(232,201,122,.02)}
+.h-copy{flex:1;min-width:0}
+.eyebrow{font-size:11.5px;font-weight:500;letter-spacing:.14em;color:var(--gold)}
+#hero h1{font-size:34px;font-weight:300;letter-spacing:.01em;margin:10px 0 8px}
+.h-meta{font-size:13px;color:var(--ink-dim)}
+.prog{width:320px;height:4px;margin-top:16px;border-radius:999px;background:rgba(255,255,255,.13)}
+.prog i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--rose),var(--ice))}
+.prog.gold i{background:linear-gradient(90deg,#E8C97A,#F27A9D)}
+.poster{flex:none;position:relative;width:170px;height:240px;border-radius:12px;border:1px solid rgba(255,255,255,.12);
+  display:flex;align-items:center;justify-content:center;
+  background:
+    linear-gradient(160deg,rgba(242,122,157,.30) 0%,rgba(242,122,157,0) 46%),
+    linear-gradient(340deg,rgba(127,216,232,.24) 0%,rgba(127,216,232,0) 50%),
+    linear-gradient(180deg,#1B2534 0%,#0D1420 100%)}
+.poster b{font-size:64px;font-weight:300;color:rgba(245,247,251,.85)}
+.pq{position:absolute;right:10px;bottom:10px;font-size:10px;letter-spacing:.08em;color:var(--ink-dim);
+  background:rgba(0,0,0,.38);border:1px solid rgba(255,255,255,.14);padding:2px 7px;border-radius:5px}
+.h-weather{position:absolute;top:16px;right:214px;font-size:11.5px;color:var(--ink-dim);
+  background:rgba(10,14,22,.55);border:1px solid rgba(255,255,255,.10);padding:6px 12px;border-radius:999px}
+
+/* ============ CONTINUAR (linha contextual) ============ */
+#controw{position:absolute;left:196px;top:408px;right:40px;height:130px;display:flex;gap:12px}
+.ccard{background:rgba(255,255,255,.086);border:1px solid var(--line);
+  padding:14px 18px;display:flex;flex-direction:column;justify-content:center;gap:5px}
+.ccard.wide{width:424px}
+.ccard.slim{width:298px}
+.cc-title{font-size:16px;font-weight:500;color:var(--ink-hi)}
+.cc-sub{font-size:11.5px;color:var(--ink-faint)}
+.ccard .prog{width:200px;margin-top:6px}
+
+/* ============ DOCK ============ */
+#dockwrap{position:absolute;left:196px;top:556px}
+.dcaps{position:relative;height:16px;margin-bottom:6px;font-size:11px;letter-spacing:.08em;color:var(--ink-faint)}
+.dcaps span{position:absolute;top:0}
+#dock{display:flex;gap:12px}
+.dock-it{width:118px;height:104px;border-radius:12px;background:rgba(255,255,255,.086);border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.dock-mono{width:54px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+  font-size:22px;font-weight:500;color:#FFFFFF}
+.mono-plus{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.16);color:var(--ink-dim);font-weight:300;font-size:26px}
+.dock-name{font-size:11.5px;color:var(--ink-dim)}
+
+/* ============ DYNAMIC BAR EXPANDIDA ============ */
+#dynpanel{position:absolute;top:66px;left:280px;width:720px;height:252px;padding:20px 24px;display:flex;gap:24px}
+.dp-left{width:330px;display:flex;flex-direction:column}
+.dp-left .eyebrow{margin-bottom:8px}
+.dp-title{font-size:22px;font-weight:300;color:var(--ink-hi);margin-bottom:4px}
+.dp-artist{font-size:12.5px;color:var(--ink-dim);margin-bottom:10px}
+.dp-times{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-faint);margin:6px 0 12px}
+.transport{display:flex;gap:10px;align-items:center}
+.tbtn{width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,.086);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center}
+.tbtn.big{width:58px;height:58px;border-radius:14px}
+.ic{display:inline-flex;align-items:center;justify-content:center}
+.ic-play{width:0;height:0;border-left:15px solid var(--ink-hi);border-top:10px solid transparent;border-bottom:10px solid transparent;margin-left:4px}
+.ic-pause{gap:4px;display:none}
+.ic-pause i{width:5px;height:18px;background:var(--ink-hi);border-radius:1px}
+#btn-play .ic-pause{display:none}
+#btn-play.playing .ic-play{display:none}
+#btn-play.playing .ic-pause{display:inline-flex}
+.ic-prev b,.ic-next b{width:0;height:0;border-top:8px solid transparent;border-bottom:8px solid transparent}
+.ic-prev b{border-right:10px solid var(--ink-hi)}
+.ic-next b{border-left:10px solid var(--ink-hi)}
+.ic-prev i,.ic-next i{width:3px;height:16px;background:var(--ink-hi);border-radius:1px}
+.ic-prev i{margin-left:3px}
+.ic-next i{margin-right:3px}
+.dp-right{flex:1;display:flex;flex-direction:column;gap:6px}
+.dp-row{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;
+  background:rgba(255,255,255,.05);border-radius:10px;font-size:12px}
+.dpl{color:var(--ink-faint)}
+.dpv{color:var(--ink-dim);max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dpv.dim{color:var(--ink-faint)}
+.dpvol{display:flex;align-items:center;gap:8px}
+.dpvol .slider{width:110px}
+
+/* ============ PAINEL RÁPIDO ============ */
+#qs{position:absolute;top:78px;right:40px;width:392px;padding:18px}
+.qs-head{display:flex;justify-content:space-between;align-items:center;margin:2px 4px 12px}
+.qs-title{font-size:16px;font-weight:500;color:var(--ink-hi)}
+.qs-head .ovl-hint{position:static}
+.qsrow{min-height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;
+  border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);margin-bottom:8px}
+.ql{font-size:13.5px;color:var(--ink-hi)}
+.qctl{display:flex;align-items:center;gap:10px}
+.qv{font-size:12px;color:var(--ink-dim);min-width:26px;text-align:right;font-variant-numeric:tabular-nums}
+.qsub{font-size:12px;color:var(--ink-dim);max-width:210px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slider{width:150px;height:6px;border-radius:999px;background:rgba(255,255,255,.13);overflow:hidden}
+.slider i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--ice),var(--mint))}
+.sw{width:44px;height:24px;border-radius:999px;background:rgba(255,255,255,.13);border:1px solid var(--line);position:relative;transition:background-color var(--t-focus) linear}
+.sw i{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#F5F7FB;transition:transform var(--t-focus) var(--ease)}
+.sw.on{background:rgba(112,220,178,.38)}
+.sw.on i{transform:translateX(20px)}
+.wallrow{gap:8px}
+.swall{width:56px;height:32px;border-radius:8px;border:1px solid rgba(255,255,255,.18);position:relative}
+.swall i{position:absolute;right:4px;bottom:4px;width:6px;height:6px;border-radius:50%;background:var(--gold);opacity:0;transition:opacity var(--t-focus) linear}
+.swall.on i{opacity:1}
+.swall.wp0{background:linear-gradient(135deg,rgba(242,122,157,.5) 0%,rgba(20,28,40,.2) 45%,#0A0F18 100%)}
+.swall.wp1{background:linear-gradient(135deg,rgba(232,201,122,.5) 0%,rgba(22,21,29,.2) 45%,#08070C 100%)}
+.swall.wp2{background:linear-gradient(135deg,rgba(127,216,232,.55) 0%,rgba(16,26,38,.2) 45%,#060A11 100%)}
+
+/* ============ APPS ============ */
+.ptitle{position:absolute;left:196px;top:56px;font-size:30px;font-weight:300;letter-spacing:.01em}
+.backhint{position:absolute;right:40px;top:70px;font-size:11px;letter-spacing:.06em;color:var(--ink-ghost)}
+#apptabs{position:absolute;left:196px;top:118px;display:flex;gap:10px}
+.tab{height:38px;padding:0 22px;border-radius:999px;background:rgba(255,255,255,.086);border:1px solid var(--line);
+  display:flex;align-items:center;font-size:13px;color:var(--ink-dim)}
+.tab.on{background:rgba(232,201,122,.13);border-color:rgba(232,201,122,.45);color:var(--gold)}
+#appgrid{position:absolute;left:196px;right:40px;top:186px;display:flex;gap:20px;flex-wrap:wrap;align-content:flex-start}
+.acard{width:176px;height:196px;border-radius:14px;background:rgba(255,255,255,.086);border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.a-mono{width:84px;height:84px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:500;color:#FFFFFF}
+.a-name{font-size:14px;color:var(--ink-hi)}
+.a-sub{font-size:11px;color:var(--ink-faint);margin-top:-6px}
+
+/* ============ TV HUB ============ */
+#inputs{position:absolute;left:196px;top:118px;display:flex;gap:12px}
+.incard{width:196px;height:200px;border-radius:14px;background:rgba(255,255,255,.086);border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.in-mono{width:86px;height:60px;border-radius:12px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.10);
+  display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:500;letter-spacing:.08em;color:var(--ink-hi)}
+.in-name{font-size:14px;color:var(--ink-hi)}
+.in-st{font-size:11px;color:var(--ink-faint)}
+.in-st.ok{color:var(--mint)}
+#tvgrid{position:absolute;left:196px;right:40px;top:346px;display:flex;gap:16px}
+.tvsliders{width:560px;display:flex;flex-direction:column;gap:10px}
+.tvsliders .qsrow{margin-bottom:0;width:100%}
+.tvdevices{flex:1;border-radius:14px;background:rgba(255,255,255,.086);border:1px solid var(--line);padding:16px 18px}
+.empty{font-size:12.5px;color:var(--ink-faint);line-height:1.7;margin-top:10px}
+
+/* ============ BUSCAR ============ */
+#sfield{position:absolute;left:196px;top:60px;width:680px;height:54px;border-radius:999px;
+  background:rgba(255,255,255,.086);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 22px}
+#sq{font-size:15px;color:var(--ink-hi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
+#sq.ph{color:var(--ink-ghost)}
+.caret{flex:none;width:2px;height:22px;background:rgba(245,247,251,.8);border-radius:1px}
+.fsp{flex:1}
+#deadbadge{flex:none;min-width:26px;height:26px;border-radius:8px;display:none;align-items:center;justify-content:center;
+  font-size:14px;color:var(--gold);background:rgba(232,201,122,.18);border:1px solid rgba(232,201,122,.5)}
+#deadbadge.on{display:inline-flex}
+#kbd{position:absolute;left:196px;top:140px;width:680px}
+.krow{display:flex;gap:8px;margin-bottom:8px;justify-content:center}
+.key{width:52px;height:46px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--ink-dim)}
+.key.wide{width:110px;font-size:11px;letter-spacing:.1em}
+.key.space{flex:1;font-size:11px;letter-spacing:.14em}
+.key.dead{color:var(--gold);border-color:rgba(232,201,122,.42);background:rgba(232,201,122,.08)}
+.key.pend{background:rgba(232,201,122,.32);color:#0B0F16;border-color:rgba(232,201,122,.6)}
+.kbhint{position:absolute;left:196px;top:364px;font-size:11px;color:var(--ink-ghost)}
+#sresults{position:absolute;left:912px;right:40px;top:60px;bottom:56px;border-radius:14px;
+  background:rgba(255,255,255,.086);border:1px solid var(--line);padding:16px;overflow:hidden}
+.res-head{font-size:11px;letter-spacing:.12em;color:var(--ink-faint);margin-bottom:10px}
+.res{height:54px;margin-bottom:6px;border-radius:10px;background:rgba(255,255,255,.04);display:flex;align-items:center;gap:12px;padding:0 12px}
+.tag{flex:none;font-size:9.5px;letter-spacing:.08em;padding:3px 8px;border-radius:999px}
+.tag.app{background:rgba(112,220,178,.14);color:var(--mint)}
+.tag.video{background:rgba(127,216,232,.14);color:var(--ice)}
+.tag.music{background:rgba(232,201,122,.16);color:var(--gold)}
+.tag.set{background:rgba(242,122,157,.14);color:var(--rose)}
+.tag.input{background:rgba(255,255,255,.10);color:var(--ink-dim)}
+.rc{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rt{font-size:13px;color:var(--ink-hi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd{font-size:10.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chiprow{display:flex;gap:8px;flex-wrap:wrap}
+.chip{height:34px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line);
+  display:inline-flex;align-items:center;font-size:12.5px;color:var(--ink-dim)}
+.sempty{font-size:12.5px;color:var(--ink-faint);line-height:1.7;padding:6px 2px}
+
+/* ============ STANDBY ============ */
+#sb-clock{font-size:104px;font-weight:300;line-height:1;letter-spacing:.02em;color:rgba(245,247,251,.93);font-variant-numeric:tabular-nums}
+#sb-date{font-size:17px;color:var(--ink-dim);margin-top:16px}
+#sb-weather{font-size:13px;color:var(--ink-faint);margin-top:10px}
+#sb-music{margin-top:28px;padding:10px 22px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line);font-size:13px;color:var(--ink-dim)}
+#sb-music b{color:var(--gold);font-weight:500}
+#sb-wake{position:absolute;bottom:44px;left:0;right:0;margin:0 auto;width:max-content;padding:11px 26px;
+  border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line);
+  font-size:12.5px;letter-spacing:.1em;color:var(--ink-dim)}
+</style>
+</head>
+<body>
+<div id="fit">
+<div id="stage">
+  <div id="wallpaper" class="wp-0"></div>
+
+  <!-- ================= ESTADO 1 · HOME ================= -->
+  <section class="state active" data-view="home" id="s-home">
+    <div id="pillbox">
+      <div class="fx" id="pill" data-dom="home" data-act="panel" data-arg="dynbar" style="--r:999px">
+        <div id="pill-in">
+          <span id="p-time">--:--</span><span class="psep"></span>
+          <span id="p-date">—</span><span class="psep"></span>
+          <span class="pnet"><span class="wbars" id="p-wifi"><i></i><i></i><i></i></span><span id="p-ssid">PHILCO-777</span></span>
+          <span class="psep"></span>
+          <span id="p-audio">♪ 42</span>
+          <span id="p-game" class="chipgame" hidden>GAME</span>
+          <span id="p-dot"></span>
+        </div>
+      </div>
+    </div>
+
+    <nav id="rail">
+      <div class="fx rail-it" data-dom="home" data-act="home" data-wg="rail" style="--r:10px"><i></i>Início</div>
+      <div class="fx rail-it" data-dom="home" data-act="state" data-arg="search" data-wg="rail" style="--r:10px"><i></i>Buscar</div>
+      <div class="fx rail-it" data-dom="home" data-act="apps-tab" data-arg="fav" data-wg="rail" style="--r:10px"><i></i>Apps</div>
+      <div class="fx rail-it" data-dom="home" data-act="state" data-arg="tv" data-wg="rail" style="--r:10px"><i></i>TV</div>
+      <div class="fx rail-it" data-dom="home" data-act="panel" data-arg="dynbar" data-wg="rail" style="--r:10px"><i></i>Música</div>
+      <div class="fx rail-it" data-dom="home" data-act="apps-tab" data-arg="all" data-wg="rail" style="--r:10px"><i></i>Biblioteca</div>
+      <div class="fx rail-it" data-dom="home" data-act="panel" data-arg="qs" data-wg="rail" style="--r:10px"><i></i>Ajustes</div>
+    </nav>
+    <div id="sysline">PH42F10 · Android 4.4 · 512 MB<br>Remota HTTP · :8766</div>
+
+    <div class="fx" id="hero" data-dom="home" data-act="hero" style="--r:14px">
+      <div class="h-in"></div>
+      <div class="h-copy">
+        <div class="eyebrow">Continuar assistindo · SmartTube</div>
+        <h1>Estações do Ano</h1>
+        <div class="h-meta">Documentário · 42 min · restam 16 min · OK retoma</div>
+        <div class="prog"><i style="width:62%"></i></div>
+      </div>
+      <div class="poster"><b>E</b><span class="pq">HD</span></div>
+      <div class="h-weather" id="hero-weather">Curitiba · 21° · Parc. nublado</div>
+    </div>
+
+    <div id="controw">
+      <div class="fx ccard wide" data-dom="home" data-act="panel" data-arg="dynbar" style="--r:12px">
+        <div class="eyebrow">Continuar tocando</div>
+        <div class="cc-title">Northern Lights</div>
+        <div class="cc-sub" id="cc-music-sub">Aurora Fields · Player local · 1:24/3:56</div>
+        <div class="prog gold"><i style="width:36%"></i></div>
+      </div>
+      <div class="fx ccard slim" data-dom="home" data-act="panel" data-arg="qs" style="--r:12px">
+        <div class="eyebrow">Atalho</div>
+        <div class="cc-title">Painel rápido</div>
+        <div class="cc-sub">Volume, brilho, Wi-Fi · tecla S</div>
+      </div>
+      <div class="fx ccard slim" data-dom="home" data-act="state" data-arg="tv" style="--r:12px">
+        <div class="eyebrow">Atalho</div>
+        <div class="cc-title">TV &amp; Entradas</div>
+        <div class="cc-sub">TV, HDMI, AV, USB · tecla T</div>
+      </div>
+    </div>
+
+    <div id="dockwrap">
+      <div class="dcaps"><span style="left:0">Favoritos</span><span style="left:260px">Recentes</span></div>
+      <div id="dock">
+        <div class="fx dock-it" data-dom="home" data-act="app" data-arg="Definições" data-wg="dock" style="--r:12px"><span class="dock-mono" style="background:#3E8E52">D</span><span class="dock-name">Definições</span></div>
+        <div class="fx dock-it" data-dom="home" data-act="app" data-arg="YouTube" data-wg="dock" style="--r:12px"><span class="dock-mono" style="background:#E62117">▶</span><span class="dock-name">YouTube</span></div>
+        <div class="fx dock-it" data-dom="home" data-act="app" data-arg="SmartTube" data-wg="dock" style="--r:12px"><span class="dock-mono" style="background:#CC2F27">S</span><span class="dock-name">SmartTube</span></div>
+        <div class="fx dock-it" data-dom="home" data-act="app" data-arg="Navegador" data-wg="dock" style="--r:12px"><span class="dock-mono" style="background:#3B7BD8">N</span><span class="dock-name">Navegador</span></div>
+        <div class="fx dock-it" data-dom="home" data-act="app" data-arg="Música (MusicActivity)" data-wg="dock" style="--r:12px"><span class="dock-mono" style="background:#8A6A2F">♪</span><span class="dock-name">Música</span></div>
+        <div class="fx dock-it" data-dom="home" data-act="apps-tab" data-arg="all" data-wg="dock" style="--r:12px"><span class="dock-mono mono-plus">+</span><span class="dock-name">Ver todos</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ESTADO 2 · DYNAMIC BAR EXPANDIDA ================= -->
+  <div id="scrim"></div>
+
+  <div id="dynpanel" class="ovl">
+    <div class="dp-left">
+      <div class="eyebrow" id="dp-state">Tocando agora</div>
+      <div class="dp-title">Northern Lights</div>
+      <div class="dp-artist">Aurora Fields · Player local</div>
+      <div class="prog gold" style="width:300px;margin-top:0"><i id="dp-prog" style="width:36%"></i></div>
+      <div class="dp-times" style="width:300px"><span>1:24</span><span>3:56</span></div>
+      <div class="transport">
+        <div class="fx tbtn" data-dom="dynbar" data-act="music-prev" data-wg="transport" style="--r:12px"><span class="ic ic-prev"><b></b><i></i></span></div>
+        <div class="fx tbtn big" id="btn-play" data-dom="dynbar" data-act="music-toggle" data-wg="transport" style="--r:14px"><span class="ic ic-play"></span><span class="ic ic-pause"><i></i><i></i></span></div>
+        <div class="fx tbtn" data-dom="dynbar" data-act="music-next" data-wg="transport" style="--r:12px"><span class="ic ic-next"><i></i><b></b></span></div>
+      </div>
+    </div>
+    <div class="dp-right">
+      <div class="dp-row"><span class="dpl">Wi-Fi</span><span class="dpv" id="dp-wifi">PHILCO-777 · sinal ótimo</span></div>
+      <div class="dp-row"><span class="dpl">Saída de áudio</span><span class="dpv" id="dp-audio">Alto-falantes da TV</span></div>
+      <div class="fx dp-row" data-dom="dynbar" data-act="vol" data-slider="vol" style="--r:10px"><span class="dpl">Volume</span><span class="dpv dpvol"><span class="slider"><i id="dp-volbar" style="width:42%"></i></span><span id="dp-volval">42</span></span></div>
+      <div class="dp-row"><span class="dpl">Transferências</span><span class="dpv dim">Nenhuma em andamento</span></div>
+      <div class="dp-row"><span class="dpl">Alertas</span><span class="dpv">1 · Armazenamento 78%</span></div>
+      <div class="dp-row"><span class="dpl">Notícias locais</span><span class="dpv dim">3 não lidas</span></div>
+    </div>
+    <div class="ovl-hint">Q · Fechar</div>
+  </div>
+
+  <!-- ================= ESTADO 3 · QUICK SETTINGS ================= -->
+  <div id="qs" class="ovl">
+    <div class="qs-head"><span class="qs-title">Painel rápido</span><span class="ovl-hint">S · Fechar</span></div>
+    <div class="fx qsrow" id="qs-vol" data-dom="qs" data-act="vol" data-slider="vol" style="--r:12px">
+      <span class="ql">Volume</span>
+      <span class="qctl"><span class="slider"><i id="qs-volbar" style="width:42%"></i></span><span class="qv" id="qs-volval">42</span></span>
+    </div>
+    <div class="fx qsrow" id="qs-bri" data-dom="qs" data-act="bright" data-slider="bright" style="--r:12px">
+      <span class="ql">Brilho</span>
+      <span class="qctl"><span class="slider"><i id="qs-bribar" style="width:100%"></i></span><span class="qv" id="qs-brival">100</span></span>
+    </div>
+    <div class="fx qsrow" id="qs-wifi" data-dom="qs" data-act="wifi" style="--r:12px">
+      <span class="ql">Wi-Fi</span>
+      <span class="qctl"><span class="qsub" id="qs-wifival">PHILCO-777</span><span class="sw on" id="qs-wifisw"><i></i></span></span>
+    </div>
+    <div class="fx qsrow" data-dom="qs" data-act="audio" style="--r:12px">
+      <span class="ql">Saída de áudio</span><span class="qctl qsub" id="qs-audioval">Alto-falantes da TV</span>
+    </div>
+    <div class="fx qsrow" data-dom="qs" data-act="input" style="--r:12px">
+      <span class="ql">Entrada de vídeo</span><span class="qctl qsub" id="qs-inputval">TV →</span>
+    </div>
+    <div class="fx qsrow" id="qs-game" data-dom="qs" data-act="gaming" style="--r:12px">
+      <span class="ql">Modo gaming</span><span class="qctl"><span class="sw" id="qs-gamesw"><i></i></span></span>
+    </div>
+    <div class="qsrow" id="qs-wallrow">
+      <span class="ql">Papel de parede</span>
+      <span class="qctl wallrow">
+        <span class="fx swall wp0 on" data-dom="qs" data-act="wall" data-arg="0" data-wg="walls" style="--r:8px"><i></i></span>
+        <span class="fx swall wp1" data-dom="qs" data-act="wall" data-arg="1" data-wg="walls" style="--r:8px"><i></i></span>
+        <span class="fx swall wp2" data-dom="qs" data-act="wall" data-arg="2" data-wg="walls" style="--r:8px"><i></i></span>
+      </span>
+    </div>
+    <div class="fx qsrow" data-dom="qs" data-act="power" style="--r:12px">
+      <span class="ql">Energia</span><span class="qctl qsub">Repouso · tecla P</span>
+    </div>
+  </div>
+
+  <!-- ================= ESTADO 4 · APPS ================= -->
+  <section class="state" data-view="apps" id="s-apps">
+    <h2 class="ptitle">Apps</h2>
+    <div class="backhint">Backspace · Voltar</div>
+    <div id="apptabs">
+      <div class="fx tab" data-dom="apps" data-act="tab" data-arg="fav" data-wg="tabs" style="--r:999px">Favoritos</div>
+      <div class="fx tab" data-dom="apps" data-act="tab" data-arg="rec" data-wg="tabs" style="--r:999px">Recentes</div>
+      <div class="fx tab" data-dom="apps" data-act="tab" data-arg="all" data-wg="tabs" style="--r:999px">Todos</div>
+    </div>
+    <div id="appgrid"></div>
+  </section>
+
+  <!-- ================= ESTADO 5 · TV HUB ================= -->
+  <section class="state" data-view="tv" id="s-tv">
+    <h2 class="ptitle">TV &amp; Entradas</h2>
+    <div class="backhint">Backspace · Voltar</div>
+    <div id="inputs">
+      <div class="fx incard" data-dom="tv" data-act="input-switch" data-arg="TV" style="--r:14px"><span class="in-mono">TV</span><span class="in-name">TV</span><span class="in-st ok">Em uso</span></div>
+      <div class="fx incard" data-dom="tv" data-act="input-switch" data-arg="HDMI 1" style="--r:14px"><span class="in-mono">H1</span><span class="in-name">HDMI 1</span><span class="in-st">Sem sinal</span></div>
+      <div class="fx incard" data-dom="tv" data-act="input-switch" data-arg="HDMI 2" style="--r:14px"><span class="in-mono">H2</span><span class="in-name">HDMI 2</span><span class="in-st">Sem sinal</span></div>
+      <div class="fx incard" data-dom="tv" data-act="input-switch" data-arg="AV" style="--r:14px"><span class="in-mono">AV</span><span class="in-name">AV</span><span class="in-st">Sem sinal</span></div>
+      <div class="fx incard" data-dom="tv" data-act="input-switch" data-arg="USB" style="--r:14px"><span class="in-mono">USB</span><span class="in-name">USB</span><span class="in-st">Sem mídia</span></div>
+    </div>
+    <div id="tvgrid">
+      <div class="tvsliders">
+        <div class="fx qsrow" data-dom="tv" data-act="vol" data-slider="vol" style="--r:12px">
+          <span class="ql">Volume</span>
+          <span class="qctl"><span class="slider"><i id="tv-volbar" style="width:42%"></i></span><span class="qv" id="tv-volval">42</span></span>
+        </div>
+        <div class="fx qsrow" data-dom="tv" data-act="bright" data-slider="bright" style="--r:12px">
+          <span class="ql">Brilho</span>
+          <span class="qctl"><span class="slider"><i id="tv-bribar" style="width:100%"></i></span><span class="qv" id="tv-brival">100</span></span>
+        </div>
+      </div>
+      <div class="tvdevices">
+        <div class="eyebrow">Dispositivos conectados</div>
+        <div class="empty">Nenhum dispositivo HDMI-CEC detectado.<br>Conecte um aparelho — ele aparece aqui automaticamente.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ESTADO 6 · BUSCAR ================= -->
+  <section class="state" data-view="search" id="s-search">
+    <div class="fx" id="sfield" data-dom="search" data-act="kbfocus" style="--r:999px">
+      <span id="sq" class="ph">Buscar apps, vídeos, ajustes…</span>
+      <span class="caret"></span><span class="fsp"></span>
+      <span id="deadbadge"></span>
+    </div>
+    <div id="kbd"></div>
+    <div class="kbhint">Backspace volta · ´ a → á · acento pendente: pressione a tecla de novo para inseri-lo</div>
+    <div id="sresults"></div>
+  </section>
+
+  <!-- ================= ESTADO 7 · AMBIENT / STANDBY ================= -->
+  <section class="state" data-view="standby" id="s-standby">
+    <div id="sb-clock">--:--</div>
+    <div id="sb-date">—</div>
+    <div id="sb-weather">—</div>
+    <div id="sb-music"></div>
+    <div class="fx" id="sb-wake" data-dom="standby" data-act="wake" style="--r:999px">OK · Acordar</div>
+  </section>
+
+  <div id="toast"></div>
+  <footer id="hint">← ↑ → ↓ navegar · Enter OK · Backspace Voltar · Q Barra · S Painel · T TV · P Repouso</footer>
+  <div id="dim"></div>
+</div>
+</div>
+
+<script>
+'use strict';
+/* ================= Utilidades ================= */
+function $(s,r){return (r||document).querySelector(s);}
+function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
+function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function norm(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+function fmt(t){return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
+
+var stage=$('#stage');
+
+/* ================= Estado global (mock) ================= */
+var S={
+  state:'home', panel:null, focus:null,
+  barReturn:null, qsReturn:null, homeFocus:null, standbyFrom:null,
+  wall:0, vol:42, bright:100, wifi:true, audio:0, gaming:false, input:'TV',
+  music:{title:'Northern Lights',artist:'Aurora Fields',pos:84,dur:236,playing:true},
+  tab:'fav', kbPage:'abc', dead:null, query:''
+};
+var AUDIO=['Alto-falantes da TV','S/PDIF (óptico)'];
+var WALLS=['Aurora Profunda','Champagne','Noite Gelada'];
+var DEAD=['´','^','~'];
+var COMPOSE={'´':{'a':'á','e':'é','i':'í','o':'ó','u':'ú'},'^':{'a':'â','e':'ê','o':'ô'},'~':{'a':'ã','o':'õ'}};
+var KB={
+  abc:[
+    ['q','w','e','r','t','y','u','i','o','p'],
+    ['a','s','d','f','g','h','j','k','l','ç'],
+    ['´','^','~','z','x','c','v','b','n','m','__bk']
+  ],
+  num:[
+    ['1','2','3','4','5','6','7','8','9','0'],
+    ['-','/',':',';','(',')','$','&','@','"'],
+    ['.',',','?','!','\'','"','_','+','__bk']
+  ]
+};
+var APPS=[
+  {n:'Definições',s:'Sistema',c:'#3E8E52',g:'D',fav:true,rec:false},
+  {n:'YouTube',s:'Vídeo',c:'#E62117',g:'▶',fav:true,rec:false},
+  {n:'SmartTube',s:'Vídeo',c:'#CC2F27',g:'S',fav:false,rec:true},
+  {n:'Navegador',s:'Web',c:'#3B7BD8',g:'N',fav:false,rec:true},
+  {n:'Música',s:'Player local',c:'#8A6A2F',g:'♪',fav:false,rec:true}
+];
+var TAG={app:'App',video:'Vídeo',music:'Música',set:'Ajuste',input:'Entrada'};
+var CAT=[
+  {id:'c-st',t:'SmartTube',ty:'app',d:'App · Vídeo'},
+  {id:'c-yt',t:'YouTube',ty:'app',d:'App · Vídeo'},
+  {id:'c-nv',t:'Navegador',ty:'app',d:'App · Web'},
+  {id:'c-df',t:'Definições',ty:'app',d:'App · Sistema'},
+  {id:'c-mu',t:'Música',ty:'app',d:'App · Player local (MusicActivity)'},
+  {id:'c-vd',t:'Estações do Ano',ty:'video',d:'SmartTube · Documentário · 42 min'},
+  {id:'c-tr',t:'Northern Lights',ty:'music',d:'Aurora Fields · Player local'},
+  {id:'c-wf',t:'Wi-Fi',ty:'set',d:'Ajuste · Rede',to:'wifi'},
+  {id:'c-br',t:'Brilho',ty:'set',d:'Ajuste · Imagem',to:'bright'},
+  {id:'c-vl',t:'Volume',ty:'set',d:'Ajuste · Som',to:'vol'},
+  {id:'c-pp',t:'Papel de parede',ty:'set',d:'Ajuste · Aparência',to:'wall'},
+  {id:'c-gm',t:'Modo gaming',ty:'set',d:'Ajuste · Sistema',to:'gaming'},
+  {id:'c-tv',t:'TV',ty:'input',d:'Entrada · Tuner'},
+  {id:'c-h1',t:'HDMI 1',ty:'input',d:'Entrada de vídeo'},
+  {id:'c-h2',t:'HDMI 2',ty:'input',d:'Entrada de vídeo'},
+  {id:'c-av',t:'AV',ty:'input',d:'Entrada de vídeo'},
+  {id:'c-us',t:'USB',ty:'input',d:'Entrada · Mídia'}
+];
+
+/* ================= Foco ================= */
+function currentDom(){return S.panel?S.panel:S.state;}
+function domain(){
+  return $$('[data-dom="'+currentDom()+'"]').filter(function(el){return el.isConnected;});
+}
+function setFocus(el){
+  if(!el)return;
+  if(S.focus)S.focus.classList.remove('focused');
+  S.focus=el;
+  el.classList.add('focused');
+  if(S.state==='home'&&!S.panel&&el.dataset&&el.dataset.dom==='home')S.homeFocus=el;
+}
+function fallbackFocus(){
+  if(S.state==='home')return (S.homeFocus&&S.homeFocus.isConnected)?S.homeFocus:$('#hero');
+  return domain()[0]||null;
+}
+function centerOf(el){var r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,r:r};}
+function ov1(a1,a2,b1,b2){return Math.min(a2,b2)-Math.max(a1,b1);}
+function move(dir){
+  var cur=S.focus;
+  if(!cur||!cur.isConnected||cur.dataset.dom!==currentDom()){
+    var d0=domain();if(d0.length)setFocus(d0[0]);return;
+  }
+  var c=centerOf(cur),best=null,bs=Infinity,list=domain(),i,el,p,dx,dy,prim,perp,sc,o;
+  for(i=0;i<list.length;i++){
+    el=list[i];if(el===cur)continue;
+    p=centerOf(el);dx=p.x-c.x;dy=p.y-c.y;
+    if(dir==='right'){prim=dx;perp=dy;}
+    else if(dir==='left'){prim=-dx;perp=dy;}
+    else if(dir==='down'){prim=dy;perp=dx;}
+    else{prim=-dy;perp=dx;}
+    if(prim<12)continue;
+    o=(dir==='left'||dir==='right')?ov1(c.r.top,c.r.bottom,p.r.top,p.r.bottom):ov1(c.r.left,c.r.right,p.r.left,p.r.right);
+    sc=prim+Math.abs(perp)*2.2+(o>0?0:Math.abs(perp)*1.4);
+    if(sc<bs){bs=sc;best=el;}
+  }
+  if(!best)best=wrapCandidate(dir,cur);
+  if(best)setFocus(best);
+}
+function wrapCandidate(dir,cur){
+  var g=cur.dataset&&cur.dataset.wg;if(!g)return null;
+  var grp=domain().filter(function(el){return el!==cur&&el.dataset.wg===g;});
+  if(!grp.length)return null;
+  var best=null,target=dir==='right'||dir==='down'?Infinity:-Infinity;
+  grp.forEach(function(el){
+    var p=centerOf(el),v=(dir==='right'||dir==='left')?p.x:p.y;
+    if(dir==='right'||dir==='down'){if(v<target){target=v;best=el;}}
+    else{if(v>target){target=v;best=el;}}
+  });
+  return best;
+}
+
+/* ================= Estados e painéis ================= */
+function go(v){
+  closePanel(true);
+  S.state=v;
+  $$('.state').forEach(function(s){s.classList.toggle('active',s.dataset.view===v);});
+  var t=null;
+  if(v==='home')t=(S.homeFocus&&S.homeFocus.isConnected)?S.homeFocus:$('#hero');
+  else if(v==='apps')t=$('#appgrid .fx')||domain()[0];
+  else if(v==='tv')t=$('#inputs .fx');
+  else if(v==='search')t=$('#sfield');
+  else if(v==='standby')t=$('#sb-wake');
+  if(!t)t=domain()[0]||null;
+  if(t)setFocus(t);
+}
+function openPanel(p){
+  if(S.state==='standby')return;
+  if(S.panel===p){closePanel();return;}
+  if(S.panel)closePanel(true);
+  S.panel=p;
+  stage.classList.add('panel-open',p==='dynbar'?'bar-open':'qs-open');
+  if(p==='dynbar'){S.barReturn=S.focus;renderMusic();setFocus($('#btn-play'));}
+  else{S.qsReturn=S.focus;setFocus($('#qs-vol'));}
+}
+function closePanel(silent){
+  if(!S.panel)return;
+  var p=S.panel;
+  S.panel=null;
+  stage.classList.remove('panel-open','bar-open','qs-open');
+  if(silent)return;
+  if(p==='dynbar'){
+    var t=(S.barReturn&&S.barReturn.isConnected&&S.barReturn.dataset.dom==='home')?S.barReturn:$('#pill');
+    setFocus(t);
+  }else{
+    var q=S.qsReturn,ok=q&&q.isConnected&&q.dataset&&q.dataset.dom===S.state;
+    setFocus(ok?q:fallbackFocus());
+  }
+}
+function back(){
+  if(S.panel){closePanel();return;}
+  if(S.state!=='home'){go('home');return;}
+  /* Home raiz: nada a restaurar; foco permanece onde está. */
+}
+function enterStandby(){
+  if(S.state==='standby')return;
+  S.standbyFrom={state:S.state,focus:S.focus};
+  go('standby');
+}
+function wake(){
+  var f=S.standbyFrom;S.standbyFrom=null;
+  go(f?f.state:'home');
+  if(f&&f.focus&&f.focus.isConnected){
+    var sec=f.focus.closest('.state');
+    if(sec&&sec.dataset.view===S.state&&f.focus.dataset.dom===S.state)setFocus(f.focus);
+  }
+}
+
+/* ================= Ações ================= */
+function activate(el){
+  var a=el.dataset.act,v=el.dataset.arg,c,fr,fk;
+  if(a==='panel')openPanel(v);
+  else if(a==='state')go(v);
+  else if(a==='home')go('home');
+  else if(a==='apps-tab'){go('apps');setAppTab(v);}
+  else if(a==='tab')setAppTab(v);
+  else if(a==='app')toast('Mock: abrir "'+v+'"');
+  else if(a==='hero')toast('Mock: retomar "Estações do Ano" no SmartTube');
+  else if(a==='music-toggle')toggleMusic();
+  else if(a==='music-prev')toast('Mock: faixa anterior');
+  else if(a==='music-next')toast('Mock: próxima faixa');
+  else if(a==='vol')setVol(S.vol===0?42:0);
+  else if(a==='bright')setBright(100);
+  else if(a==='wifi')toggleWifi();
+  else if(a==='audio')cycleAudio();
+  else if(a==='input'){go('tv');c=$$('#inputs .incard').filter(function(x){return x.dataset.arg===v;})[0];if(c)setFocus(c);}
+  else if(a==='gaming')toggleGaming();
+  else if(a==='wall')setWall(+v);
+  else if(a==='power')enterStandby();
+  else if(a==='input-switch')toast('Mock: alternar para '+v);
+  else if(a==='kb')kbKey(v);
+  else if(a==='kbfocus'){fk=$('#kbd .fx');if(fk)setFocus(fk);}
+  else if(a==='result')openResult(v);
+  else if(a==='chip'){S.query=v;syncQuery();fr=$('#sresults .fx');if(fr)setFocus(fr);}
+  else if(a==='wake')wake();
+}
+function setVol(v){
+  S.vol=Math.max(0,Math.min(100,v));
+  renderAudio();
+}
+function setBright(v){
+  S.bright=Math.max(20,Math.min(100,v));
+  $('#dim').style.opacity=String((100-S.bright)/100*0.78);
+  $('#qs-brival').textContent=String(S.bright);
+  $('#qs-bribar').style.width=S.bright+'%';
+  $('#tv-brival').textContent=String(S.bright);
+  $('#tv-bribar').style.width=S.bright+'%';
+}
+function toggleWifi(){S.wifi=!S.wifi;renderNet();toast(S.wifi?'Wi-Fi ligado · PHILCO-777':'Wi-Fi desligado');}
+function cycleAudio(){
+  S.audio=(S.audio+1)%AUDIO.length;
+  $('#qs-audioval').textContent=AUDIO[S.audio];
+  $('#dp-audio').textContent=AUDIO[S.audio];
+}
+function toggleGaming(){
+  S.gaming=!S.gaming;
+  $('#qs-gamesw').classList.toggle('on',S.gaming);
+  $('#p-game').hidden=!S.gaming;
+  toast('Modo gaming '+(S.gaming?'ligado':'desligado'));
+}
+function setWall(i){
+  S.wall=i;
+  $('#wallpaper').classList.remove('wp-0','wp-1','wp-2');
+  $('#wallpaper').classList.add('wp-'+i);
+  $$('.swall').forEach(function(s){s.classList.toggle('on',+s.dataset.arg===i);});
+  toast('Papel de parede: '+WALLS[i]);
+}
+function toggleMusic(){S.music.playing=!S.music.playing;renderMusic();}
+function openResult(id){
+  var h=null,i;
+  for(i=0;i<CAT.length;i++){if(CAT[i].id===id){h=CAT[i];break;}}
+  if(!h)return;
+  if(h.ty==='app')toast('Mock: abrir "'+h.t+'"');
+  else if(h.ty==='video')toast('Mock: reproduzir "'+h.t+'" no SmartTube');
+  else if(h.ty==='music')openPanel('dynbar');
+  else if(h.ty==='input'){go('tv');var c=$$('#inputs .incard').filter(function(x){return x.dataset.arg===h.t;})[0];if(c)setFocus(c);}
+  else if(h.ty==='set'){
+    openPanel('qs');
+    var map={wifi:'#qs-wifi',bright:'#qs-bri',vol:'#qs-vol',wall:'#qs-wallrow .swall',gaming:'#qs-game'};
+    var el=map[h.to]?$(map[h.to]):null;
+    if(el)setFocus(el);
+  }
+}
+
+/* ================= Renders ================= */
+function setBar(sel,w){var e=$(sel);if(e)e.style.width=w;}
+function renderAudio(){
+  var pct=S.vol+'%';
+  $('#qs-volval').textContent=String(S.vol);setBar('#qs-volbar',pct);
+  $('#dp-volval').textContent=String(S.vol);setBar('#dp-volbar',pct);
+  $('#tv-volval').textContent=String(S.vol);setBar('#tv-volbar',pct);
+  var a=$('#p-audio');
+  if(S.vol===0){a.textContent='MUDO';a.classList.add('mute');}
+  else{a.textContent='♪ '+S.vol;a.classList.remove('mute');}
+}
+function renderNet(){
+  $('#p-wifi').classList.toggle('off',!S.wifi);
+  $('#p-ssid').textContent=S.wifi?'PHILCO-777':'Sem Wi-Fi';
+  $('#dp-wifi').textContent=S.wifi?'PHILCO-777 · sinal ótimo':'Desligado';
+  $('#qs-wifisw').classList.toggle('on',S.wifi);
+  $('#qs-wifival').textContent=S.wifi?'PHILCO-777':'Desligado';
+  renderWeather();
+}
+function renderWeather(){
+  $('#hero-weather').textContent=S.wifi?'Curitiba · 21° · Parc. nublado':'Sem conexão · clima indisponível';
+  $('#sb-weather').textContent=S.wifi?'Curitiba · 21° · Parc. nublado · via Open-Meteo':'Sem conexão · clima indisponível';
+}
+function renderMusic(){
+  var m=S.music,pct=Math.round(m.pos/m.dur*100)+'%';
+  $('#btn-play').classList.toggle('playing',m.playing);
+  $('#dp-state').textContent=m.playing?'Tocando agora':'Pausado';
+  $('#dp-prog').style.width=pct;
+  $('#cc-music-sub').textContent=m.artist+' · Player local · '+fmt(m.pos)+'/'+fmt(m.dur)+(m.playing?'':' · pausado');
+  $('#sb-music').innerHTML=(m.playing?'<b>♪ Tocando agora</b> · ':'<b>Pausado</b> · ')+m.title+' — '+m.artist;
+}
+function renderApps(){
+  $$('#apptabs .tab').forEach(function(t){t.classList.toggle('on',t.dataset.arg===S.tab);});
+  var list=APPS.filter(function(a){return S.tab==='all'||(S.tab==='fav'?a.fav:a.rec);});
+  $('#appgrid').innerHTML=list.map(function(a){
+    return '<div class="fx acard" data-dom="apps" data-act="app" data-arg="'+escAttr(a.n)+'" data-wg="grid" style="--r:14px">'
+      +'<span class="a-mono" style="background:'+a.c+'">'+a.g+'</span>'
+      +'<span class="a-name">'+a.n+'</span><span class="a-sub">'+a.s+'</span></div>';
+  }).join('');
+}
+function setAppTab(t){
+  S.tab=t;renderApps();
+  var f=$('#appgrid .fx');if(f)setFocus(f);
+}
+function renderKB(){
+  var rows=KB[S.kbPage],html='',ri,r,keys,k,dead;
+  for(ri=0;ri<rows.length;ri++){
+    r=rows[ri];keys='';
+    for(var ki=0;ki<r.length;ki++){
+      k=r[ki];
+      if(k==='__bk'){keys+='<div class="fx key wide" data-dom="search" data-act="kb" data-arg="__bk" data-wg="kbr'+ri+'">APAGAR</div>';continue;}
+      dead=DEAD.indexOf(k)>=0;
+      keys+='<div class="fx key'+(dead?' dead':'')+(k===S.dead?' pend':'')
+        +'" data-dom="search" data-act="kb" data-arg="'+escAttr(k)+'" data-wg="kbr'+ri+'">'
+        +(dead?escHtml(k):escHtml(k.toUpperCase()))+'</div>';
+    }
+    html+='<div class="krow">'+keys+'</div>';
+  }
+  var pg=S.kbPage==='abc'?'123/ABC':'ABC';
+  html+='<div class="krow">'
+    +'<div class="fx key wide" data-dom="search" data-act="kb" data-arg="__pg" data-wg="kbr3">'+pg+'</div>'
+    +'<div class="fx key space" data-dom="search" data-act="kb" data-arg="__sp" data-wg="kbr3">ESPAÇO</div>'
+    +'<div class="fx key wide" data-dom="search" data-act="kb" data-arg="__go" data-wg="kbr3">BUSCAR</div>'
+    +'</div>';
+  $('#kbd').innerHTML=html;
+  markDead();
+}
+function markDead(){
+  $$('#kbd .key.dead').forEach(function(e){e.classList.toggle('pend',e.dataset.arg===S.dead);});
+  var b=$('#deadbadge');
+  b.classList.toggle('on',!!S.dead);
+  if(S.dead)b.textContent=S.dead;
+}
+function kbKey(k){
+  if(k==='__pg'){
+    S.kbPage=S.kbPage==='abc'?'num':'abc';S.dead=null;
+    renderKB();
+    var nk=$$('#kbd .key').filter(function(e){return e.dataset.arg==='__pg';})[0];
+    if(nk)setFocus(nk);
+    syncQuery();return;
+  }
+  if(k==='__bk'){
+    if(S.dead){S.dead=null;markDead();}
+    else{S.query=S.query.slice(0,-1);syncQuery();}
+    return;
+  }
+  if(k==='__sp'){
+    if(S.dead){S.query+=S.dead;S.dead=null;}
+    S.query+=' ';markDead();syncQuery();return;
+  }
+  if(k==='__go'){
+    var r=$('#sresults .fx');
+    if(r)setFocus(r);else toast('Nada encontrado — digite mais');
+    return;
+  }
+  if(DEAD.indexOf(k)>=0){
+    if(S.dead===k){S.query+=k;S.dead=null;}
+    else{S.dead=k;}
+    markDead();syncQuery();return;
+  }
+  if(S.dead){
+    var c=COMPOSE[S.dead]&&COMPOSE[S.dead][k];
+    S.query+=c?c:(S.dead+k);
+    S.dead=null;markDead();
+  }else{
+    S.query+=k;
+  }
+  syncQuery();
+}
+function syncQuery(){
+  var sq=$('#sq');
+  sq.textContent=S.query||'Buscar apps, vídeos, ajustes…';
+  sq.classList.toggle('ph',!S.query);
+  renderResults();
+}
+function renderResults(){
+  var box=$('#sresults');
+  if(!S.query.trim()){
+    box.innerHTML='<div class="res-head">Sugestões</div><div class="chiprow">'
+      +['SmartTube','Wi-Fi','Papel de parede','Música'].map(function(c){
+        return '<div class="fx chip" data-dom="search" data-act="chip" data-arg="'+escAttr(c)+'" style="--r:999px">'+escHtml(c)+'</div>';
+      }).join('')+'</div>';
+    return;
+  }
+  var q=norm(S.query.trim());
+  var hits=CAT.filter(function(c){return norm(c.t).indexOf(q)>=0||norm(c.d).indexOf(q)>=0;}).slice(0,6);
+  if(!hits.length){
+    box.innerHTML='<div class="res-head">Resultados</div><div class="sempty">Nada encontrado para “'+escHtml(S.query)+'”.<br>Tente “wi”, “esta” ou “hdmi”.</div>';
+    return;
+  }
+  box.innerHTML='<div class="res-head">Resultados · '+hits.length+'</div>'+hits.map(function(h){
+    return '<div class="fx res" data-dom="search" data-act="result" data-arg="'+h.id+'" style="--r:10px">'
+      +'<span class="tag '+h.ty+'">'+TAG[h.ty]+'</span>'
+      +'<span class="rc"><span class="rt">'+escHtml(h.t)+'</span><span class="rd">'+escHtml(h.d)+'</span></span></div>';
+  }).join('');
+}
+
+/* ================= Relógio (tick de 15s — não é animação) ================= */
+function fmtClock(){var d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function fmtDateShort(){var d=new Date();return d.toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'}).replace('.','');}
+function fmtDateLong(){var d=new Date();var s=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});return s.charAt(0).toUpperCase()+s.slice(1);}
+function tick(){
+  var t=fmtClock();
+  $('#p-time').textContent=t;
+  $('#sb-clock').textContent=t;
+  $('#p-date').textContent=fmtDateShort();
+  $('#sb-date').textContent=fmtDateLong();
+}
+
+/* ================= Toast ================= */
+var toastT=null;
+function toast(m){
+  var t=$('#toast');
+  t.textContent=m;
+  t.classList.add('show');
+  if(toastT)clearTimeout(toastT);
+  toastT=setTimeout(function(){t.classList.remove('show');},1900);
+}
+
+/* ================= Teclado (controle remoto simulado) ================= */
+document.addEventListener('keydown',function(e){
+  var k=e.key;
+  if(k==='Tab'){e.preventDefault();return;}
+  var kl=(k.length===1)?k.toLowerCase():k;
+  if(k==='Escape'){e.preventDefault();back();return;}
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Backspace'].indexOf(k)>=0)e.preventDefault();
+  if(e.repeat&&(k==='Enter'||kl==='q'||kl==='s'||kl==='t'||kl==='p'))return;
+  if(S.state==='standby'){
+    if(k==='Enter'||kl==='p'){wake();return;}
+    if(k==='Backspace'){S.standbyFrom=null;go('home');return;}
+    return;
+  }
+  if(kl==='q'){if(S.panel==='dynbar')closePanel();else openPanel('dynbar');return;}
+  if(kl==='s'){if(S.panel==='qs')closePanel();else openPanel('qs');return;}
+  if(kl==='t'){go('tv');return;}
+  if(kl==='p'){enterStandby();return;}
+  if(k==='Backspace'){back();return;}
+  if(k==='Enter'){if(S.focus)activate(S.focus);return;}
+  if(k==='ArrowLeft'||k==='ArrowRight'||k==='ArrowUp'||k==='ArrowDown'){
+    if((k==='ArrowLeft'||k==='ArrowRight')&&S.focus&&S.focus.dataset&&S.focus.dataset.slider){
+      var d=(k==='ArrowRight')?1:-1;
+      if(S.focus.dataset.slider==='vol')setVol(S.vol+d*2);else setBright(S.bright+d*4);
+      return;
+    }
+    move(k==='ArrowLeft'?'left':k==='ArrowRight'?'right':k==='ArrowUp'?'up':'down');
+  }
+});
+
+/* Mouse apenas para testar no desktop: clique foca; clique no focado ativa. */
+document.addEventListener('click',function(e){
+  var el=e.target.closest?e.target.closest('.fx'):null;
+  if(!el||!el.isConnected||el.dataset.dom!==currentDom())return;
+  if(el===S.focus)activate(el);else setFocus(el);
+});
+
+/* ================= Escala do palco 1280×720 ================= */
+function fit(){
+  var s=Math.min(window.innerWidth/1280,window.innerHeight/720);
+  stage.style.transform='scale('+s+')';
+}
+window.addEventListener('resize',fit);
+
+/* ================= Init ================= */
+fit();
+tick();
+setInterval(tick,15000);
+renderApps();
+renderKB();
+renderResults();
+renderAudio();
+setBright(100);
+renderNet();
+renderMusic();
+go('home');
+</script>
+
+<!--
+================================================================================
+TABELA DE FIDELIDADE — CSS → NATIVO (Philco PH42F10DSGW · Realtek RTD298x · Android 4.4.2 · API 19)
+Convenções: 1px do protótipo = 1dp (density ≈ 1.0, painel 720p). Cores em 0xAARRGGBB.
+Tudo abaixo tem equivalente direto em GradientDrawable / LinearGradient / RadialGradient-não-usado /
+RectF / Path / Paint / ValueAnimator. Sem blur, sem bitmap de UI dinâmico, sem blend modes.
+================================================================================
+CORES BASE
+  --bg0  #070B12                 → 0xFF070B12 (fundo mais profundo)
+  --bg1  #10151D                 → 0xFF10151D
+  --bg2  #141C28                 → 0xFF141C28
+  --ink-hi #F5F7FB               → 0xFFF5F7FB (texto primário)
+  --ink-dim 72%                  → 0xB8F5F7FB (texto secundário)
+  --ink-faint 55%                → 0x8CF5F7FB (texto terciário)
+  --ink-ghost 42%                → 0x6BF5F7FB (hints / relógio de rodapé)
+  --gold #E8C97A                 → 0xFFE8C97A (identidade; nunca cor dominante)
+  --ice #7FD8E8                  → 0xFF7FD8E8
+  --mint #70DCB2                 → 0xFF70DCB2 (estados positivos)
+  --rose #F27A9D                 → 0xFFF27A9D (acento aurora secundário)
+VIDRO / BORDAS
+  Painel principal (linear-gradient 165°):
+    rgba(82,46,68,.91)  → 0xE8522E44 (stop topo)
+    rgba(38,43,51,.91)  → 0xE8262B33 (stop meio)
+    rgba(32,60,64,.91)  → 0xE8203C40 (stop base)
+    Nativo: GradientDrawable com essas 3 cores (ou LinearGradient no shader).
+    Ângulo 165° CSS → pontos start/end = centro ± (sin165°, -cos165°)·L/2.
+  Superfície de card        rgba(255,255,255,.086) → 0x16FFFFFF
+  Superfície elevada/hover  rgba(255,255,255,.14)  → 0x24FFFFFF
+  Borda 1px                 rgba(255,255,255,.11)  → 0x1CFFFFFF
+  Borda de painel 1px       #24FFFFFF              → 0x24FFFFFF
+  Sheen topo (1px, 90°)     rgba(255,255,255, 0→.25→0) → LinearGradient horizontal 0x00FFFFFF/0x40FFFFFF/0x00FFFFFF
+  Borda aurora (SÓ a pílula): 90° rgba(242,122,157,.40)→rgba(127,216,232,.40)
+    → 0x66F27A9D → 0x667FD8E8 · nativo: RoundRect externo com shader gradiente
+      + RoundRect interno inset 1dp quase opaco (vertical 0xF210151D→0xF50A0E16).
+FOCO (controle remoto)
+  Anel 2px #DDFFFFFF        → stroke 2dp 0xDDFFFFFF (RoundRect, raio +4dp)
+  Preenchimento #28FFFFFF   → fill 0x28FFFFFF
+  Sombra do foco            rgba(0,0,0,.5) offset-y 14 blur 34
+    → RoundRect 0x80000000 deslocado +7dp atrás do card (sombra sempre
+      fingida por camada translúcida; nunca BlurMaskFilter).
+  Escala no foco            1.03 → ViewPropertyAnimator scaleX/Y(1.03f)
+  Transição do foco         120ms (só alpha do anel + scale; 100–140ms ✓)
+TIPAGRAFIA (sans-serif-light/regular/medium; pesos 300/400/500)
+  Título de página 30px w300      → 30dp, Typeface.create("sans-serif", LIGHT)
+  Hero h1 34px w300               → 34dp light
+  DynBar título 22px w300         → 22dp light
+  Relógio standby 104px w300      → 104dp light (tabular-nums → largura de
+                                    dígito fixa medida em '0')
+  Eyebrow 11.5px w500 ls .14em    → 11.5dp medium; letter-spacing manual
+  Seção 15–16px w500 ls .04em     → 15/16dp medium
+  Corpo 13–14px · sub 11–12px     → 13/14dp regular · 11/12dp
+  Valores numéricos 12px tabular  → 12dp
+ESPAÇAMENTO / RAIOS
+  Grid 8dp · margens externas 40dp · gutters 12–16dp
+  Pílula: cápsula (raio = h/2), h44 (42+2 de borda), topo 14dp, centrada
+  Painéis r14 · cards r12 · tiles r10–20 · teclas r10 · anel de foco r+4
+  Palco fixo 1280×720dp (Canvas 1280×720, density 1.0)
+MOVIMENTO (disparado por evento; NADA contínuo; sem @keyframes)
+  Foco 120ms · painéis/scrim 200ms · Dynamic Bar 220ms · conteúdo/estados 200ms
+  · toast 160ms · overlay de brilho 200ms
+  Easing cubic-bezier(0.2,0.8,0.2,1) → Interpolator custom (4 pontos de
+  controle; fallback DecelerateInterpolator 1.6f)
+  Entrada de painel: translateY(-10dp) + scale .97 → 1 em 220ms
+  Troca de estado: opacity 0→1 + scale .985→1 em 200ms
+COMPONENTES (geometria em dp; 1px = 1dp)
+  Pílula: hora 14dp/500 · data 12dp · separador 1×14 0x1CFFFFFF · wi-fi 3
+    barras 3dp×(4/7/11) gap2 0xFF7FD8E8 (off: 0x39F5F7FB) · SSID 12dp ·
+    áudio 12dp ("MUDO" em gold quando volume 0) · chip GAME 9dp/500 sobre
+    0xFFE8C97A, texto 0xFF0B0F16 · dot 6dp 0xFFE8C97A
+  Rail: x40 w140 · item h42 r10 · indicador 3×16dp 0xFFE8C97A no foco ·
+    label 13.5dp · sysline 10.5dp 0x6BF5F7FB (PH42F10 · Android 4.4 · 512 MB · Remota :8766)
+  Hero: x196 y92 w1044 h300 r14 · eyebrow 11.5dp gold · h1 34dp light ·
+    meta 13dp · progresso 320×4 track 0x21FFFFFF fill 90° 0xFFF27A9D→0xFF7FD8E8 (62%) ·
+    poster 170×240 r12 (gradientes 160°/340°/180° da regra .poster) ·
+    letter 64dp light · chip HD 10dp · weather chip 11.5dp sobre 0x8C0A0E16 r999
+  Continue row: y408 h130 · cards 424/298/298 r12 · barra música 200×4
+    90° 0xFFE8C97A→0xFFF27A9D (36%)
+  Dock: y556 · captions 11dp · itens 118×104 r12 · mono 54×54 r14 · nome 11.5dp
+  Dynamic Bar expandida: 720×252 top66 r14 (35% da altura ≤ 40% ✓) ·
+    transport 46/58dp r12/14 · ícones = Path: play triângulo 15×20, pause 2
+    retângulos 5×18, prev/next triângulo 10×16 + barra 3×16 (0xFFF5F7FB) ·
+    volume slider 110×6 · rows h30 r10 · "Q · Fechar" 11dp ghost
+  Quick Settings: w392 top78 right40 r14 · rows h50 r12 gap8 · slider 150×6 ·
+    switch 44×24 knob 18 (track on 0x6170DCB2, knob 0xFFF5F7FB, translate 20dp) ·
+    swatches 56×32 r8 + dot 6dp gold
+  Apps: tabs h38 r999 (on: bg 0x21E8C97A, borda 0x73E8C97A, texto gold) ·
+    cards 176×196 r14 · mono 84×84 r20 · nome 14dp · sub 11dp
+  TV Hub: input cards 196×200 r14 · mono 86×60 r12 19dp · status 11dp
+    (mint quando "Em uso") · sliders w560 · devices panel flex r14
+  Buscar: campo 680×54 r999 · texto 15dp · caret 2×22 0xCCF5F7FB (estático,
+    sem blink) · badge de acento 26 r8 bg 0x2EE8C97A borda 0x80E8C97A ·
+    teclas 52×46 r10 gap8 (dead keys com gold 0x66E8C97A; pendente bg
+    0x52E8C97A texto 0xFF0B0F16) · APAGAR/Buscar 110dp 11dp ls .1em ·
+    resultados w328 r14 · item h54 r10 · tag 9.5dp r999
+  Standby: relógio 104dp light 0xEDF5F7FB · data 17dp · clima 13dp ·
+    chip música r999 · wake chip r999 bottom44 · véu 0x94030509 (58%)
+  Toast: bottom 52 r999 bg 0xF00A0E16 borda 0x29FFFFFF 13dp · 1,9s auto-hide
+    (Handler postDelayed — não é animação)
+  Scrim: fullscreen 0x6B04060A (fade 200ms)
+  Brilho: overlay #000 alpha = 0.78 × (100 − brilho)/100 (20–100; máx 0xC5)
+PAPÉIS DE PAREDE (3) — viram Bitmaps pré-renderizados 1× (LinearGradient com
+  stops alpha; custo zero por frame):
+  wp0 Aurora Profunda: 115° rose .10→0 · 245° ice .12→0 · 180°
+    #141C28→#0A0F18(58%)→#070B12 + vinheta 180° 0x00→0x57000000 (52%→100%)
+  wp1 Champagne: 115° gold .10→0 · 220° ice .07→0 · 180°
+    #16151D→#0D0C13(60%)→#08070C
+  wp2 Noite Gelada: 135° ice .14→0 · 180° #101A26→#0A111B(58%)→#060A11
+  Hero bg: 115° rose .16→0 · 255° ice .18→0 · 180° 0xEB141C28→0xEF0A0E16
+  Glow do hero (sem blur): círculos concêntricos alpha .05/.04/.03/.02
+    (box-shadow rings) → 4× drawCircle com Paint alpha, raio +70dp cada
+MONOGRAMAS DOS APPS (sem imagem; fundo + letra)
+  Definições #3E8E52 → 0xFF3E8E52 · YouTube #E62117 → 0xFFE62117 ·
+  SmartTube #CC2F27 → 0xFFCC2F27 · Navegador #3B7BD8 → 0xFF3B7BD8 ·
+  Música #8A6A2F → 0xFF8A6A2F · Ver todos: vidro 0x1AFFFFFF borda 0x29FFFFFF
+NOTAS DE PORTE (API 19)
+  • Zero textura por frame: todos os gradientes são shaders de Paint.
+  • Foco = 1 RoundRect stroke + 1 fill + scale via ViewPropertyAnimator.
+  • Transições = ValueAnimator com interpolador custom; Paint/RectF
+    reutilizados (zero alocação por frame).
+  • Relógio = Handler com tick de 15s (nada anima entre ticks).
+  • Caret estático (sem blink) — evita invalidação contínua.
+  • Dead keys/impressão de acentos são lógica de IME mock — sem efeito visual
+    além de texto e badge já especificados.
+================================================================================
+-->
+</body>
+</html>

@@ -1,0 +1,21 @@
+﻿{
+    "wallpapers":  [
+                       {
+                           "name":  "Aurora Intensa",
+                           "id":  "aurora-intensa",
+                           "file":  "aurora-intensa.jpg"
+                       },
+                       {
+                           "name":  "Oceano Profundo",
+                           "id":  "oceano-profundo",
+                           "file":  "oceano-profundo.jpg"
+                       },
+                       {
+                           "name":  "Grafite Neon",
+                           "id":  "grafite-neon",
+                           "file":  "grafite-neon.jpg"
+                       }
+                   ],
+    "version":  1,
+    "base":  "wallpapers"
+}
