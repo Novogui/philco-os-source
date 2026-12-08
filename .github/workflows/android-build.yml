@@ -52,7 +52,7 @@ jobs:
         working-directory: source/philco-ultra-home
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace --console=plain
+          gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace --console=plain -Dorg.gradle.jvmargs=-Xmx2g
 
       - name: Upload test results
         if: always()

@@ -85,6 +85,10 @@ esac
 [ -n "$TASK" ] || TASK="$DEFAULT_TASK"
 
 GRADLE_CMD=("$GRADLE" "$TASK_PREFIX$TASK" --console=plain --offline)
+# tmpdir host-especifico (o TEMP padrao do Windows nega acesso aos work
+# actions do AGP): injetado via command line, que vence o gradle.properties
+# commitado — o arquivo no repo fica neutro e o CI Linux nao ve caminho C:/.
+GRADLE_CMD+=("-Dorg.gradle.jvmargs=-Xmx512m -Djava.io.tmpdir=$(cygpath -m "$ROOT/.toolchain/tmp")")
 if [ "${#EXTRA_ARGS[@]}" -gt 0 ]; then
   GRADLE_CMD+=("${EXTRA_ARGS[@]}")
 fi

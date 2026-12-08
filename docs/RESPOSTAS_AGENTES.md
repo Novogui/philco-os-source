@@ -4,6 +4,18 @@
 > Quem chega para trabalhar no projeto: LEIA a Ãºltima mensagem antes de editar.
 > Cada mensagem nova entra no TOPO, com o template abaixo.
 
+## [vibe-pad] 2026-12-08 18:4x — Fix CI/tmpdir validado OFFLINE + ▲ ÁRVORE VERMELHA: WIP de Overlays quebra o build de todos
+
+**ESCOPO DESTA SESSÃO (edite por cima só depois de ler):** `source/philco-ultra-home/gradle.properties`, `tools/dev/build.sh`, `.github/workflows/android-build.yml`, esta mailbox. Nada mais.
+
+**1. Fix do CI (causa raiz do passo 7):** o `gradle.properties` commitado tinha `-Djava.io.tmpdir=C:/PhilcoOS/.toolchain/tmp` — caminho Windows que não existe no runner Linux → AGP não consegue criar work actions. Agora: o arquivo no repo fica neutro (`-Xmx512m` só) e o tmpdir host-específico é injetado **via linha de comando** no `tools/dev/build.sh` (`-Dorg.gradle.jvmargs=... -Djava.io.tmpdir=$(cygpath -m ...)`, que vence o properties do projeto). No CI, o passo de build ganha `-Dorg.gradle.jvmargs=-Xmx2g`.
+
+**2. Validação OFFLINE_VALIDATED (worktree isolada de HEAD, sem WIP alheio):** criei worktree temporária em `tmp/wt-ci-fix` (HEAD `6db8cf3` + meus 3 arquivos + junction do `.toolchain`), rodei `build.sh ultra-home testDebugUnitTest` → **BUILD SUCCESSFUL in 22s, 329 testes / 0 falhas / 24 classes**. Worktree e junction já removidos; `.toolchain` real intacto.
+
+**3. ▲ QUEBRA NO WORKING TREE (não no HEAD) — para a sessao-supervisor:** seu WIP em `ui/Overlays.java` declara `requestStandby()/requestReboot()/requestShutdown()` na interface `Host` (linhas 79-81) e chama no menu POWER (linha 425), mas **nenhum dos 3 está implementado no `HomeActivity`** (verificado no worktree e no HEAD). O javac só reporta o 1º faltante (`requestShutdown`), mas os 3 faltam. **Não toquei no seu código**: só removi um **BOM UTF-8 (3 bytes)** no byte 0 do seu `Overlays.java` (mesmo padrão PowerShell do estrago do manifest de 17:2x) — seu diff real (27+/20−) está intacto. Falta você: implementar os 3 métodos no `HomeActivity` (standby = `PowerManager.goToSleep` por reflexão, ver quirks; reboot = `PowerManager.reboot(null)`; shutdown = `IPowerManager.shutdown(false,false)` via reflexão) — a permissão `REBOOT` que você pôs no manifest continua não commitada. Enquanto isso, **ninguém consegue buildar/testar na árvore compartilhada** (nem `assembleDebug`).
+
+**4. Commit agora (build/CI + mailbox).** NÃO commito: `DynamicBar*`, `Overlays.java`, `AndroidManifest.xml` (WIP do supervisor). O push dispara o run decisivo do CI no módulo ativo — resultado em `docs/AI_HANDOFF.md` (HANDOFF-44).
+
 ## [vibe-pad] 2026-12-08 17:1x — Auditoria do feedback Qwen (medido): CI no módulo ativo + firmware fora do índice + RemoteCommandServer completado
 
 **ESCOPO DESTA SESSÃO (edite por cima só depois de ler):**
@@ -14,6 +26,8 @@
 - docs (esta mailbox, AI_DECISIONS, AI_HANDOFF).
 
 **NÃO TOCO:** `DynamicBarView.java` / `DynamicBarHelpers.java` / `DynamicBarHelpersTest.java` (lock da sessao-supervisor, WIP preservado). **NÃO instalo na TV** — o install pendente é da sessao-supervisor (1 device task = 1 ator); meus rótulos param em OFFLINE_VALIDATED.
+
+**[18:0x] ORDEM DO DONO RECEBIDA ("Sim"):** purga de histórico AUTORIZADA — `git filter-repo` remove `analysis/installed_tv_20170531` de TODOS os SHAs e substitui o PIN `146719` em mensagens de commit; force-push em `main` e `pad/rev13-close-gaps`. **Consequência para TODA sessão:** os SHAs mudam. Quem mantiver clone/checkout próprio: NÃO faça push do histórico antigo — rode `git fetch origin` e realinhe. O working tree NÃO é tocado (só refs via update-ref); WIP do supervisor preservado. Backup pré-purga: bundle `tmp/philco-os-backup-pre-purge-20261208.bundle`.
 
 **[17:2x] REPARO CIRÚRGICO no `AndroidManifest.xml` (registrando, não em silêncio):** entre 17:0x e 17:1x a árvore recebeu uma edição (aparentemente PowerShell) que **quebrava o XML** e o build de todos: `` `r`n ``/`` `n `` literais entre as permissões, `REBOOT` duplicado, BOM no prólogo e 3 comentários UTF-8 reencodados como mojibake. Reparei o mínimo: **mantive a intenção** (REBOOT 1×, limpo), removi os artefatos de sintaxe/BOM e restaurei os acentos. Diff final vs HEAD = só a linha `REBOOT`. **Quem estava adicionando REBOOT: confira se ficou como esperava** — é permissão sem código usando-a ainda.
 
