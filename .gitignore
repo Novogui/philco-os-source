@@ -33,3 +33,9 @@ output/
 tmp/
 hs_err_pid*.log
 *.class
+# Evidencias de device (screenshots/logs com PIN da Central Remota) - nunca comitar
+_evidence/
+# Cache local do plugin superpowers
+.superpowers/
+# Sandbox de port do esboco 3 (contem APKs e android.jar, artefatos pesados)
+prototypes/dynbar-esboco3-android/

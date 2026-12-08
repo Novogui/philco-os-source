@@ -59,7 +59,7 @@
     "nemotron-ultra-fallback-1": {
       "mode": "primary",
       "description": "Supervisor FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
-      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "model": "kilo/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "accent",
       "prompt": "{file:./prompts/nemotron-ultra.md}",
@@ -78,7 +78,7 @@
     "nemotron-ultra-fallback-2": {
       "mode": "primary",
       "description": "Supervisor FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "accent",
       "prompt": "{file:./prompts/nemotron-ultra.md}",
@@ -96,9 +96,9 @@
     },
     "nemotron-ultra-fallback-3": {
       "mode": "primary",
-      "description": "Supervisor FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "description": "Supervisor FALLBACK 3 (Inkling 2 Small via NVIDIA, variant high): use se o anterior esgotar",
       "model": "nvidia/thinkingmachines/inkling-2-small",
-      "variant": "max",
+      "variant": "high",
       "color": "accent",
       "prompt": "{file:./prompts/nemotron-ultra.md}",
       "permission": {
@@ -193,7 +193,7 @@
       "mode": "all",
       "description": "Revisor independente e cético: regressões, conflitos, API 19, leaks, null safety",
       "model": "opencode/deepseek-v4.1-flash-free",
-      "variant": "max",
+      "variant": "high",
       "color": "warning",
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
@@ -213,7 +213,7 @@
     "reviewer-fallback-1": {
       "mode": "all",
       "description": "Revisor FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
-      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "model": "kilo/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "warning",
       "prompt": "{file:./prompts/reviewer.md}",
@@ -234,7 +234,7 @@
     "reviewer-fallback-2": {
       "mode": "all",
       "description": "Revisor FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "warning",
       "prompt": "{file:./prompts/reviewer.md}",
@@ -254,9 +254,9 @@
     },
     "reviewer-fallback-3": {
       "mode": "all",
-      "description": "Revisor FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "description": "Revisor FALLBACK 3 (Inkling 2 Small via NVIDIA, variant high): use se o anterior esgotar",
       "model": "nvidia/thinkingmachines/inkling-2-small",
-      "variant": "max",
+      "variant": "high",
       "color": "warning",
       "prompt": "{file:./prompts/reviewer.md}",
       "permission": {
@@ -361,7 +361,7 @@
       "mode": "all",
       "description": "Arquiteto: estrutura, dependências, acoplamento e impacto de mudanças (só analisa)",
       "model": "opencode/deepseek-v4.1-flash-free",
-      "variant": "max",
+      "variant": "high",
       "color": "info",
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
@@ -381,7 +381,7 @@
     "architect-fallback-1": {
       "mode": "all",
       "description": "Arquiteto FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
-      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "model": "kilo/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "info",
       "prompt": "{file:./prompts/architect.md}",
@@ -402,7 +402,7 @@
     "architect-fallback-2": {
       "mode": "all",
       "description": "Arquiteto FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "info",
       "prompt": "{file:./prompts/architect.md}",
@@ -422,9 +422,9 @@
     },
     "architect-fallback-3": {
       "mode": "all",
-      "description": "Arquiteto FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "description": "Arquiteto FALLBACK 3 (Inkling 2 Small via NVIDIA, variant high): use se o anterior esgotar",
       "model": "nvidia/thinkingmachines/inkling-2-small",
-      "variant": "max",
+      "variant": "high",
       "color": "info",
       "prompt": "{file:./prompts/architect.md}",
       "permission": {
@@ -549,7 +549,7 @@
     "tester-fallback-1": {
       "mode": "all",
       "description": "Tester FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
-      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "model": "kilo/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "success",
       "prompt": "{file:./prompts/tester.md}",
@@ -570,7 +570,7 @@
     "tester-fallback-2": {
       "mode": "all",
       "description": "Tester FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "success",
       "prompt": "{file:./prompts/tester.md}",
@@ -590,9 +590,9 @@
     },
     "tester-fallback-3": {
       "mode": "all",
-      "description": "Tester FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "description": "Tester FALLBACK 3 (Inkling 2 Small via NVIDIA, variant high): use se o anterior esgotar",
       "model": "nvidia/thinkingmachines/inkling-2-small",
-      "variant": "max",
+      "variant": "high",
       "color": "success",
       "prompt": "{file:./prompts/tester.md}",
       "permission": {
@@ -784,7 +784,7 @@
     "vision-fallback-4": {
       "mode": "all",
       "description": "Vision FALLBACK 4 (ERNIE 5.5 Flash via Kilo, text-only, variant high): use se o anterior esgotar",
-      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "model": "kilo/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "secondary",
       "prompt": "{file:./prompts/vision.md}",
@@ -806,7 +806,7 @@
     "vision-fallback-5": {
       "mode": "all",
       "description": "Vision FALLBACK 5 (ERNIE 5.5 Flash via OpenRouter, text-only, variant high): use se o anterior esgotar",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "secondary",
       "prompt": "{file:./prompts/vision.md}",
@@ -827,9 +827,9 @@
     },
     "vision-fallback-6": {
       "mode": "all",
-      "description": "Vision FALLBACK 6 (Inkling 2 Small via NVIDIA, text-only, variant max): use se o anterior esgotar",
+      "description": "Vision FALLBACK 6 (Inkling 2 Small via NVIDIA, text-only, variant high): use se o anterior esgotar",
       "model": "nvidia/thinkingmachines/inkling-2-small",
-      "variant": "max",
+      "variant": "high",
       "color": "secondary",
       "prompt": "{file:./prompts/vision.md}",
       "permission": {
@@ -892,7 +892,7 @@
     "docs-fallback-1": {
       "mode": "all",
       "description": "Docs FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
-      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "model": "kilo/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
@@ -912,7 +912,7 @@
     "docs-fallback-2": {
       "mode": "all",
       "description": "Docs FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
@@ -931,9 +931,9 @@
     },
     "docs-fallback-3": {
       "mode": "all",
-      "description": "Docs FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "description": "Docs FALLBACK 3 (Inkling 2 Small via NVIDIA, variant high): use se o anterior esgotar",
       "model": "nvidia/thinkingmachines/inkling-2-small",
-      "variant": "max",
+      "variant": "high",
       "color": "primary",
       "prompt": "{file:./prompts/docs.md}",
       "permission": {
@@ -1051,7 +1051,7 @@
     "simplifier-fallback-1": {
       "mode": "all",
       "description": "Simplificador FALLBACK 1 (ERNIE 5.5 Flash via Kilo, variant high): use se o anterior esgotar",
-      "model": "kilo/baidu/ernie-5.5-flash-preview:free",
+      "model": "kilo/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "primary",
       "prompt": "{file:./prompts/simplifier.md}",
@@ -1070,7 +1070,7 @@
     "simplifier-fallback-2": {
       "mode": "all",
       "description": "Simplificador FALLBACK 2 (ERNIE 5.5 Flash via OpenRouter, variant high): use se o anterior esgotar",
-      "model": "openrouter/baidu/ernie-5.5-flash-preview:free",
+      "model": "openrouter/baidu/ernie-5.5-flash-preview",
       "variant": "high",
       "color": "primary",
       "prompt": "{file:./prompts/simplifier.md}",
@@ -1088,9 +1088,9 @@
     },
     "simplifier-fallback-3": {
       "mode": "all",
-      "description": "Simplificador FALLBACK 3 (Inkling 2 Small via NVIDIA, variant max): use se o anterior esgotar",
+      "description": "Simplificador FALLBACK 3 (Inkling 2 Small via NVIDIA, variant high): use se o anterior esgotar",
       "model": "nvidia/thinkingmachines/inkling-2-small",
-      "variant": "max",
+      "variant": "high",
       "color": "primary",
       "prompt": "{file:./prompts/simplifier.md}",
       "permission": {

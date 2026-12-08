@@ -51,10 +51,10 @@ flowchart TD
 
 | Nível | Agent (ex: reviewer) | Modelo | Provider | Variant |
 |-------|----------------------|--------|----------|---------|
-| **Primário** | `reviewer` | **DeepSeek V4.1 Flash** | OpenCode | max |
+| **Primário** | `reviewer` | **DeepSeek V4.1 Flash** | OpenCode | high |
 | 1 | `reviewer-fallback-1` | **ERNIE 5.5 Flash** | Kilo Code | high |
 | 2 | `reviewer-fallback-2` | ERNIE 5.5 Flash | OpenRouter | high |
-| 3 | `reviewer-fallback-3` | Inkling 2 Small | NVIDIA | max |
+| 3 | `reviewer-fallback-3` | Inkling 2 Small | NVIDIA | high |
 | 4 | `reviewer-fallback-4` | MiniMax M3.1 Flash | NVIDIA | thinking |
 | 5 | `reviewer-fallback-5` | Nemotron 3 Ultra 550B | Kilo Code | high |
 | 6 | `reviewer-fallback-6` | Nemotron 3.5 Super VL | OpenCode | high |
@@ -67,7 +67,7 @@ flowchart TD
 // Se erro de quota/modelo indisponível:
 Task({ agent: "reviewer-fallback-1", ... })  // ERNIE 5.5 Flash (Kilo, high)
 Task({ agent: "reviewer-fallback-2", ... })  // ERNIE 5.5 Flash (OpenRouter, high)
-Task({ agent: "reviewer-fallback-3", ... })  // Inkling 2 Small (NVIDIA, max)
+Task({ agent: "reviewer-fallback-3", ... })  // Inkling 2 Small (NVIDIA, high)
 Task({ agent: "reviewer-fallback-4", ... })  // MiniMax M3.1 Flash (NVIDIA, thinking)
 Task({ agent: "reviewer-fallback-5", ... })  // Nemotron 3 Ultra 550B (NVIDIA, high)
 Task({ agent: "reviewer-fallback-6", ... })  // Nemotron 3.5 Super VL (OpenCode, high)
