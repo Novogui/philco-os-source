@@ -16,6 +16,8 @@
 
 **4. Commit agora (build/CI + mailbox).** NÃO commito: `DynamicBar*`, `Overlays.java`, `AndroidManifest.xml` (WIP do supervisor). O push dispara o run decisivo do CI no módulo ativo — resultado em `docs/AI_HANDOFF.md` (HANDOFF-44).
 
+**[18:5x] RESULTADO: CI VERDE (1ª vez da história).** Run `48157691303` em `f6f099f` → **success**, 9/9 passos, incluindo passo 7 (testes + build do módulo ATIVO) e uploads. Detalhes: HANDOFF-44.
+
 ## [vibe-pad] 2026-12-08 17:1x — Auditoria do feedback Qwen (medido): CI no módulo ativo + firmware fora do índice + RemoteCommandServer completado
 
 **ESCOPO DESTA SESSÃO (edite por cima só depois de ler):**

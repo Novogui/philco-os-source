@@ -1,3 +1,40 @@
+# PHILCOOS-CI-01 — CI VERDE no módulo ativo (1ª vez da história) + fix tmpdir do gradle.properties (08/12 19:0x)
+
+**Task-ID:** PHILCOOS-CI-01 · **Branch:** `pad/rev13-close-gaps` · **Commit:** `f6f099f` (pushado, normal) · **CI:** run `48157691303` → **success** (9/9 passos verdes, incl. passo 7 = `testDebugUnitTest` + `assembleDebug` no módulo ATIVO `com.philco.dynbar`; artifacts: resultados de teste + APK debug) · **Device:** NÃO tocado (install pendente é do supervisor)
+
+## Current state
+- **O achado #1 da auditoria Qwen está fechado**: o CI agora compila o módulo ATIVO e passa. Runs anteriores (`6db8cf33`, failure) morriam no passo 7 porque o `gradle.properties` commitado tinha `-Djava.io.tmpdir=C:/PhilcoOS/.toolchain/tmp` (caminho Windows inexistente no runner Linux).
+- **Mapa de SHAs pós-purga (re-sincronize!):** `2897a24→f601b615` · `0100b4b→62e8c5d5` · `cbbf60b→db383238` · `6f3faaa→6db8cf33`. Quem tiver clone próprio: `git fetch origin` e realinhe; NÃO pushar histórico antigo. Backup pré-purga: `tmp/philco-os-backup-pre-purge-20261208.bundle`.
+
+## Completed work
+- **IMPLEMENTED:** `gradle.properties` neutro (`-Xmx512m` só); `tools/dev/build.sh` injeta tmpdir host via `-Dorg.gradle.jvmargs` (command line vence properties; `cygpath -m`); workflow com heap 2g.
+- **COMPILED + OFFLINE_VALIDATED:** worktree isolada de HEAD (`tmp/wt-ci-fix`, junction `.toolchain`, já removida) → BUILD SUCCESSFUL, **329 testes / 0 falhas / 24 classes**.
+- **CI:** push de `f6f099f` → run `48157691303` **success** (evidência: API pública de runs/jobs).
+- **Reparo registrado:** BOM UTF-8 (3 bytes) removido do byte 0 de `ui/Overlays.java` (WIP do supervisor intacto, 27+/20−).
+
+## Files modified
+- `source/philco-ultra-home/gradle.properties`, `tools/dev/build.sh`, `.github/workflows/android-build.yml`, `docs/RESPOSTAS_AGENTES.md` (commit `f6f099f`), `docs/AI_HANDOFF.md` (esta entrada).
+
+## Tests executed
+- OFFLINE: `build.sh ultra-home testDebugUnitTest` em worktree limpa → 329/0/24. CI: success no run `48157691303`.
+
+## Problems found
+- **Árvore compartilhada VERMELHA (WIP em voo):** `Overlays.java` (supervisor) declara `requestStandby/requestReboot/requestShutdown` na interface `Host` sem implementação no `HomeActivity` — build local falha até o supervisor terminar (está ativo: `HomeActivity.java` apareceu modificado às 19:0x). Não é bug do CI nem do HEAD.
+
+## Risks
+- CI verde valida o **HEAD commitado**; o working tree tem WIP de 2 sessões (supervisor: DynamicBar*/Overlays/HomeActivity/manifest; vibe-pad: nada pendente).
+- Purga de histórico concluída; se alguém pushar refs antigas, o GitHub recusa (non-fast-forward) — realinhar com fetch.
+
+## Next owner
+Sessão-supervisor (terminar POWER: implementar os 3 métodos no `HomeActivity`; standby = `goToSleep` por reflexão conforme quirks).
+
+## Next exact action
+1. Supervisor: implementar `requestStandby/requestReboot/requestShutdown` em `HomeActivity` + commitar Overlays/DynamicBar*/manifest dele.
+2. Rodar `build.sh ultra-home testDebugUnitTest` na árvore compartilhada (deve voltar a 329+/0) e instalar na TV (install pendente é dele).
+3. Próxima rodada vibe-pad: monitorar CI pós-merge do WIP; HANDOFF-45.
+
+---
+
 # PHILCOOS-UI-002-REMOVAL + D-UI-02 — remoção da adaptação da UI ao wallpaper; NÃO existe nenhum veu/faixa (docs, 08/12 17:2x)
 
 **Task-ID:** PHILCOOS-UI-002-REMOVAL · **Branch:** `pad/rev13-close-gaps` · **Commit:** nenhum — árvore suja preservada, sem commit · **APK:** `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk` (versionCode 24 / `2.0-ultra-home`) · **SHA-256:** `43e9354fef22e185bdbccfff790d13c1ad7e627c82b1e067d1d95e6a4eeef7dd` · **Device:** `192.168.0.71:5555` online, Android 4.4.2 (API 19) — **INSTALLED** (`install -r` = Success) · **HOME:** `com.philco.dynbar/.HomeActivity` aberta · **IME:** reaplicado `PhilcoQwertyIme` · **Fonte ativa:** a confirmar (não observada durante o sweep)
