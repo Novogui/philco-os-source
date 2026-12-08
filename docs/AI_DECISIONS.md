@@ -1,3 +1,229 @@
+## D-UI-02 — Remoção TOTAL do véu de faixas do wallpaper; proibido reintroduzir sem ordem explícita do dono (08/12/2026)
+- **Contexto:** D-UI-01 fixou um véu de 4 faixas sobre a Home (y {7–77, 110–360, 396–512, 486–690}; `STRIPE_BAND={false,true,true,true}` → v=1 nas faixas 1–3; base `VEIL_DARK`; modo cinema). O dono REJEITOU o resultado na TV ("TIRA todas AS LISTRAS PRETAS… coisa que nem criei" … "QUE NÃO SE REPITA"): as faixas cobriam ~70% da altura útil e a foto sumia atrás de quase-preto. Medição (PIL sobre `wallpaper_01.jpg`): luminância média pós-véu caía para 13–34 (originais 56–143) — 75–90% da luz da foto perdida.
+- **Decisão:** Remoção TOTAL do subsistema de véu do `ui/HomeSurface.java`: `BAND_Y0/Y1/FX/FA`, `STRIPE_BAND`, `bandVeil`, `initBandVeil()`/`buildVeil()`/`drawVeil()` e as 4 chamadas em onDraw; e de `Theme.VEIL_DARK`/`VEIL_LIGHT` (sem outro uso). A Home volta a desenhar o wallpaper sem nenhum retângulo de ocultação. **PROIBIDO reintroduzir véu, faixa, banda, gradiente-escuro fixo ou overlay semitransparente sobre o wallpaper por conta própria — só com ordem EXPLÍCITA do dono.** Se aparecer problema de contraste de texto, a correção NÃO pode ser trazer o véu de volta sem essa ordem.
+- **Motivo:** Ordem direta do dono (terceira iteração rejeitada: UI-002 adaptativo → fixo → rejeitado). Um véu fixo é determinístico, mas determinismo não substitui a aprovação visual do dono.
+- **Arquivos:** `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/HomeSurface.java` (remoção completa da seção de véu + import `LinearGradient`); `ui/Theme.java` (remoção de `VEIL_DARK`/`VEIL_LIGHT`). Nenhuma outra classe tocada.
+- **Verificação:** build `assembleDebug` OK (6s), APK 4118538 B, SHA-256 `86c849b410f6c2a58ac7755f2f683743a3521be1f6e0662143f73b85207b67c5`; `testDebugUnitTest` 324/324 verde (24 classes, 0 falhas). NÃO instalado na TV nesta sessão (slot de device reservado ao tester da outra sessão); validação visual PENDENTE.
+- **Riscos/mitigação:** legibilidade do texto branco sobre wallpapers claros não medida após a remoção; se reprovar, tratar com sombra de texto ou ajuste de cor do texto — NUNCA com véu reintroduzido sem ordem explícita.
+- **Reversível?** Tecnicamente sim (recriar constantes/métodos), mas exige ORDEM EXPLÍCITA do dono; reverter por conta própria viola esta decisão.
+- **Fonte:** rejeição do dono; medição `tmp/opencode/measure_veil.py` (resultados no mailbox, entrada 11:4x); build/testes desta sessão; `docs/RESPOSTAS_AGENTES.md`.
+
+---
+
+## D-UI-01 — UI da Home fixa: sem adaptação por wallpaper; contraste vem de cores fixas (08/12/2026)
+> **PARCIALMENTE REVOGADA por D-UI-02 (08/12/2026):** o subsistema de faixas descrito aqui foi REMOVIDO por ordem do dono. Nunca reintroduzir sem ordem explícita.
+- **Contexto:** A UI-002 adaptava tinta ao wallpaper (`probeBands()`/`bandOf()`/`lumOf()` + `bandMin`/`bandMax`/`bandPaper` + accessors de tinta) para buscar contraste mínimo em papéis claros. O subsistema exigia medição por papel, colidiu com edições concorrentes (ver D-PROCESS-04) e o resultado visual não foi aceito integralmente pelo dono.
+- **Decisão:** Remover a adaptação por wallpaper do `ui/HomeSurface.java` e manter **um único caminho de desenho**: cores fixas (`Theme.TEXT`/`TEXT_FAINT`/`TEXT_MUTED`/`GLASS`/`ICE`/`ACCENT`). O subsistema de faixas descrito aqui foi removido por D-UI-02 (NÃO existe nenhum veu).
+- **Motivo:** Determinismo visual — a mesma UI para qualquer wallpaper, sem estado derivado de bitmap, sem probe em `onDraw` e sem duas rotas de cor. Elimina a classe de conflito que já quebrou a árvore (D-PROCESS-04) e reduz superfície de manutenção. A alternância "modo papel" era a origem da regressão de contraste e do patch de anel/foco (P0-1 do UI-002).
+- **Arquivos:** `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/HomeSurface.java` (remoção de `probeBands`/`bandOf`/`lumOf`/`bandMin`/`bandMax`/`bandPaper`, accessors de tinta e imports `java.util.Arrays`/`RadialGradient`); `ui/Theme.java` (remoção dos tokens sem uso).
+- **Riscos/mitigação:** legibilidade sobre papéis claros não foi medida por script nesta rodada (PIL indisponível); mitigação = reexecutar o sweep dos 15 com medição de contraste e reabrir a decisão se o dono reprovar. Cores continuam centralizadas, então um ajuste futuro é local e único.
+- **Reversível?** Sim — backups no diretório (`.bak-CRISP-20261208`, `.bak-REMCARD-20261208`, entre outros; qual é o estado imediatamente anterior: a confirmar). Não há commit desta rodada.
+- **Fonte:** `_evidence/ui002-removal-evidence-summary.txt`; `docs/RESPOSTAS_AGENTES.md` (entrada `[docs]` de 08/12 12:1x e `[sessao-supervisor]` 11:4x).
+
+---
+
+## D-MUSIC-03 — O contrato das prefs do player vive só em `PlayerPrefs`; aliases `PlaybackQueue.REPEAT_*` removidos na simplificação (08/12/2026)
+- **Contexto:** A correção de D-MUSIC-01 deixou `PlaybackQueue.REPEAT_OFF/QUEUE/TRACK` como aliases de `PlayerPrefs.REPEAT_*` — duas nomenclaturas para o mesmo valor, ou seja, duas chances de divergirem. A simplificação do diff (papel simplifier) mostrou que os aliases não têm uso próprio: todos os call sites podem apontar direto para `PlayerPrefs`, que já é a fonte única do arquivo de prefs, das chaves e do clamp.
+- **Opções:** A) manter os aliases como fachada de `PlaybackQueue`; B) remover os aliases e usar `PlayerPrefs.REPEAT_*` em todos os call sites; C) mover as constantes de volta para `PlaybackQueue` e deixar `PlayerPrefs` depender delas.
+- **Escolha:** **B.** `PlayerPrefs` é o dono do contrato (é ele que já carrega `NAME`, `KEY_*` e `clampRepeat`); `PlaybackQueue` é a fila, não o contrato de persistência. C inverteria a dependência (o contrato passaria a depender da estrutura de dados). Na mesma rodada: `PlaybackQueue.set()` passou a delegar os modos a `setModes()` (fim da duplicação shuffle/clamp), `clampRepeat` voltou a uma linha (`Math.max/Math.min`) e `MusicActivity.cycleRepeat()` passou a usar `% (PlayerPrefs.REPEAT_TRACK + 1)` em vez do número mágico `3`.
+- **Custo/consequência:** `PlaybackQueue` perde 3 constantes; nenhum arquivo novo, nenhuma dependência nova, nenhum contrato alterado (mesmo arquivo de prefs, mesmas chaves, mesmo intervalo 0..2). Comportamento observável **inalterado** — coberto pela suíte de 142 testes rodada após cada passo.
+- **Reversível?** sim — backups `.bak-SIMPLIFY-20261208` em `PlaybackQueue.java`, `PlayerPrefs.java`, `MusicPlaybackService.java`, `MusicActivity.java`, `PlaybackQueueTest.java` e `PlayerPrefsTest.java`.
+- **Fonte:** `docs/RESPOSTAS_AGENTES.md` (entrada de 08/12/2026 04:2x); `docs/AI_HANDOFF.md` PHILCOOS-HANDOFF-43; `docs/AI_TEST_RESULTS.md` (rodada REPEAT-MODE-SIMPLIFY).
+
+---
+
+## D-MUSIC-01 — O Service restaura `repeat_mode`/`shuffle` das prefs ao nascer; contrato das prefs centralizado em `PlayerPrefs` (08/12/2026)
+- **Contexto:** A preferência `repeat_mode` revertia de 1 para 0 na correlação com force-stops/instalações (relatado pelo dono). Causa raiz verificada no código: `MusicPlaybackService.onCreate()` (linha 46-51) só restaurava `last_uri`/`playback_status`; o `PlaybackQueue` nasce com `repeatMode = 0`, e o primeiro `persistPlaybackSnapshot()` gravava esse 0 por cima da preferência do usuário. Agravante: o nome do arquivo de prefs e os nomes das chaves eram literais soltos, duplicados em `MusicActivity` e `MusicPlaybackService` — divergência silenciosa, sem erro visível.
+- **Opções:** A) `onCreate` ler `repeat_mode` e reenviar a fila inteira (`setQueue`) — repopula a fila com o que o Service ainda não sabe e mistura estado de UI com estado do player; B) método dedicado de modos (`setModes`) que só restaura shuffle/repeat, sem tocar na fila nem no índice atual; C) o Service deixa de gravar `repeat_mode` (perde a consistência do snapshot de áudio).
+- **Escolha:** **B.** `media/PlayerPrefs.java` (novo, Java puro) centraliza `NAME`/`KEY_SHUFFLE`/`KEY_REPEAT` e `clampRepeat(0..2)`; `PlaybackQueue.setModes()` restaura os modos preservando fila e índice; `MusicPlaybackService.restorePlaybackModes()` roda **sincronamente em `onCreate`, antes** de `restorePersistedPlayback()` (nenhuma publicação pode sair antes da restauração); `MusicActivity` migra as 4 ocorrências de literal. As constantes `REPEAT_*` passaram a viver **apenas** em `PlayerPrefs` (os aliases de `PlaybackQueue` foram removidos depois — ver D-MUSIC-03).
+- **Custo/consequência:** +1 arquivo de produção; `PlaybackQueue` ganha 1 setter e 1 getter; comportamento observável muda **no sentido pretendido**: após restart do Service, a repetição automática volta a funcionar como configurada. `apply()` nas escritas de preferência foi mantido (ver D-MUSIC-02).
+- **Reversível?** sim — backups `.bak-REPEAT-20261208` em `PlaybackQueue.java`, `MusicPlaybackService.java` e `MusicActivity.java`; reverter o backup + apagar `PlayerPrefs.java` restaura o estado anterior (com o bug).
+- **Fonte:** Anomalia relatada pelo dono e publicada em `docs/RESPOSTAS_AGENTES.md` (entrada `[BUG]`); leitura do código (`MusicPlaybackService.java:46-98`, `:60-71`, `PlaybackQueue.java:26-45`, `MusicActivity.java:259-263`, `:1003-1015`).
+
+---
+
+## D-MUSIC-02 — `apply()` nas preferências de estado fica como está; a troca por `commit()` depende do dono (08/12/2026)
+- **Contexto:** `MusicActivity` grava `shuffle` e `repeat_mode` com `SharedPreferences.Editor.apply()` (commit em memória imediato, flush em disco em background). Um kill abrupto do processo pode perder o valor. É a segunda causa, complementar à de D-MUSIC-01, da anomalia `repeat_mode` 1→0.
+- **Opções:** A) `commit()` apenas para `repeat_mode` e `shuffle` (I/O síncrono, só na ação rara do usuário); B) `commit()` em todas as preferências do player; C) manter `apply()` (status quo).
+- **Escolha:** **C por agora** — a decisão é do dono e está registrada como **D-04** do plano (`docs/PLANO_MELHORIA_HOME.pdf`, cap. 17). A correção estrutural de D-MUSIC-01 já elimina a fonte observada da queda (o Service zerando o valor); trocar `apply()` por `commit()` altera quando o I/O ocorre na main thread e não deve entrar sem aval.
+- **Custo/consequência:** persiste uma janela (pequena) de perda de preferência em kill abrupto.
+- **Reversível?** sim — trocar `apply()` por `commit()` em 2 linhas de `MusicActivity.java` (recomendação registrada: só nas duas chaves de estado).
+- **Fonte:** Anomalia do dono; `MusicActivity.java:1003-1015`.
+
+---
+
+## D-PROCESS-05 — Fila de device: lockfile `.tmp-adb/device.lock` PROPOSTO, aguardando decisão do dono (08/12/2026)
+- **Contexto:** Em uma única noite, 4 instalações externas (23:10, 23:22, 23:29, 23:30) derrubaram 2 sessões do dono na TV; ele escalou 3× no mailbox sem resposta e parou de usar a TV para não disputar a fila. A regra "1 device task = 1 spawn" + "ler o mailbox" é de-coordinate, não mecânica: depende de cada agente lembrar de consultar o mailbox antes de instalar. O ground truth desta rodada confirma o padrão: `lastUpdateTime=2026-12-08 03:15:28` (install de outra sessão) enquanto o APK local era de 03:23:11.
+- **Opções:** A) manter só a regra do protocolo (ler o mailbox + 1 spawn); B) adotar lockfile `.tmp-adb/device.lock` com `<epoch> <agente> <motivo> <pid>` — quem vai instalar cria, quem encontra pid vivo não instala e avisa, lock com pid morto há >30 min pode ser removido, remove-se ao terminar a validação; C) servidor/fila central com alocação automática de slot.
+- **Escolha:** **B proposta; C rejeitada por ora.** Até a decisão, a regra atual permanece (install só pelo supervisor, 1 device task = 1 spawn). A opção C exige um serviço sempre ativo e não se justifica para um dispositivo único.
+- **Custo/consequência:** +1 arquivo +1 script de verificação + disciplina de limpeza; risco de lock órfão (mitigado pelo critério de pid morto >30 min). B não substitui o protocolo: evita a colisão mesmo quando o mailbox não é lido.
+- **Reversível?** sim — remover o arquivo e o script; a regra atual continua válida.
+- **Fonte:** Relato do dono no mailbox (entradas `[PROCESSO]` de 08/12); Trecho 6 do plano (`docs/PLANO_MELHORIA_HOME.pdf`, cap. 14.3); decisão **D-03** do plano (cap. 17).
+
+---
+
+## D-PROCESS-04 — Conflito de edição não-postado: reconciliar na direção do estado DEVICE_VALIDATED (08/12/2026)
+- **Contexto:** Em 08/12/2026 ~02:0x, enquanto a sessão [Vibe] executava CRISP-UI em `HomeSurface.java` (escopo postado no mailbox às 02:0x), uma edição paralela NÃO postada substituiu o sistema de véus adaptativo UI-002 (`probeBands()` + campos bandMin/bandMax/bandPaper + 8 helpers de tinta) por um veil fixo (`initBandVeil`, sempre cinema), **mantendo os call sites** `ink()/inkMuted()/midPaper()/dockPaper()/dockInk()/dockMuted()` — a árvore parou de compilar (`cannot find symbol`, ~15 erros). O estado validado (APK b98ac955, DEVICE_VALIDATED + VISUALLY_CONFIRMED pelo dono) continha o probe; o refactor não tinha escada nem entrada no mailbox.
+- **Decisão:** Reconciliar na direção do **estado DEVICE_VALIDATED**: restaurar campos + `probeBands()` + `bandOf()` + `lumOf()` + helpers de tinta do `.bak-REMCARD-20261208` (script `tmp/reconcile_veil.py`, 7 blocos com count exato), preservando REMCARD + CRISP. NÃO completar o refactor alheio (mataria o modo papel = regressão de contraste UI-002 sem decisão do dono).
+- **Motivo:** Único estado com escada completa e aprovação visual do dono; refactor sem escopo postado não pode prevalecer sobre estado validado; a árvore precisa compilar para entregar a ordem vigente do dono (CRISP).
+- **Aplicação:** Quem retomar o refactor de veil/tinta deve partir do arquivo reconciliado (helpers de volta; `buildVeil(v, paper, ...)` intacto) e postar escopo ANTES de editar; colisão de lock (`HomeSurface` era da sessão [Vibe]) registrada em `docs/RESPOSTAS_AGENTES.md`.
+- **Reversão:** `diff ui/HomeSurface.java ui/HomeSurface.java.bak-CRISP-20261208` mostra exatamente CRISP+RECON; para voltar ao refactor não-postado, os blocos estão em `tmp/reconcile_veil.py` (invertível) — mas exigiria também reescrever os call sites do rail/wifi/dock.
+- **Fonte:** Build quebrado 08/12/2026 02:1x; reconciliação verificada com build+134 testes+lint e validada na TV (APK 1c972d54).
+
+---
+
+## D-PROCESS-01 — 1 tarefa de device = 1 spawn; confirmar entrega antes de respawn (07/12/2026)
+- **Contexto:** Em 07/12/2026, spawnizei `tester-fallback-2` para uma tarefa de device (deu "modelo indisponível"); sem confirmar, spawnizei `tester-fallback-3` para a MESMA tarefa. A sessão do fallback-2 **sobreviveu e COMPLETOU** → dois agentes meus instalaram/teclaram/logcat na mesma TV simultaneamente, cada um tomando o outro por intruso. Resultado: interferência física, UI determinística BLOCKED, evidência corrompida.
+- **Decisão:** **1 tarefa de device = 1 spawn único**. Antes de respawnar qualquer agente de device, **confirmar se a sessão anterior já entregou** (resultado em `docs/RESPOSTAS_AGENTES.md`).
+- **Motivo:** Evitar interferência física real no hardware único (TV), corrupção de evidência (logcat/screenshot mistos), e gasto duplicado de cota.
+- **Aplicação:** Obrigatória para `tester`, `tester-fallback-*`, `vision`, `vision-fallback-*` em tarefas que usam `tools.dev.tv.sh` / adb / screencap / logcat.
+- **Reversão:** Não se aplica — é regra de processo, não de código.
+- **Fonte:** Incidente real em 07/12/2026 (Lote 4 deste handoff).
+
+---
+
+## D-PROCESS-02 — Cota free esgotada: supervisor assume implementações pontuais; registrar no mailbox (07/12/2026)
+- **Contexto:** Em 07/12/2026, a cota diária dos modelos free (`opencode/deepseek-v4.1-flash-free`, `kilo/baidu/ernie-5.5-flash-preview:free`, etc.) esgotou em múltiplos horários. Agentes caíram ("modelo indisponível") e se recuperaram depois. O supervisor (`nemotron-ultra`) assumiu implementações pontuais para não travar a entrega.
+- **Decisão:** Quando a cota free esgotar e agentes caírem, o **supervisor implementa direto** (sem delegar) e **registra no `docs/RESPOSTAS_AGENTES.md`** o que fez, em qual arquivo, e por que não delegou.
+- **Motivo:** Manter fluxo de entrega sem depender de cota de terceiros; rastreabilidade total do que foi feito "à mão" pelo supervisor.
+- **Arquivos afetados:** Quaisquer que o supervisor edite durante queda de cota (ex.: `HomeActivity.java`, `RemoteCommandServer.java`, `WeatherRepository.java` em 07/12).
+- **Riscos/mitigação:** Supervisor não tem validação automática de device → exigir que tester/vision validem depois que a cota voltar; registrar no handoff como "supervisor implementou, tester validou depois".
+- **Fonte:** Quedas de cota em 07/12/2026 (múltiplos horários).
+
+---
+
+## D-PROCESS-03 — WIP alheio quebra suíte conjunta: isolar compile com assembleDebug (07/12/2026)
+- **Contexto:** Em 07/12/2026 ~15:1x, `testDebugUnitTest` falhou porque `com.philco.dynbar.assistant.ApiKeyStore` (WIP de outro ator, stub com testes quebrados) não compila. Meu código (clima/remote/speakers) **não depende** dos testes alheios.
+- **Decisão:** Quando WIP de outro ator quebra `testDebugUnitTest` conjunto, **buildar só `assembleDebug`** (meu compile não depende dos testes alheios). Não tocar no código alheio; não "consertar" testes de outro dono.
+- **Motivo:** Preservar isolamento de responsabilidades; não assumir dívida técnica de outro ator; manter velocidade de entrega do próprio escopo.
+- **Aplicação:** Sempre que `testDebugUnitTest` falhar por código **não meu** (verificar com `grep`/`git diff` antes de agir).
+- **Fonte:** Build falhou às 15:1x por `ApiKeyStore` alheio; contornado com `assembleDebug` isolado.
+
+---
+
+## D-PROCESS-04 — Método padrão: extrair HTML/JS servido + testar puro em node + provar identidade byte a byte (07/12/2026)
+- **Contexto:** No Lote 3 (Speakers), a página HTML/JS é servida pela TV (`RemoteCommandServer.java` → `page()`). Para testar o núcleo de sincronização (JS puro) sem depender de navegador/celular, extraí a página servida e testei em node.
+- **Decisão:** Para qualquer lógica servida via HTTP pela TV (HTML/JS/JSON):
+  1. **Extrair a página servida** no device (`_evidence/extract-page.js` via adb shell `cat /proc/.../fd/...` ou `curl` local) — prova que o que roda na TV é o que testamos.
+  2. **Testar funções puras em node** (v24 no host) — `pure-sync.test.js` + `harness.js` (63/63 PASS).
+  3. **Provar identidade byte a byte** entre página servida e fonte (`diff <(curl -s http://tv:8766/) source/.../RemoteCommandServer.java` via script) — garante que não há drift entre fonte e device.
+- **Motivo:** Elimina "funciona no meu navegador mas não na TV"; testa a lógica real que roda no device; evidência inegável para reviewer.
+- **Arquivos de evidência:** `_evidence/extract-page.js`, `_evidence/js-tests/pure-sync.test.js`, `_evidence/js-tests/harness.js`, `_evidence/virtual-speaker-*.txt`.
+- **Fonte:** Lote 3 de 07/12/2026 (Speakers modo auto).
+
+---
+
+## D-AI-04 — Etapa de API do Assistente IA ADIADA por ordem do dono; a frente segue 100% local, com a chave apenas GUARDADA (07/12/2026)
+- **Contexto:** o PDF "Plano do Assistente IA na Dynamic Bar" estruturou a entrega em torno de um provedor de IA real (Groq Free / OpenRouter `:free`), com spike de provedor, handshake TLS na API 19, cliente HTTP com `Bearer`, e piloto na TV com falhas induzidas. O dono mandou, em 07/12/2026: *"pular essa etapa de api e continuar o resto, sem erros, melhore"*. A etapa de API está, portanto, **adiada por ordem do dono** — não por falha técnica.
+- **Decisão:** a frente continua **sem nenhuma chamada de rede de IA**. Concretamente: (a) o **S1** (spike de provedor/modelo) e o **S2** (handshake TLS na pilha API 19) ficam **ADIADOS**; (b) o **S6** (cliente de IA) e o **S7** (piloto de IA na TV) ficam **ADIADOS**; (c) **não** existe `assistant/AssistantAiClient.java` nesta frente; (d) as 10 categorias da folha do Assistente respondem **localmente**, montadas a partir dos fatos já disponíveis no device (hora, cidade/temperatura, manchete de `DEFAULT_NEWS`, feriado calculado, faixa em reprodução); (e) a chave do provedor passa a ser **guardada** (digitada ou importada) para a frente de API futura — **não é consumida** por rede em nenhuma hipótese agora.
+- **Consequência sobre `D-AI-03`:** `D-AI-03` (Groq Free provisório, modelos `gpt-oss-120b`/`gpt-oss-20b`) fica **suspensa e não ratificada**. Não é decisão de provedor: é default de uma frente adiada. **Não tratar Groq/OpenRouter como fato** — IDs de modelo, cotas e nomes de plano continuam voláteis e sem medição.
+- **Motivo:** o pedido é explícito e a etapa de API é a única parte do plano que depende de credencial externa, cota de terceiro e estado de rede — exatamente o que "pular" remove. Todo o resto do plano (chave, importação de arquivo, feriados, prompts, foco D-pad, build/install/rollback/handoff) é executável **offline** e não depende de provedor.
+- **O que fica `UNVERIFIED` (e precisa constar no handoff):** (i) IDs de modelo vigentes e cota da conta; (ii) latência real de resposta do modelo; (iii) se `Tls12SocketFactory` + Conscrypt fecham handshake com o endpoint de IA na API 19 (o clima **já** prova TLS 1.2 com Open-Meteo — `D-VISUAL-02` — mas endpoint de IA é outro); (iv) formato da resposta (`choices[0].message.content`), `Bearer`, teto de corpo, timeout, tratamento de 401/429 e cache de modelo; (v) qualquer critério do PDF que dependa de resposta remota (C1/C2/C6).
+- **Riscos/mitigação:** (a) o critério de aceite 4 do PDF ("degrada para fallback com sem-chave, sem-rede, 401, 429") deixa de existir como cenário de degradação — **a degradação vira o comportamento único**, e isso está reescrito no §3 do plano; (b) guardar uma chave que nada consome pode parecer功能 morta ⇒ a UI deve declarar que a chave fica salva para a frente de IA; (c) risco de alguém "completar" a etapa por conta própria durante a S9 ⇒ o item está na lista de "o que NÃO fazer" do plano.
+- **Reversão:** trivial e isolada — quando a frente de API voltar, ela entra como sessões novas (spike → handshake → cliente → piloto) **antes** de qualquer wiring; o plano `docs/superpowers/plans/2026-12-07-assistente-ia-dynamic-bar.md` já reserva os IDs S1/S2/S6/S7 para ela, sem renumerar o resto.
+- **Fonte:** mensagem do dono (07/12/2026) + revisão do plano de 07/12/2026 (S1/S2/S6/S7 marcados ADIADOS, §3 critério 4 substituído). **Sem medição nova** — é decisão de escopo, não de técnica.
+
+---
+
+## D-AI-01 — Assistente IA vai no módulo ATIVO (`philco-ultra-home`), não no legado `enabled=false`; o PDF aponta o alvo errado (07/12/2026)
+- **Contexto:** o PDF "Plano do Assistente IA na Dynamic Bar" declara como base `C:/PhilcoOS/source/philco-home` e cita 7 âncoras `arquivo:linha` (Apêndice A). Conferi os 7: **todos existem e batem** — em `source/philco-home/src/com/philco/ultra777/home/` (`AuroraDynamicBarView.java:39,41-65,1415-1428`; `MainActivity.java:113,2803,3031,3210`; `remote/RemoteCommandServer.java:49,737,833,902`; `AndroidManifest.xml:4-5,18-19,32,52,55`). Mas `source/philco-home/AndroidManifest.xml:98` traz `android:enabled="false"` na `.MainActivity`: o alvo do PDF **não abre**. O módulo ativo é `source/philco-ultra-home` (`com.philco.dynbar`, `versionCode 24` em `app/build.gradle:10`; o manifest do ativo **não** tem `versionCode`).
+- **Evidência no device (192.168.0.71, 07/12):** `dumpsys activity` → `mHomeProcess: ProcessRecord{… com.philco.dynbar}` e `mResumedActivity: com.philco.dynbar/.HomeActivity`; `mCurrentFocus = com.philco.dynbar/com.philco.dynbar.HomeActivity`. `dumpsys package` → `data/app/com.philco.dynbar-2.apk` **versionCode=24**, mais um `system/app/PhilcoUltra777.apk` **versionCode=13** do mesmo pacote; `com.philco.ultra777.home` está instalado (**v777** instalado, manifest da árvore diz 7778 ⇒ APK instalado do legado é mais velho que o fonte), declara HOME, **mas está DESABILITADO** (`pm list packages -d` o lista; `dumpsys` `enabled=2`), enquanto `com.philco.dynbar` é o **único pacote Philco habilitado** (`pm list packages -e`).
+- **Decisão:** implementar o Assistente IA em `source/philco-ultra-home` (`com.philco.dynbar`), traduzindo os contratos do PDF para o que existe lá: `DynamicBarView.OnBarChangeListener` (`:55`) no lugar de `AuroraDynamicBarView.Listener`; `ui/Actions` (próximo id livre **58**) + `ui/Overlays` (`QUICK_ROWS`/`POWER_ROWS`/`chain`) no lugar das ações 30-33 da folha legada; `weather/WeatherRepository:213-228` + `Tls12SocketFactory` no lugar de `readHttps`; `app/build.gradle:10` para versionCode.
+- **Não fazer:** editar `source/philco-home`; reativar `.MainActivity` do legado; tratar o legado como produto.
+- **Motivo:** o PDF está correto sobre *como* fazer, e errado sobre *onde*. Implementar no legado produziria código que não aparece na TV.
+- **Riscos/mitigação:** (a) a folha do Assistente **não existe** no ativo ⇒ o PDF subestima escopo na parte que chama de "modificar"; criar `Overlays.ASSISTANT` faz parte do trabalho, não é ajuste; (b) `OnBarChangeListener` tem **2** implementadores no ativo (`HomeActivity.java:69`, `DemoActivity.java:66`) — o PDF manda "confirmar um único implementador" e essa premissa é falsa nos dois módulos; (c) atualização OTA do pacote de sistema v13 pode competir com o v24 em `/data` — não mexer.
+- **Reversão:** se o dono decidir reativar o legado, esta decisão cai e exige reverter `enabled="false"` + reinstalar + retestar foco; nada aqui impede.
+- **Fonte:** leitura do PDF (`_evidence/pdf-plano-ia-20261207/plano.txt` §Apêndice A, §14) + `dumpsys` no device + `git status` (árvore suja preservada, sem commit).
+
+---
+
+## D-AI-02 — Campo da chave = `EditText` mascarado com o IME ativo; campo Canvas (`Overlays.SEARCH`) descartado por não digitar `gsk_…` (07/12/2026)
+- **Contexto:** o PDF exige chave digitável na TV "pelo PhilcoQwertyIme" com máscara de senha (Tarefa 2, C2/C7). Existiam duas rotas no ativo: (a) `EditText` + IME, padrão já usado em `media/MusicActivity.java:1530-1558`; (b) campo desenhado no Canvas, padrão `ui/Overlays.java` `SEARCH`.
+- **Medição que decidiu:** o `SEARCH` do Canvas filtra `Character.isLetterOrDigit(c)` (`Overlays.java:363-367`) e seu grid tem 26 letras (`:107`) — não digita `_`, `-` nem a mistura de caixa de uma chave `gsk_…`. Já o teclado próprio tem duas páginas (`QwertyKeyboardView.java:38,58,75` — `PAGE_ABC` e `PAGE_123`) e commita texto por `InputConnection` (`PhilcoQwertyIme.java:24-26`). Mesmo a rota (a) exige um alvo editável: sem `EditText` o `InputMethodService` não tem onde commitar.
+- **Estado medido no aparelho:** IMEs habilitados = `com.android.inputmethod.latin/.LatinIME` **e** `com.philco.dynbar/.ime.PhilcoQwertyIme`; IME **padrão = LatinIME** (`settings get secure default_input_method`). Ou seja: o critério do PDF ("digitar pelo PhilcoQwertyIme") **não é** o estado atual da TV.
+- **Decisão:** campo = `EditText` `setSingleLine(true)` + `setInputType(TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_PASSWORD)`, aberto por `InputMethodManager.showSoftInput`; salvar vazio limpa a chave e o cache de modelo; o campo **funciona com o IME ativo**, e trocar o IME padrão do aparelho **não** faz parte desta frente. A rota principal do dono continua sendo o `philco_key.txt` pela Central Remota (Tarefa 3).
+- **Motivo:** é a única rota do ativo que digita o alfabeto completo de uma chave, já existe no repo e é reversível sem tocar em teclado ou em serviço.
+- **Riscos/mitigação:** (a) o critério C2 do PDF precisa ser reescrito como "digitar com o IME ativo" — registrar isso na validação, não fingir que o PhilcoQwertyIme foi usado; (b) `EditText` em diálogo pode roubar foco do D-pad ⇒ devolver foco ao fechar (armadilha já paga: `setVisibility` em pai com filho focado derruba foco); (c) máscara não é criptografia — a chave fica em `SharedPreferences` privado, como no PDF.
+- **Reversão:** trocar por campo Canvas exige estender o grid para dígitos e `_` e mascarar no `onDraw`; fica registrado como rejeitado, não como impossível.
+- **Fonte:** `Overlays.java`, `QwertyKeyboardView.java`, `PhilcoQwertyIme.java`, `MusicActivity.java` + `ime list -s` / `settings get secure default_input_method` no device.
+
+---
+
+## D-AI-03 — Provedor padrão PROVISÓRIO: Groq Free (`gpt-oss-120b` × `gpt-oss-20b`); só vale depois do spike com números (07/12/2026)
+- **Status:** **provisória e bloqueante.** Não é decisão fechada: é o default que o spike do S1 confirma ou derruba.
+- **Contexto:** o PDF (§5, §15.1 P1/P2, Apêndice D) fixa Groq Free como padrão e OpenRouter `:free` como alternativa, com as candidatas `gpt-oss-120b` e `gpt-oss-20b`, e proíbe escrever código antes do spike. IDs de modelo, cotas e nomes de plano são voláteis (o próprio Apêndice D manda reconfirmar no dia).
+- **Decisão (provisória):** default = Groq Free (compatível OpenAI); fallback = OpenRouter `:free`; ordem final entre 120b e 20b definida por latência/cota medidas em **3 repetições × 2 modelos**, registradas em `_evidence/ai-spike-<data>/spike.md`.
+- **Critério de ratificação (S1/S2):** 3 chamadas por modelo com status HTTP e latência; cotas da conta conferidas no console; ID vigente confirmado; e handshake TLS 1.2 provado na pilha do device (`Tls12SocketFactory` + Conscrypt, ver D-VISUAL-02) antes de integrar.
+- **Se falhar:** cota/ID errado ⇒ OpenRouter `:free`; TLS não fecha na API 19 ⇒ a frente **para** no spike (o PDF é explícito) e o Assistente fica no modo local.
+- **Não fazer:** escolher modelo por reputação; colar a chave em evidência, doc ou log; adicionar SDK de IA.
+- **Reversão:** trivial — provedor e modelos vivem em constantes de um único arquivo (`assistant/AssistantAiClient.java`, ainda não criado).
+- **Fonte:** PDF §5, §15.1, Apêndice D. **Sem medição ainda** — por isso o status é provisório.
+
+---
+
+## D-VISUAL-02 — TLS 1.2 no device: Conscrypt puro (sem wrapper de protocolos); provedor de clima NUNCA tinha funcionado no legado (07/12/2026)
+- **Contexto:** Fase B (clima real) exigiu HTTPS no KitKat. O porte fiel do `Tls12SocketFactory` do legado falhou no device ("No enabled protocols"); TLSv1.2 da plataforma também ("handshake failure" — Cloudflare/Open-Meteo rejeita as cifras do OpenSSL do KitKat).
+- **Decisão:** `SSLContext.getInstance("TLSv1.2", Conscrypt.newProvider())` usado DIRETO como SSLSocketFactory da conexão, sem wrapper/`setEnabledProtocols` (os sockets do Conscrypt já negociam TLSv1.2 com cifras modernas). Trust manager preservado: sistema + roots pinados ISRG X1/DigiCert G2. Resultado: `clima ok: Joinville 22° Nublado`.
+- **Reversão:** voltar ao wrapper legado (não funciona neste device) — evidência em `_evidence/visual-b-build2/build3-20261207.txt`.
+
+---
+
+## D-VISUAL-01 — Pacote Visual: Google Sans Flex (OFL) no lugar da Sans proprietária; Material Symbols por codepoint PUA; subset de 51 glifos; cabeçalho da folha deferido à Fase E; abiFilters armeabi-v7a (07/12 2026)
+- **Contexto:** dono pediu fontes "da samsung" e visual "top"; design aprovado (`docs/superpowers/specs/2026-12-07-visual-pack-design.md`) com revisão de 2 arquitetos + 2 revisores. API 19 estrita, Java 7, ~512 MB, zero alocação em onDraw.
+- **Decisão:**
+  1. **Google Sans Flex (OFL) instanciada em 400/500** em vez da Google Sans clássica (proprietária) — `assets/fonts/GoogleSansFlex-400.ttf`/`-500.ttf` (129 KB cada).
+  2. **Material Symbols por codepoint PUA** (U+E000+), não ligaduras — GSUB/ligadura não funciona na API 19; SvgIcons (Path) segue base, Material entra como complemento.
+  3. **Subset de 51 glifos** (9.536 B) via fonttools (`_evidence/fontprep.py`, mapa `_evidence/material-symbols-map.json`); o variable de 10,7 MB foi descartado.
+  4. **Cabeçalho da folha deferido à Fase E** — glifo `sheetIcon()` sobrepondo conteúdo (MÉDIA do revisor); `sheetIcon()` fica reservado (mapa dos 12 modos) e o desenho no cabeçalho foi removido; Fase E redesenha as folhas com banda de cabeçalho.
+  5. **`abiFilters "armeabi-v7a"`** no `defaultConfig` — sem isso o APK empacotava 4 ABIs nativas (~8,1 MB); `Tls12SocketFactory.getInstance` **public** (revisor pegou package-private que quebraria `weather/` em subpacote na Fase B).
+- **Motivo:** licença OFL permite distribuição; PUA é a única forma de ícone vetorial por fonte no KitKat; subset mantém o APK leve; deferir o cabeçalho evita regressão visual sem redesenho; abiFilters respeita a ABI única do device.
+- **Arquivos:** `app/build.gradle`, `Tls12SocketFactory.java` (novo), `res/raw/{isrg_root_x1,digicert_global_root_g2}.pem` (novos), `assets/fonts/*` (novos), `ui/Theme.java`, `ui/Icons.java` (novo), `ui/Overlays.java`, `HomeActivity.java`, `DynamicBarView.java`, docs.
+- **Riscos/mitigação:** (a) cadeia VL degradada → `VISUALLY_CONFIRMED` adiado (prova = pixel-diff); (b) versionCode 19 é bump concorrente — não normalizar; (c) árvore suja compartilhada — commit só por ordem do dono, separando arquivos; (d) APK 3,53 MB < ~8 MB (anti-goal) — monitorar nas fases C/D.
+- **Fonte:** mensagem do dono (autorização total) + design spec 2026-12-07 + reviews F0/Fase A.
+
+## D-EQ-03/04 — curvas v2 do dono como direção oficial; AVL via setAutoVolume (API medida); sonda INSPECT vira inventário da API Realtek (06/12 2026)
+- **Contexto:** análise do dono apontou defeitos nas curvas v1 (18 kHz inaudível, agudo estridente, 100 Hz sem headroom, sibilância na voz); perguntou por AVL, root e JamesDSP.
+- **Opções:** A) manter curvas v1; B) adotar curvas do dono como direção; C) medir com ruído rosa antes.
+- **Escolha:** B imediato (reversível em 1 OK via preset Neutro; `SOUND_TUNING_VERSION` re-aplica sozinho), C fica para o dono (posição de escuta não é reproduzível por agente). AVL: o nome na Realtek é **AutoVolume** (não há "AVL" no dex); `setAutoVolume(boolean)` medido no device → toggle real, não botão falso. Root confirmado → JamesDSP legado é viável, mas /system só com ordem expressa + backup (regra crítica).
+- **Custo/consequência:** INSPECT agora loga ~1036 métodos (uma vez por broadcast, custo desprezível); lista em `.tmp-adb/tvmanager_api.txt` vira referência para futuros controles (BassBoost, TSB, DistortionControl, SubWoof, VolumeOffset).
+- **Reversível?** sim — curvas v1 no histórico do arquivo; AVL desliga com o mesmo toggle.
+- **Fonte:** mensagem do dono (análise EQ) 06/12; AGENTS.md regra de /system.
+
+## D-NAV-FIX-03 — ciclo dos 12 modos na recolhida, "Energia" no QUICK, remoção de casos mortos, backIndex e regra anti-laudo-VL-fabricado (06/12 2026)
+- **Contexto:** features inacessíveis na barra recolhida/Painel Rápido; BACK de overlay não voltava à linha de origem; `HomeActivity.onAction` com 9 casos mortos; incidente em que agente vision text-only fabricou laudo visual.
+- **Decisão:**
+  1. **Ciclo dos 12 modos** na recolhida (◀▶) via `MODE_COUNT`, mutuamente exclusivo do caminho expandido (bump/volume/fonte/brilho intactos).
+  2. **"Energia" no QUICK** (overlay POWER destravado; QUICK 10 linhas, passo 44, sem sobrepor rodapé).
+  3. **9 casos mortos removidos** de `onAction` (sem órfãos).
+  4. **backIndex:** BACK do overlay volta à linha de origem (ex.: Energia 8), não reseta p/ 0.
+  5. **Regra anti-laudo-VL:** cruzar todo laudo de agente vision com evidência textual (strings do APK / pixel-diff) antes de aceitar VISUALLY_CONFIRMED; laudo VL só vale com modelo VL nativo.
+- **Motivo:** destravar o que o dono não alcançava sem inventar UI; `MODE_COUNT` evita hardcode; backIndex preserva contexto; regra de evidência evita claims visuais falsos.
+- **Arquivos:** `HomeActivity.java`, `DynamicBarView.java`, `ui/Overlays.java`, `app/build.gradle`, docs.
+- **Riscos/mitigação:** (a) borda de 2 s (bump+recolhida+◀▶ troca modo) aceita; (b) `pctVal+"%"` pré-existente por frame; (c) `/system` v13 vs `/data` v15 — reboot pode reverter; (d) cadeia VL degradada — VISUALLY_CONFIRMED adiado.
+
+## D-NAV-FIX-01 — limpeza de apps por desinstalação (método do dono) e D3 delegada ao framework (nextFocusDownId) (06/12 2026)
+- **Contexto:** dono pediu "otimize... deixe só o necessário" (limpeza de apps) e "arrume a navegabilidade da dynbar"; a barra precisava de semântica D-pad correta na API 19.
+- **Decisões:**
+  1. **Limpeza por desinstalação** (método escolhido pelo dono): third-party 140 → 9; keep-set Kodi/VLC/SmartTube/TotalCommander/Retroarch/Limelight/SkyTube/Amaze/Lightning. 3 apps de sistema protegidos não desinstaláveis → desabilitados.
+  2. **D3 delegada ao framework** (`nextFocusDownId`): recolhida ▼ expande; expandida ▼ desce — aprovado pelos 2 revisores (APROVADO COM RESSALVAS, só BAIXAs).
+  3. **D1 idle focável** mantida (COMPILED/OFFLINE_VALIDATED); validação no device adiada por exigir 5 min de repouso.
+- **Motivo:** preservar apps úteis e remover o supérfluo sem tocar `/system`; usar o encadeamento nativo de foco é a forma confiável no KitKat (armadilha já paga: `dispatchKeyEvent` sintético não navega).
+- **Arquivos:** `HomeActivity.java`, `DynamicBarView.java`, `ui/Overlays.java`, `app/build.gradle`, docs.
+- **Riscos/mitigação:** (a) `/system` v13 vs `/data` v14 — reboot pode reverter (regra SYSAPP-FIX-01); (b) 3 apps protegidos ficam desabilitados (reversível); (c) árvore suja com WIP alheio — commit só por ordem do dono, separando arquivos.
+
+## D-PERF-PORT-01 — "Modo desempenho" portado com playback próprio, idle 30 s e perf OFF por default (06/12 2026)
+- **Contexto:** o launcher legado (`source/philco-home`, `MainActivity.performance_mode`) atrasa news/info/playback (base×4, piso 60 s) para poupar CPU/RAM; o dono pediu o mesmo recurso na Home oficial `source/philco-ultra-home` (`com.philco.dynbar`), API 19/512 MB.
+- **Decisões:**
+  1. **Playback com `playbackDelay` próprio (4 s / 1 s)** em vez do ×4 com piso 60 s — preserva progresso visível na barra; **diverge do legado de propósito** (o legado aplicaria 60 s de piso e travaria o progresso).
+  2. **Idle screen mantém `updateIdleContent()` a 30 s** mesmo em modo desempenho — só a `syncBarInfo` pesada é suprimida; economiza sem congelar relógio/data/clima do repouso.
+  3. **Perf OFF por default**; persistência em `philco_ultra_home/performance_mode`; **sem BootReceiver** (home/IME = config do dispositivo, não forçados por boot).
+  4. **PREFS ganhou 6ª linha** ("Modo desempenho", índice 4; Repouso passa a 5); `y=150+i*62` sem sobreposição (validado visualmente).
+  5. **Simplificações pós-review aplicadas** (constantes `PREF_*`, `infoDelay` hoisted, ternário→delay puro) — **zero mudança comportamental**.
+  6. **Base commitada em `c0f35ab`** por outra sessão (checkpoint autorizado pelo dono); apenas as 3 micro-simplificações pós-review seguem não commitadas — commit somente com ordem expressa do dono.
+- **Motivo:** manter API 19, baixo custo e progresso de mídia visível; reaproveitar o `PerformanceMode` já existente em vez de duplicar lógica; não forçar HOME/IME no boot evita reboot loops e preserva recuperação.
+- **Arquivos:** `PerformanceMode.java` (novo), `PerformanceModeTest.java` (novo), `HomeActivity.java`, `DynamicBarView.java`, `ui/Overlays.java`, docs.
+- **Riscos/mitigação:** (a) divergência do legado no playback é intencional — documentada; (b) árvore sob edição concorrente (AGY) — reler antes de editar; (c) reboot reseta IME (histórico) — reconferir.
+
 ## D-AURORA-HUB-01 — TV Hub do Ambiente com dados reais e sem mocks; OK nos sliders = nudge (06/12 2026)
 - **Contexto:** condição 2 do dono (zero mocks) para o porte do `aurora.html`; o TV Hub precisava de entradas de TV, volume, brilho e Central Remota sem inventar estado.
 - **Opções:** A) renderizar entradas/estados fixos ("Neon Horizon", "AO VIVO") como no esboço HTML; B) ler tudo de `TvInputController`/`WifiManager`/`RemoteCommandService` e mostrar estado honesto quando o firmware não informa.

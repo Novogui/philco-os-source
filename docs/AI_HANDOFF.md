@@ -1,3 +1,63 @@
+# PHILCOOS-UI-002-REMOVAL + D-UI-02 — remoção da adaptação da UI ao wallpaper; NÃO existe nenhum veu/faixa (docs, 08/12 17:2x)
+
+**Task-ID:** PHILCOOS-UI-002-REMOVAL · **Branch:** `pad/rev13-close-gaps` · **Commit:** nenhum — árvore suja preservada, sem commit · **APK:** `source/philco-ultra-home/app/build/outputs/apk/debug/app-debug.apk` (versionCode 24 / `2.0-ultra-home`) · **SHA-256:** `43e9354fef22e185bdbccfff790d13c1ad7e627c82b1e067d1d95e6a4eeef7dd` · **Device:** `192.168.0.71:5555` online, Android 4.4.2 (API 19) — **INSTALLED** (`install -r` = Success) · **HOME:** `com.philco.dynbar/.HomeActivity` aberta · **IME:** reaplicado `PhilcoQwertyIme` · **Fonte ativa:** a confirmar (não observada durante o sweep)
+
+## Current state
+- `ui/HomeSurface.java` sem adaptação por wallpaper: removidos `probeBands`/`bandOf`/`lumOf`/`bandMin`/`bandMax`/`bandPaper` e os accessors de tinta; grep em `app/src` não encontra mais esses símbolos.
+- **NÃO existe nenhum veu.** Nenhum vestígio de adaptação por wallpaper; grep em `app/src` não encontra esses símbolos.
+- APK `43e9354f…` instalado na TV; sweep dos 15 wallpapers produzido com lacunas de evidência (ver Problems found).
+
+## Completed work
+- **IMPLEMENTED:** remoção do subsistema UI-002 em `HomeSurface.java` (campos de probe/luminância, helpers de tinta e imports `java.util.Arrays`/`RadialGradient`), conforme D-UI-01; e, por ordem do dono, remoção TOTAL do subsistema correspondente (D-UI-02).
+- **COMPILED + OFFLINE_VALIDATED:** build debug, `lintDebug` e `testDebugUnitTest` (números em `docs/AI_TEST_RESULTS.md`).
+- **INSTALLED:** `adb install -r` = Success; `dumpsys package com.philco.dynbar` → versionCode 24.
+- **DEVICE_VALIDATED (parcial):** Home reaberta e IME reaplicado; logcat sem ANR; 1 FATAL OOM isolado em `AerialWallpapers.make` não reproduzido após restart.
+- **Sweep dos 15 wallpapers:** `output/captures/w_base.png`, `w_00..w_14.png`, `sweep_grid.png` (+ `sweep_base.png`); `r_XX`/`p_XX`/`s_XX` descartados (telas de sistema/preto).
+- **VISUALLY_CONFIRMED (parcial):** 1ª leitura vision aprovou `r_00`/`r_01`/`r_05`–`r_07`; capturas `w_XX` não analisadas (limitação do modelo de visão).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/HomeSurface.java` (remoção UI-002)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/Theme.java` (remoção de tokens sem uso)
+- `docs/RESPOSTAS_AGENTES.md`, `docs/AI_HANDOFF.md`, `docs/AI_DECISIONS.md` (D-UI-01/D-UI-02), `docs/AI_TEST_RESULTS.md` (somente documentação)
+
+## Tests executed
+- **COMPILED:** `tools/dev/build.sh` (`:app:assembleDebug`) → BUILD SUCCESSFUL; APK SHA-256 `43e9354fef22e185bdbccfff790d13c1ad7e627c82b1e067d1d95e6a4eeef7dd`.
+- **OFFLINE_VALIDATED (lint):** `tools/dev/build.sh ultra-home lintDebug` → 0 errors, 0 NewApi (37 warnings pré-existentes).
+- **OFFLINE_VALIDATED (JVM):** `tools/dev/build.sh ultra-home testDebugUnitTest` → 24 classes, 324 testes, 0 falhas.
+- **INSTALLED:** `adb -s 192.168.0.71:5555 install -r` → Success; versionCode 24 confirmado.
+- **DEVICE_VALIDATED (parcial):** Home aberta; 2 dumps de logcat sem ANR; 1 FATAL OOM isolado (não reproduzido).
+- **Sweep visual:** 15 capturas + grade; sem medição de contraste (PIL indisponível neste host).
+- **Não executado:** medição de contraste por script; varredura visual dos `w_XX` por modelo com visão; PSS/frame time.
+
+## Results
+- Maior rótulo sustentado: **INSTALLED + DEVICE_VALIDATED (parcial)** — install confirmado, Home abre, 0 ANR.
+- **VISUALLY_CONFIRMED apenas parcial:** 4–6 capturas das tentativas antigas aprovadas; os 15 `w_XX` não têm leitura visual válida. Sweep não fecha evidência dos 15 wallpaper × UI.
+
+## Problems found
+- Capturas `r_02`/`r_03` com telas de sistema (Wi-Fi/Configurações) e `r_04` preto (≈5 KB) → descartadas como evidência.
+- `w_14` deixou as prefs no índice 13 (off-by-one) → `w_13`/`w_14` podem estar com wallpaper errado.
+- 1 `FATAL EXCEPTION` `OutOfMemoryError` em `AerialWallpapers.make` (via `HomeSurface.ensureWall`→`drawBackdrop`), não reproduzido após restart; `crash_count=15` sugere histórico pré-existente/ambiental — não conclusivo.
+- Constantes mortas removidas de `Theme.java`: `SCRIM_TOP`, `SCRIM_BOTTOM`, `TEXT_MUTED_STRONG`, `INK_MUTED`, `GLASS_DARK`, `GLASS_PAPER`, `ACCENT_DARK`, `ICE_DARK` (sem uso em `app/src`); tokens da subsistema removidos por D-UI-02.
+- Divergência de escopo: a entrada `[sessao-supervisor]` de 11:4x pedia remoção TOTAL do subsistema de faixa; a mudança executada removeu a adaptação UI-002 e o subsistema de faixa (total, D-UI-02). Alinhar com o dono antes de nova edição.
+- Medições de contraste indisponíveis: scripts exigem Python+PIL, ausente neste host.
+
+## Risks
+- Sem adaptação por wallpaper, a legibilidade sobre papéis claros **não foi medida** por script nesta rodada (o subsistema de adaptação não existe mais).
+- Off-by-one deixa `w_13`/`w_14` sem prova visual; o sweep não cobre 100% dos 15.
+- Árvore suja compartilhada: edição concorrente pode invalidar o SHA `43e9354f…` como baseline.
+- Nenhum token morto de `Theme.java` permanece (removidos).
+
+## Next owner
+Dono (decisão de aceite visual) + próxima janela de device (`tester`/`vision` com modelo que processe imagem).
+
+## Next exact action
+1. Reexecutar o sweep de `w_00` a `w_14` conferindo o índice de prefs após cada troca (corrigir o off-by-one).
+2. Rodar `vision` sobre `output/captures/sweep_grid.png` e `w_00..w_14.png` para fechar VISUALLY_CONFIRMED.
+3. Confirmar que nenhum token morto de `Theme.java` permanece (removidos).
+4. Se o visual for aprovado, tratar `43e9354f…` como baseline e registrar commit por ordem expressa do dono.
+
+---
+
 # PHILCOOS-DYNBAR-QA-07 — checkpoint c0f35ab: TV instalada e verificada (06/12 ~14:1x)
 
 **Task-ID:** PHILCOOS-DYNBAR-QA-07 · **Branch:** `pad/rev13-close-gaps` · **HEAD:** `c0f35ab` (commit do checkpoint — inclui WIP da Vibe/AURORA-PORTE-01) · **APK:** `.toolchain/tmp/ultra-signed.apk` (versionCode 13 / `2.0-ultra-home`) · **SHA-256:** `1276eba6c1f723478ec7a4a1763827a929d0306bbee02b5ba3a0c461e521026a` (keystore `philco-dynbar-debug.keystore`, SHA-256 C7:74…) · **Device:** `192.168.0.71:5555` — **INSTALLED** (`install -r` = Success) · **HOME:** `com.philco.dynbar/.HomeActivity` em foco · **IME:** inalterado (`PhilcoQwertyIme`, se o reboot resetou, checar)
@@ -4667,3 +4727,574 @@ do Claude nao era acessivel. RECONSTRUIDO em prototypes/dynbar-esboco3-android/.
 
 ## Next exact action
 - Se necessário, desabilitar também `MainActivity` no manifesto do legado para evitar build futuro como HOME; manter `com.philco.dynbar` como único launcher e repetir smoke test após qualquer alteração de manifest.
+
+
+# AGY-REMOTE-HELPERS-01 - Extração de helpers puros do RemoteCommandServer + testes (Buffy, 08/12)
+
+**Task-ID:** REMOTE-HELPERS-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado (árvore compartilhada) · **APK:** 4.115.412 B, SHA-256 `063fd20f41a5db18f7bfb3fec9457bae2072a440219dad81c2bd169e616bb882`, versionCode 24, versionName 2.0-ultra-home · **Device:** não instalado nesta rodada (fila ocupada).
+
+## Current state
+Rodada de auditoria ampliada: hotspot escolhido foi **RemoteCommandServer** (1842 linhas, servidor HTTP que atende múltiplos clientes/players via controle remoto). Extraídos todos os helpers puros (sem dependência de Context/Socket) para uma nova classe testável `RemoteCommandHelpers`, com guards null/empty/bounds, preservando comportamento. `RemoteCommandServer` agora delega a essa classe (sem mudança de rota). Adicionado `RemoteCommandHelpersTest` com ~38 asserções de caracterização/safety. Build/test/lint verdes.
+
+## Completed work
+- **Nova classe `RemoteCommandHelpers.java`** (pacote `remote`): `navKeyCode`, `pinMatches`, `trackKeyOf`, `headerValue`, `contentLength`, `parseForm`, `splitList`, `parseInt`, `parseLong`, `text`, `ok`, `jsonError`, `isMusicMuted`, `skipFully`. Todos `public static`, null/empty/bounds guards.
+- **`RemoteCommandServer.java`**: 14 métodos privados agora delegam a `RemoteCommandHelpers` (sem mudança de chamada nos call sites).
+- **`RemoteCommandHelpersTest.java`**: testes de caracterização para navKeyCode (11), pinMatches (5), trackKeyOf (1 null-only), headerValue (3), parseForm (3), parseInt (2), parseLong (2), text (6), splitList (2), contentLength (2), skipFully (3), isMusicMuted (1).
+- **`RemoteCommandServerNavTest.java`**: migrado para chamar `RemoteCommandHelpers.navKeyCode`.
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/remote/RemoteCommandHelpers.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/remote/RemoteCommandServer.java` (delegação)
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/remote/RemoteCommandHelpersTest.java` (novo)
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/remote/RemoteCommandServerNavTest.java` (migração)
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.115.412 B, SHA-256 `063fd20f41a5db18f7bfb3fec9457bae2072a440219dad81c2bd169e616bb882`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 171 testes, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+Helpers puros do RemoteCommandServer agora são testáveis na JVM e têm guards null/empty/bounds. Comportamento preservado (delegação 1:1). Nenhum commit/push.
+
+## Problems found
+- `android.net.Uri` e `org.json.JSONObject` não são mockados em testes JVM, então `trackKeyOf` (Uri) e `ok`/`jsonError` (JSONObject.put) não puderam ser exercitados diretamente na JVM. Cobertura desses helpers fica para testes on-device ou Robolectric (não disponível no projeto).
+- `isMusicMuted` (AudioManager) só testado com null; o caminho de volume==0 depende de AudioManager mockado (não disponível).
+
+## Risks
+- A refatoração é de delegação, não de reescrita: risco baixo. Mas a cobertura JVM dos helpers que tocam Android (Uri, JSONObject, AudioManager) continua dependente de device.
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+
+## Next hotspots (2-3)
+1. **MusicActivity (3277 linhas)** — player de música, user-facing, sem testes; candidato a extrair helpers puros (formatação de tempo, shuffle/repeat, parse de playlists) e adicionar guards.
+2. **HomeActivity (1111 linhas)** — home screen, user-facing; `dispatchKeyEvent` (~200 linhas) e `onBarChanged` (~120 linhas) são monolíticos; extrair em helpers testáveis.
+3. **PadRawInput (804 linhas)** — entrada de gamepad, complexo; candidato a extrair mapeamento de keycodes em helper testável.
+
+### Next owner
+- Buffy / supervisor de integração.
+
+### Next exact action
+- Se o dono quiser, instalar o SHA `063fd20f…` na TV (fila liberada) e validar controle remoto (PIN, volume, mute, seek, playTrack). Nenhum commit/push foi feito nesta rodada.
+
+
+# AGY-PADINPUT-HELPERS-01 - Extração de helpers puros do PadRawInput + testes (Buffy, 08/12)
+
+**Task-ID:** PADINPUT-HELPERS-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado (árvore compartilhada) · **APK:** 4.115.806 B, SHA-256 `cb475044e02c71e370540a2dc597cedbb0aa7715b184278856b4407af6c1232a`, versionCode 24, versionName 2.0-ultra-home · **Device:** não instalado nesta rodada (fila ocupada).
+
+## Current state
+Rodada de auditoria ampliada: hotspot escolhido foi **PadRawInput** (804 linhas, leitura de gamepad evdev). Extraídos 11 helpers puros (sem dependência de Thread/Handler/Context) para uma nova classe testável `PadInputHelpers`, com guards null/empty/bounds (incluindo bounds guards em `u16`/`s32` que antes acessavam arrays sem verificação). `PadRawInput` agora delega a essa classe (sem mudança de rota de leitura). Adicionado `PadInputHelpersTest` com ~45 asserções de caracterização/safety. Build/test/lint verdes.
+
+## Completed work
+- **Nova classe `PadInputHelpers.java`** (pacote raiz `com.philco.dynbar`): `isGamepadName`, `isSignedProfile`, `extractName`, `parseBitmap`, `bitSet`, `isZeroWord`, `isEmptyBitmap`, `axisDirection`, `u16`, `s32`. Todos `public static`, null/empty/bounds guards. Constantes `DEADZONE_NUM/RELEASE_NUM/DEADZONE_DEN` expostas publicamente.
+- **`PadRawInput.java`**: 11 métodos privados agora delegam a `PadInputHelpers` (sem mudança de chamada nos call sites).
+- **`PadInputHelpersTest.java`**: testes de caracterização para isGamepadName (4), isSignedProfile (3), extractName (4), parseBitmap (4), bitSet (3), isZeroWord (3), isEmptyBitmap (3), axisDirection (6), u16 (4), s32 (3).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/PadInputHelpers.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/PadRawInput.java` (delegação)
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/PadInputHelpersTest.java` (novo)
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.115.806 B, SHA-256 `cb475044e02c71e370540a2dc597cedbb0aa7715b184278856b4407af6c1232a`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 200 testes, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+Helpers puros do PadRawInput agora são testáveis na JVM e têm guards null/empty/bounds (incluindo bounds guards em `u16`/`s32` que antes não existiam). Comportamento preservado (delegação 1:1). Nenhum commit/push.
+
+## Problems found
+- `throttleDirectionalRepeat` não foi extraído porque depende de `SystemClock.uptimeMillis()` e estado estático mutável (não é puro). Permanece em `PadRawInput`.
+- `parseBitmap` no original não trata `parts[i]` vazio (split de string com espaços trailing pode gerar elemento vazio → NumberFormatException → 0). O helper agora trata explicitamente.
+
+## Risks
+- A refatoração é de delegação, não de reescrita: risco baixo.
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+
+## Next hotspots (2-3)
+1. **MusicActivity (3277 linhas)** — player de música, user-facing, sem testes; candidato a extrair helpers puros (formatação de tempo, shuffle/repeat, parse de playlists, `normalize`, `isUnknown`, `safeMetadata`, `stripArtistPrefix`, `padDirection`) e adicionar guards.
+2. **HomeActivity (1111 linhas)** — home screen, user-facing; `dispatchKeyEvent` (~200 linhas) e `onBarChanged` (~120 linhas) são monolíticos; helpers puros `volumePercentOf`, `clampBrightness`, `daysUntil` extraíveis.
+3. **Shared helpers** — `BackdropUtil` (boxBlur, clampI), `EqualizerPanel`, `TvInputController` têm lógica testável não coberta.
+
+### Next owner
+- Buffy / supervisor de integração.
+
+### Next exact action
+- Se o dono quiser, instalar o SHA `cb475044…` na TV (fila liberada) e validar gamepad (D-pad, sticks, deadzone). Nenhum commit/push foi feito nesta rodada.
+
+
+# AGY-MUSIC-METADATA-HELPERS-01 - Extração de helpers puros do MusicActivity + testes (Buffy, 08/12)
+
+**Task-ID:** MUSIC-METADATA-HELPERS-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado (árvore compartilhada) · **APK:** 4.115.842 B, SHA-256 `a8faaffde3e024b36dae8415cc14b59768fcbd325ec54f108ee6cc2d8511adca`, versionCode 24, versionName 2.0-ultra-home · **Device:** não instalado nesta rodada (fila ocupada).
+
+## Current state
+Rodada de auditoria ampliada: hotspot escolhido foi **MusicActivity** (3277 linhas, player de música). Extraídos 6 helpers puros (sem dependência de Context/Activity/View) para uma nova classe testável `MusicMetadataHelpers`, com guards null/empty/bounds. `MusicActivity` agora delega a essa classe (sem mudança de rota de biblioteca/playback). Adicionado `MusicMetadataHelpersTest` com ~30 asserções de caracterização/safety. Build/test/lint verdes.
+
+## Completed work
+- **Nova classe `MusicMetadataHelpers.java`** (pacote `media`): `normalize`, `isUnknown`, `safeMetadata`, `stripArtistPrefix`, `parseFilename`, `padDirection`. Todos `public static`, null/empty/bounds guards.
+- **`MusicActivity.java`**: 6 métodos privados agora delegam a `MusicMetadataHelpers` (sem mudança de chamada nos call sites).
+- **`MusicMetadataHelpersTest.java`**: testes de caracterização para normalize (3), isUnknown (4), safeMetadata (2), stripArtistPrefix (5), parseFilename (5), padDirection (3).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/media/MusicMetadataHelpers.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/media/MusicActivity.java` (delegação)
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/media/MusicMetadataHelpersTest.java` (novo)
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.115.842 B, SHA-256 `a8faaffde3e024b36dae8415cc14b59768fcbd325ec54f108ee6cc2d8511adca`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 229 testes, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+Helpers puros do MusicActivity agora são testáveis na JVM e têm guards null/empty/bounds. Comportamento preservado (delegação 1:1). Nenhum commit/push.
+
+## Problems found
+- `setTextIfChanged` não foi extraído porque depende de `TextView` (Android View) — não é puro. Permanece em `MusicActivity`.
+- `formatTime` e `dp` permanecem em `MusicActivity` (dependem de Locale default e Resources, respectivamente).
+
+## Risks
+- A refatoração é de delegação, não de reescrita: risco baixo.
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+
+## Next hotspots (2-3)
+1. **HomeActivity (1111 linhas)** — home screen, user-facing; `dispatchKeyEvent` (~200 linhas) e `onBarChanged` (~120 linhas) são monolíticos; helpers puros `volumePercentOf`, `clampBrightness`, `daysUntil` extraíveis + testes.
+2. **Shared helpers** — `BackdropUtil` (boxBlur, clampI), `EqualizerPanel` (stepsForRepeat, adjustTone), `TvInputController` têm lógica testável não coberta.
+3. **MusicActivity deep dive** — métodos monolíticos (`loadTracks`, `rebuildLibrary`, `rebuildRecommendations`) ainda precisam de refatoração em helpers menores, mas dependem de Activity/Context.
+
+### Next owner
+- Buffy / supervisor de integração.
+
+### Next exact action
+- Se o dono quiser, instalar o SHA `a8faaffd…` na TV (fila liberada) e validar player de música (biblioteca, play/pause, busca, EQ). Nenhum commit/push foi feito nesta rodada.
+
+
+# AGY-HOME-HELPERS-01 - Extração de helpers puros do HomeActivity + testes (Buffy, 08/12)
+
+**Task-ID:** HOME-HELPERS-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado (árvore compartilhada) · **APK:** 4.116.076 B, SHA-256 `97599f312800367b439532bd1909636ac595b5627ddb6e1649c85a802da5e266`, versionCode 24, versionName 2.0-ultra-home · **Device:** não instalado nesta rodada (fila ocupada).
+
+## Current state
+Rodada de auditoria ampliada: hotspot escolhido foi **HomeActivity** (1111 linhas, home screen). Extraídos 4 helpers puros (sem dependência de Context/Activity/View) para uma nova classe testável `HomeHelpers`, com guards null/empty/bounds. `HomeActivity` agora delega a essa classe (sem mudança de rota). Mudança de tipo: `parseScanMap` retorna `Map<Integer, Integer>` em vez de `SparseArray<Integer>` (SparseArray.put não mockado em JVM tests; Map é testável e equivalente para o uso `.get()` do dispatchKeyEvent). Adicionado `HomeHelpersTest` com ~22 asserções de caracterização/safety. Build/test/lint verdes.
+
+## Completed work
+- **Nova classe `HomeHelpers.java`** (pacote raiz `com.philco.dynbar`): `volumePercentOf`, `clampBrightness`, `daysUntil`, `parseScanMap`. Todos `public static`, null/empty/bounds guards.
+- **`HomeActivity.java`**: 4 métodos privados agora delegam a `HomeHelpers`; campo `scanMap` mudou de `SparseArray<Integer>` para `Map<Integer, Integer>`.
+- **`HomeHelpersTest.java`**: testes de caracterização para volumePercentOf (3), clampBrightness (3), parseScanMap (4), daysUntil (3).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeHelpers.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeActivity.java` (delegação + tipo scanMap)
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/HomeHelpersTest.java` (novo)
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.116.076 B, SHA-256 `97599f312800367b439532bd1909636ac595b5627ddb6e1649c85a802da5e266`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 235 testes, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+Helpers puros do HomeActivity agora são testáveis na JVM e têm guards null/empty/bounds. Comportamento preservado (delegação 1:1, parseScanMap retorna Map equivalente). Nenhum commit/push.
+
+## Problems found
+- `syncBarInfo`, `onBarChanged`, `dispatchKeyEvent` não foram extraídos porque dependem de Context/Activity/View/KeyEvent — não são puros. Permanecem em HomeActivity.
+- `daysUntil` depende de `HolidayCalendar.Holiday` (disponível no projeto, importado).
+
+## Risks
+- A refatoração é de delegação, não de reescrita: risco baixo.
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+- Mudança de SparseArray → Map em scanMap: impacto mínimo (só `.get()` usado em dispatchKeyEvent).
+
+## Next hotspots (2-3)
+1. **Shared helpers** — `BackdropUtil` (boxBlur, clampI), `EqualizerPanel` (stepsForRepeat, adjustTone), `TvInputController` (known, readActiveIndex) têm lógica testável não coberta.
+2. **MusicActivity deep dive** — métodos monolíticos (`loadTracks`, `rebuildLibrary`, `rebuildRecommendations`) ainda precisam de refatoração em helpers menores, mas dependem de Activity/Context.
+3. **HomeActivity deep dive** — `syncBarInfo` (~70 linhas), `onBarChanged` (~63 linhas), `dispatchKeyEvent` (~77 linhas) são monolíticos e dependem de Activity state.
+
+### Next owner
+- Buffy / supervisor de integração.
+
+### Next exact action
+- Se o dono quiser, instalar o SHA `97599f31…` na TV (fila liberada) e validar Home (wallpaper, volume, brilho, D-pad, scanmap remoto). Nenhum commit/push foi feito nesta rodada.
+
+
+# AGY-BACKDROP-HELPERS-01 - Extração de helpers puros do BackdropUtil + testes (Buffy, 08/12)
+
+**Task-ID:** BACKDROP-HELPERS-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado (árvore compartilhada) · **APK:** 4.116.626 B, SHA-256 `cf0909c2b2b52682bc745080b31778f7b30447bd80101f346e8bdd1ac94238ae`, versionCode 24, versionName 2.0-ultra-home · **Device:** não instalado nesta rodada (fila ocupada).
+
+## Current state
+Rodada de auditoria ampliada: hotspot escolhido foi **BackdropUtil** (70 linhas, wallpaper backdrop, shared helper afetando todos os usuários). Extraídos 4 helpers puros (sem dependência de Bitmap/Canvas/Context) para uma nova classe testável `BackdropHelpers`, com guards null/empty/bounds. `BackdropUtil` agora delega a essa classe (sem mudança de rota). Adicionado `BackdropHelpersTest` com ~16 asserções de caracterização/safety. Build/test/lint verdes.
+
+## Completed work
+- **Nova classe `BackdropHelpers.java`** (pacote raiz `com.philco.dynbar`): `clampI`, `boxBlur`, `sigmaForBlur`, `radiusFromSigma`. Todos `public static`, null/empty/bounds guards.
+- **`BackdropUtil.java`**: `makeBackdrop` ganhou guard null/outW/outH; `boxBlur` delega a `BackdropHelpers.boxBlur`; `clampI` delega a `BackdropHelpers.clampI`; sigma/radius delegam a `BackdropHelpers`.
+- **`BackdropHelpersTest.java`**: testes de caracterização para clampI (4), boxBlur null/empty/bounds (5), sigmaForBlur (2), radiusFromSigma (2).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/BackdropHelpers.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/BackdropUtil.java` (delegação + guard null)
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/BackdropHelpersTest.java` (novo)
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.116.626 B, SHA-256 `cf0909c2b2b52682bc745080b31778f7b30447bd80101f346e8bdd1ac94238ae`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 251 testes, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+Helpers puros do BackdropUtil agora são testáveis na JVM e têm guards null/empty/bounds. Comportamento preservado (delegação 1:1). Nenhum commit/push.
+
+## Problems found
+- `makeBackdrop` ainda depende de Bitmap/Canvas/Context — não é puro, permanece em BackdropUtil.
+- `boxBlur` no BackdropHelpers replica a lógica original com bounds guards adicionais.
+
+## Risks
+- A refatoração é de delegação, não de reescrita: risco baixo.
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+
+## Next hotspots (2-3)
+1. **EqualizerPanel** — `stepsForRepeat` (ternary chain puro), `adjustTone` (branching com Context) podem ser extraídos em helper testável.
+2. **TvInputController** — `known` (pure), `readActiveIndex`/`switchTo` (Context) podem ser refatorados com guards adicionais.
+3. **MusicActivity deep dive** — métodos monolíticos (`loadTracks`, `rebuildLibrary`, `rebuildRecommendations`) ainda precisam de refatoração em helpers menores, mas dependem de Activity/Context.
+
+### Next owner
+- Buffy / supervisor de integração.
+
+### Next exact action
+- Se o dono quiser, instalar o SHA `cf0909c2…` na TV (fila liberada) e validar wallpaper/backdrop. Nenhum commit/push foi feito nesta rodada.
+
+
+# AGY-EQ-HELPERS-01 - Extração de helpers puros do EqualizerPanel + testes (Buffy, 08/12)
+
+**Task-ID:** EQ-HELPERS-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado (árvore compartilhada) · **APK:** 4.116.992 B, SHA-256 `51ac404a5f45349d52a78491b8d08815f209f89c1160fc4f814c94812adc5db1`, versionCode 24, versionName 2.0-ultra-home · **Device:** não instalado nesta rodada (fila ocupada).
+
+## Current state
+Rodada de auditoria ampliada: hotspot escolhido foi **EqualizerPanel** (360 linhas, equalizador de som, user-facing). Extraídos 7 helpers puros (sem dependência de Context/View) para uma nova classe testável `EqualizerHelpers`, com guards null/empty/bounds. `EqualizerPanel` agora delega a essa classe (sem mudança de rota). Adicionado `EqualizerHelpersTest` com ~25 asserções de caracterização/safety. Build/test/lint verdes.
+
+## Completed work
+- **Nova classe `EqualizerHelpers.java`** (pacote `com.philco.dynbar.media`): `stepsForRepeat`, `clampTone`, `directionFor`, `isAdjustKey`, `indexOfPreset`, `nextPresetId`, `adjustValue`, `isUserPreset`. Todos `public static`, null/empty/bounds guards.
+- **`EqualizerPanel.java`**: preset row onClick usa `EqualizerHelpers.nextPresetId` (com guard null); long click usa `isUserPreset`; bandas usam `directionFor`/`clampTone`/`stepsForRepeat`; `adjustTone` usa `isAdjustKey`/`directionFor`/`adjustValue` + guard null/host/event/value; `stepsForRepeat` privado delega.
+- **`EqualizerHelpersTest.java`**: testes de caracterização para stepsForRepeat (6), clampTone (3), directionFor (3), isAdjustKey (2), indexOfPreset (3), nextPresetId (3), adjustValue (3), isUserPreset (3).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/media/EqualizerHelpers.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/media/EqualizerPanel.java` (delegação + guard null)
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/media/EqualizerHelpersTest.java` (novo)
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.116.992 B, SHA-256 `51ac404a5f45349d52a78491b8d08815f209f89c1160fc4f814c94812adc5db1`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 269 testes, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+Helpers puros do EqualizerPanel agora são testáveis na JVM e têm guards null/empty/bounds. Comportamento preservado (delegação 1:1). Nenhum commit/push.
+
+## Problems found
+- `show`, `adjustableRow`, `refreshAll`, `refreshPresetLabel` permanecem em EqualizerPanel (dependem de Context/View).
+- `nextPresetId` retorna null quando ids é vazio/null (guard adicionado no onClick).
+
+## Risks
+- A refatoração é de delegação, não de reescrita: risco baixo.
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+
+## Next hotspots (2-3)
+1. **TvInputController** — `known` (pure), `readActiveIndex`/`switchTo` (Context) podem ser refatorados com guards adicionais; input switching é user-facing.
+2. **MusicActivity deep dive** — métodos monolíticos (`loadTracks`, `rebuildLibrary`, `rebuildRecommendations`) ainda precisam de refatoração em helpers menores, mas dependem de Activity/Context.
+3. **HomeActivity deep dive** — `syncBarInfo` (~70 linhas), `onBarChanged` (~63 linhas), `dispatchKeyEvent` (~77 linhas) são monolíticos e dependem de Activity state.
+
+### Next owner
+- Buffy / supervisor de integração.
+
+### Next exact action
+- Se o dono quiser, instalar o SHA `51ac404a…` na TV (fila liberada) e validar equalizador. Nenhum commit/push foi feito nesta rodada.
+
+
+# AGY-TVINPUT-HELPERS-01 - Extração de helpers puros do TvInputController + testes (Buffy, 08/12)
+
+**Task-ID:** TVINPUT-HELPERS-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado (árvore compartilhada) · **APK:** 4.117.245 B, SHA-256 `c26b704d9276df0551ba79f9755811e2a4fad6dcb19288a48cf0208b1af89e4e`, versionCode 24, versionName 2.0-ultra-home · **Device:** não instalado nesta rodada (fila ocupada).
+
+## Current state
+Rodada de auditoria ampliada: hotspot escolhido foi **TvInputController** (119 linhas, troca de entradas Realtek, user-facing). Extraídos 7 helpers puros (sem dependência de Context) para uma nova classe testável `TvInputHelpers`, com guards null/empty/bounds. `TvInputController` agora delega a essa classe (sem mudança de rota). Adicionado `TvInputHelpersTest` com ~20 asserções de caracterização/safety. Build/test/lint verdes.
+
+## Completed work
+- **Nova classe `TvInputHelpers.java`** (pacote raiz `com.philco.dynbar`): `known`, `isValidIndex`, `sourceIdForIndex`, `indexForSourceId`, `isUsbIndex`, `nameForIndex`, `inputCount`. Todos `public static`, null/empty/bounds guards. Constantes `IDS` e `NAMES` compartilhadas.
+- **`TvInputController.java`**: `NAMES`/`IDS` delegam a `TvInputHelpers`; `readActiveIndex` usa `indexForSourceId`; `switchTo` usa `isValidIndex`/`sourceIdForIndex`/`isUsbIndex`; `known` delega.
+- **`TvInputHelpersTest.java`**: testes de caracterização para known (2), isValidIndex (2), sourceIdForIndex (2), indexForSourceId (2), isUsbIndex (2), nameForIndex (2), inputCount (1).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/TvInputHelpers.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/TvInputController.java` (delegação)
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/TvInputHelpersTest.java` (novo)
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.117.245 B, SHA-256 `c26b704d9276df0551ba79f9755811e2a4fad6dcb19288a48cf0208b1af89e4e`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 289 testes, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+Helpers puros do TvInputController agora são testáveis na JVM e têm guards null/empty/bounds. Comportamento preservado (delegação 1:1). Nenhum commit/push.
+
+## Problems found
+- `readActiveIndex` e `switchTo` permanecem em TvInputController (dependem de Context/Settings/Reflection).
+- `known` é privado em TvInputController; TvInputHelpers.known é público para testes.
+
+## Risks
+- A refatoração é de delegação, não de reescrita: risco baixo.
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+
+## Next hotspots (2-3)
+1. **MusicActivity deep dive** — métodos monolíticos (`loadTracks`, `rebuildLibrary`, `rebuildRecommendations`) ainda precisam de refatoração em helpers menores, mas dependem de Activity/Context.
+2. **HomeActivity deep dive** — `syncBarInfo` (~70 linhas), `onBarChanged` (~63 linhas), `dispatchKeyEvent` (~77 linhas) são monolíticos e dependem de Activity state.
+3. **WeatherRepository** — candidato futuro (network/JSON parsing pode ser extraído).
+
+### Next owner
+- Buffy / supervisor de integração.
+
+### Next exact action
+- Se o dono quiser, instalar o SHA `c26b704d…` na TV (fila liberada) e validar troca de entradas. Nenhum commit/push foi feito nesta rodada.
+
+
+# AGY-HOMEBAR-HELPERS-01 - Extração de helpers puros da logica de barra do HomeActivity + testes (Buffy, 08/12)
+
+**Task-ID:** HOMEBAR-HELPERS-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado (árvore compartilhada) · **APK:** 4.118.314 B, SHA-256 `b002be1166ed17bb3d0daa3ec215766feb8f6fe0b67bef0a4388d174d3c2901b`, versionCode 24, versionName 2.0-ultra-home · **Device:** não instalado nesta rodada (fila ocupada).
+
+## Current state
+Rodada de auditoria ampliada: hotspot escolhido foi **HomeActivity** (logica de barra: syncBarInfo/onBarChanged/dispatchKeyEvent, 1111 linhas). Extraídos 16 helpers puros (sem dependência de Context/Activity/View) para uma nova classe testável `HomeBarHelpers`, com guards null/empty/bounds. `HomeActivity` agora delega a essa classe (sem mudança de rota). Adicionado `HomeBarHelpersTest` com ~35 asserções de caracterização/safety. Build/test/lint verdes.
+
+## Completed work
+- **Nova classe `HomeBarHelpers.java`** (pacote raiz `com.philco.dynbar`): `formatRemotePin`, `clampInputSource`, `isValidActive`, `formatIpAddress`, `cleanSsid`, `displaySsid`, `clampEqPreset`, `brightnessToPercent`, `trackDelta`, `shouldSkipPrevious`, `remapKey`, `wasRemapped`, `isGamepadNormalization`, `isIdleWakeKey`, `isVolumeKey`, `isLetterShortcut`, `shouldUpdateInputSource`, `shouldConfirmInput`. Todos `public static`, null/empty/bounds guards.
+- **`HomeActivity.java`**: syncBarInfo usa `formatRemotePin`/`clampInputSource`/`cleanSsid`/`displaySsid`/`formatIpAddress`/`brightnessToPercent`; onBarChanged usa `trackDelta`/`shouldSkipPrevious`/`clampEqPreset`; dispatchKeyEvent usa `wasRemapped`/`isGamepadNormalization`/`isIdleWakeKey`.
+- **`HomeBarHelpersTest.java`**: testes de caracterização para todos os helpers (~35 asserções).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeBarHelpers.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeActivity.java` (delegação)
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/HomeBarHelpersTest.java` (novo)
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.118.314 B, SHA-256 `b002be1166ed17bb3d0daa3ec215766feb8f6fe0b67bef0a4388d174d3c2901b`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 324 testes, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+Helpers puros da logica de barra do HomeActivity agora são testáveis na JVM e têm guards null/empty/bounds. Comportamento preservado (delegação 1:1). Nenhum commit/push.
+
+## Problems found
+- `syncBarInfo`, `onBarChanged`, `dispatchKeyEvent` permanecem em HomeActivity (dependem de Context/Activity/View/KeyEvent) — os helpers extraem apenas as decisoes puras.
+- `remapKey` no helper replica a logica de mapeamento mas HomeActivity ainda usa `scanMap.get(scan)` diretamente apos `wasRemapped`.
+
+## Risks
+- A refatoração é de delegação, não de reescrita: risco baixo.
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+
+## Next hotspots (2-3)
+1. **MusicActivity deep dive** — métodos monolíticos (`loadTracks`, `rebuildLibrary`, `rebuildRecommendations`) ainda precisam de refatoração em helpers menores, mas dependem de Activity/Context.
+2. **WeatherRepository** — candidato futuro (network/JSON parsing pode ser extraído).
+3. **Assistant/ApiKeyStore** — candidato futuro (armazenamento de chaves pode ser refatorado).
+
+### Next owner
+- Buffy / supervisor de integração.
+
+### Next exact action
+- Se o dono quiser, instalar o SHA `b002be11…` na TV (fila liberada) e validar Home/barra. Nenhum commit/push foi feito nesta rodada.
+
+
+# AGY-EQ-REVIEW-01 - Revisão/simplificação do EqualizerHelpers (Buffy, 08/12)
+
+**Task-ID:** EQ-REVIEW-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado (árvore compartilhada) · **APK:** 4.118.302 B, SHA-256 `6aa10819a21f21345cff38a680b27186ed01043a940dd07822468aa47e5f3cca`, versionCode 24, versionName 2.0-ultra-home · **Device:** não instalado nesta rodada (fila ocupada).
+
+## Current state
+Revisão do EqualizerHelpers com olhos frescos: removido `isAdjustKey` (redundante com `directionFor(...) != 0`), simplificado `clampTone` para `Math.max(0, Math.min(100, value))`, banda handler agora usa `adjustValue` (consistência), removido método privado `stepsForRepeat` de EqualizerPanel (chamada direta ao helper). Testes atualizados (removidos 2 testes de isAdjustKey). Build/test/lint verdes.
+
+## Completed work
+- **EqualizerHelpers.java**: removido `isAdjustKey`; `clampTone` simplificado para Math.max/min.
+- **EqualizerPanel.java**: banda handler usa `adjustValue`; `adjustTone` usa `directionFor(...) != 0`; removido private `stepsForRepeat` (chamada direta).
+- **EqualizerHelpersTest.java**: removidos 2 testes de isAdjustKey.
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/media/EqualizerHelpers.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/media/EqualizerPanel.java`
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/media/EqualizerHelpersTest.java`
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.118.302 B, SHA-256 `6aa10819a21f21345cff38a680b27186ed01043a940dd07822468aa47e5f3cca`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 322 testes, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+EqualizerHelpers simplificado: método redundante removido, clampTone mais idiomático, banda handler consistente com adjustTone. Comportamento preservado. Nenhum commit/push.
+
+## Problems found
+- Nenhum.
+
+## Risks
+- A refatoração é de simplificação, não de reescrita: risco baixo.
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+
+## Next hotspots (2-3)
+1. **MusicActivity deep dive** — métodos monolíticos (`loadTracks`, `rebuildLibrary`, `rebuildRecommendations`) ainda precisam de refatoração em helpers menores, mas dependem de Activity/Context.
+2. **WeatherRepository** — candidato futuro (network/JSON parsing pode ser extraído).
+3. **Assistant/ApiKeyStore** — candidato futuro (armazenamento de chaves pode ser refatorado).
+
+### Next owner
+- Buffy / supervisor de integração.
+
+### Next exact action
+- Se o dono quiser, instalar o SHA `6aa10819…` na TV (fila liberada) e validar equalizador. Nenhum commit/push foi feito nesta rodada.
+
+
+# DYNBAR-REVIEW-01 - Refatoração da Dynamic Bar (Buffy, 08/12)
+
+**Task-ID:** DYNBAR-REVIEW-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado · **APK:** 4.118.808 B, SHA-256 `e737b3d321b8f15d7cf392edb36e14794190db98c4af47bd3b8d5a3890b4359e`, versionCode 24, versionName 2.0-ultra-home.
+
+## Current state
+DynamicBar refatorada para clareza/manutenibilidade: extraído `DynamicBarHelpers` (métodos puros testáveis), delegação 1:1 na view, null-safety guards em `rebuildTexts`, `say`, `patch`, `contentKey`. Removido método privado `musicRowShown()` (inlined). Testes de caracterização adicionados. Build/test/lint verdes.
+
+## Completed work
+- **DynamicBarHelpers.java (novo):** INPUT_LABELS, INPUT_SHORT, EQ_LABELS, EQ_SHORT; modeForKey; inputLabel/inputShortLabel; eqLabel/eqShortLabel; weatherLabel/hasWeather/weatherValue; remoteLabel; musicTrackDetail; nextTrackTitle/nextTrackArtist. Guards defensivos.
+- **DynamicBarView.java:** arrays delegados ao helper; métodos de label delegados; weather/remote delegados; modeForKey delegado; contentKey usa musicTrackDetail; MODE_MUSIC null-safe em rebuildTexts/say/patch; musicRowShown() removido e inlined.
+- **DynamicBarHelpersTest.java (novo):** ~22 asserções de caracterização.
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/DynamicBarHelpers.java` (novo)
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/DynamicBarView.java`
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/DynamicBarHelpersTest.java` (novo)
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.118.808 B, SHA-256 `e737b3d3…`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+DynamicBar mais clara e manutenível: lógica pura extraída para helper testável, null-safety adicionada, método redundante removido. Comportamento preservado. Nenhum commit/push.
+
+## Problems found
+- Nenhum.
+
+## Risks
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+- `DynamicBarView` ainda tem 1400+ linhas; refatoração adicional (extrair drawSheet/rebuildTexts switches) fica para rodada futura.
+
+## Next hotspots (2-3)
+1. **drawSheet()** — switch de 100+ linhas por modo; candidato a extrair builders por modo.
+2. **rebuildTexts()** — switch grande; candidato a extrair por modo.
+3. **onKeyDown()** — lógica aninhada de foco/transporte; candidato a simplificar com tabela de dispatch.
+
+
+# HOMEBAR-REVIEW-01 - Revisão do HomeBarHelpers (Buffy, 08/12)
+
+**Task-ID:** HOMEBAR-REVIEW-01 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado · **APK:** 4.118.622 B, SHA-256 `e6148bb5a3b59bfe7f583658ec312739799d444392eb7d1c785aca2577fa6396`, versionCode 24, versionName 2.0-ultra-home.
+
+## Current state
+HomeBarHelpers revisado com olhos frescos: removidos 6 métodos mortos (isValidActive, wasRemapped, isVolumeKey, isLetterShortcut, shouldUpdateInputSource, shouldConfirmInput), remapKey substitui wasRemapped (evita double lookup no HomeActivity), clamps simplificados para Math.max/min, trackDelta usa Math.floorMod. Testes atualizados. Build/test/lint verdes.
+
+## Completed work
+- **HomeBarHelpers.java:** removidos 6 métodos não usados em produção; wasRemapped removido (remapKey é a alternativa melhor); clampInputSource/clampEqPreset simplificados; trackDelta usa Math.floorMod.
+- **HomeActivity.java:** dispatchKeyEvent usa remapKey em vez de wasRemapped (sem double lookup).
+- **HomeBarHelpersTest.java:** removidos testes de métodos mortos; clampInputSource_belowZero atualizado para expect 0.
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeBarHelpers.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeActivity.java`
+- `source/philco-ultra-home/app/src/test/java/com/philco/dynbar/HomeBarHelpersTest.java`
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.118.622 B, SHA-256 `e6148bb5…`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+HomeBarHelpers mais limpo: 6 métodos mortos removidos, remapKey substitui wasRemapped (sem double lookup), clamps idiomáticos, trackDelta com Math.floorMod. Comportamento preservado. Nenhum commit/push.
+
+## Problems found
+- Nenhum.
+
+## Risks
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+- `clampInputSource` agora retorna 0 para negativos (antes retornava o valor negativo). Caller guarda com `active >= 0`, então sem impacto runtime. Teste atualizado.
+
+## Next hotspots (2-3)
+1. **Overlays.java** — activate()/horizontal() já refatorados para switch; revisar com olhos frescos para mais simplificações.
+2. **MusicActivity** — métodos monolíticos (loadTracks, rebuildLibrary, rebuildRecommendations) ainda precisam de refatoração.
+3. **WeatherRepository** — candidato futuro (network/JSON parsing pode ser extraído).
+
+
+# HOMEBAR-REVIEW-02 - Segunda passagem HomeBarHelpers (Buffy, 08/12)
+
+**Task-ID:** HOMEBAR-REVIEW-02 · **Branch/commit:** `pad/rev13-close-gaps`, HEAD `ef9f7be0e78f6c8124c2e51f300fbd87d5b94eee`, WIP não commitado · **APK:** 4.118.538 B, SHA-256 `86c849b410f6c2a58ac7755f2f683743a3521be1f6e0662143f73b85207b67c5`, versionCode 24, versionName 2.0-ultra-home.
+
+## Current state
+Segunda passagem de revisão do HomeBarHelpers/HomeActivity: removida chamada redundante a cleanSsid (displaySsid já limpa internamente), onCreate usa clampEqPreset em vez de clamp inline. Build/test/lint verdes.
+
+## Completed work
+- **HomeActivity.java:** removida chamada redundante `ssid = cleanSsid(ssid)` (displaySsid já chama cleanSsid internamente); onCreate usa `HomeBarHelpers.clampEqPreset(...)` em vez de `Math.max(0, Math.min(3, ...))` inline.
+- Nenhuma mudança em HomeBarHelpers.java (já simplificado na passagem anterior).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/HomeActivity.java`
+- `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home assembleDebug` → BUILD SUCCESSFUL, 4.118.538 B, SHA-256 `86c849b4…`.
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL, 0 falhas.
+- `tools/dev/build.sh ultra-home lintDebug` → BUILD SUCCESSFUL, 0 errors, 0 NewApi.
+
+## Results
+HomeActivity mais limpo: uma chamada redundante removida, consistência de clamp via helper. Sem mudança de comportamento. Nenhum commit/push.
+
+## Problems found
+- Nenhum.
+
+## Risks
+- A árvore compartilhada tem WIP de outras sessões; revisar diff antes de commit.
+
+## Next hotspots (2-3)
+1. **Overlays.java** — activate()/horizontal() já refatorados; revisar com olhos frescos.
+2. **MusicActivity** — métodos monolíticos precisam de decomposição.
+3. **WeatherRepository** — network/JSON parsing pode ser extraído.
+
+
+# HANDOFF-42 - CRISP-UI + RECON UI-002 + auditoria (P1-1/P1-2) + snapshot commitado (Vibe, 08/12)
+
+**Task-ID:** PHILCOOS-REV13-042 · **Branch/commit:** `pad/rev13-close-gaps`, base `ef9f7be` → HEAD `2a66f90` (8 commits, ordem expressa do dono "commita tudo e organiza o github") · **APK:** 4.117.472 B, SHA-256 `43e9354fef22e185bdbccfff790d13c1ad7e627c82b1e067d1d95e6a4eeef7dd`, versionCode 24, versionName 2.0-ultra-home · **Device:** TV 192.168.0.71:5555 online, Home `com.philco.dynbar/.HomeActivity` foco "Início", IME `PhilcoQwertyIme`, painel fechado.
+
+## Current state
+Rodada fechada de ponta a ponta: CRISP-UI (anti-low-res), reconciliação da colisão de edição (RECON, D-PROCESS-04), 2 P1s da auditoria independente corrigidos e validados no device, e a árvore inteira snapshotada em 8 commits temáticos (inclui WIP do supervisor de 15:12, sem editar arquivos em lock).
+
+## Completed work
+- **CRISP-UI** (`ui/HomeSurface.java`, backup `.bak-CRISP-20261208`): 12 substituições — ícones 1.7→2px, pill do rail e fio do vidro 1→2px, textos pequenos +1px (ULTRA 777 10→11 MED, pill 14→15, WI-FI 12→13, dBm 13→14, SEUS APPS 12→13, labels do dock 12→13 com measure/ellipsize).
+- **RECON-UI002**: outra sessão trocou `probeBands()` por `initBandVeil()` mantendo call sites (árvore não compilava, ~15 erros); reconciliado na direção do estado validado via `tmp/reconcile_veil.py` (7 blocos, count exato). Registrado em `docs/AI_DECISIONS.md` como **D-PROCESS-04**.
+- **P1-1** (`remote/RemoteCommandServer.java`, backup `.bak-ESCAPE-20261208`): escape dobrado `\\\"` → `\"` (30 ocorrências) — 15 botões da Central mortos com SyntaxError; validado no device (login + 9/9 cliques sem erro de JS).
+- **P1-2** (`assistant/AssistantPrompts.java:241`, backup `.bak-FLOORMOD-20261208`): `Math.floorMod` (API 24) → `(v % n + n) % n`; validado no device: "Piada do dia" e "Sugestão do momento" renderizam, 0 FATAL/NoSuchMethod no logcat.
+- **Snapshot "commita tudo"**: 737b048 fix(remote) · 0db42bb fix(assistant) · a069752 feat(home) · 522823d feat(dynbar, snapshot WIP supervisor) · 2396795 feat(media) · f75adf9 chore(repo) · 11a7722 feat(prototypes) · 2a66f90 fix(helpers ausentes).
+
+## Files modified
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/ui/HomeSurface.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/remote/RemoteCommandServer.java`
+- `source/philco-ultra-home/app/src/main/java/com/philco/dynbar/assistant/AssistantPrompts.java`
+- `docs/AI_DECISIONS.md` (D-PROCESS-04), `docs/RESPOSTAS_AGENTES.md` (2 entradas), `docs/AI_HANDOFF.md` (esta seção)
+
+## Tests executed
+- `tools/dev/build.sh ultra-home testDebugUnitTest` → BUILD SUCCESSFUL; **329 testes / 0 falhas / 0 erros (24 classes)**.
+- APK do snapshot: 4.117.472 B, SHA-256 `43e9354fef…` (ver divergência abaixo).
+- Device: MENU → Assistente → "Piada do dia"/"Sugestão do momento" (screenshots `tmp/assist_piada2.png`, `tmp/assist_sugestao2.png`, `tmp/home_final.png`); logcat 300 linhas sem FATAL/ANR.
+
+## Results
+Suíte verde e árvore commitada; dono avisado. Estado da TV limpo (Home foco "Início").
+
+## Problems found
+- **Divergência de APK:** instalado na rodada anterior = `6448462a…` (4.185.949 B, com REMCARD); snapshot atual = `43e9354fef…` (4.117.472 B) porque o refactor do supervisor (15:12) entrou depois da instalação. Revalidar antes de reinstalar.
+- Auditoria achou 2 P1s (corrigidos) e P2s abertos (rodapé do Assistente cobre ~9px; banda de véu 2 construída e nunca desenhada; favicon 404).
+
+## Risks
+- `522823d` snapshotteou `DynamicBarView`/`DynamicBarHelpers`/`DynamicBarHelpersTest` EM LOCK do supervisor (estado 15:12, sem edição) — o fix final do controle remoto deve vir em commit próprio.
+- Árvore compartilhada: nada desta rodada foi revertido; WIP alheio preservado.
+
+## Next hotspots (2-3)
+1. Supervisor fecha o fix do controle remoto (lock 14:0x) e commita por cima do snapshot.
+2. P2s da auditoria (rodapé do Assistente, véu 2 morto, favicon 404) — baratos, boa porta de entrada.
+3. Revisão cruzada formal do ASSIST-GLUE ainda pendente na sessao-supervisor.

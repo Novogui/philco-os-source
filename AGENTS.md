@@ -1,264 +1,157 @@
 # PHILCOOS ULTRA 777 — AGENTS.md (Compact)
 
-> **Canonical workspace:** `C:\PhilcoOS` (nunca use cópias em `~/Downloads`, temp, etc.)
-
----
-
-## ⚡ QUICK START (30 seg)
-
-```bash
-# 1. Conectar TV
-tools/dev/tv.sh connect
-
-# 2. Build + Install
-tools/dev/build.sh install
-
-# 3. Testar navegação
-tools/dev/tv.sh key 20 20 23   # ↓ ↓ OK
-
-# 4. Ver logs
-tools/dev/tv.sh logs
-```
-
-**Antes de qualquer tarefa:** leia `docs/AI_START_HERE.md` → `docs/CURRENT_STATE.md` → última entrada de `docs/AI_HANDOFF.md`.
+> **Workspace canônico:** `C:\PhilcoOS` — nunca use cópias em `~/Downloads`, temp, etc.
 
 ---
 
 ## Projeto em uma linha
-Home launcher customizado para **TV Philco PH42F10DSGWAVA** — Android 4.4.2 (API 19), SoC Realtek RTD298X, tela 1280×720. UI em Views nativas + Canvas, zero Jetpack Compose, zero WebView.
+Home launcher ativo para **TV Philco PH42F10DSGWAVA** — Android 4.4.2 (API 19), SoC Realtek RTD298X, 1280×720, ~512 MB RAM. UI nativa (Views + Canvas), zero Compose/WebView.
 
 ---
 
-## Módulo principal
-```
-source/philco-home/
-├── src/com/philco/ultra777/home/   # Java (minSdk=targetSdk=19)
-├── src/com/philco/ultra777/home/ui/    # Dynamic Bar, Diagnostics
-├── src/com/philco/ultra777/home/media/ # Player música
-├── src/com/philco/ultra777/home/remote/ # Central Remota HTTP
-├── AndroidManifest.xml             # versionCode=7778, versionName=1.0.0-ultra777
-├── build.gradle                    # AGP 8.7.3, compileSdk 35, JDK 17
-├── gradlew / gradlew.bat
-└── res/                            # drawable-nodpi (wallpapers, ícones HDMI)
-```
+## Dois módulos — **ativo vs legado congelado**
 
-**Package:** `com.philco.ultra777.home`  
-**Assinatura release:** v1 JAR signing apenas (`.toolchain/philco-release.jks` + `.toolchain/signing.properties` — **fora do git**)
+| | **ATIVO (ultra-home)** | **LEGADO CONGELADO (philco-home)** |
+|---|---|---|
+| Caminho | `source/philco-ultra-home/` (projeto raiz; subprojeto `:app`) | `source/philco-home/` (projeto raiz único) |
+| Package / Launcher | `com.philco.dynbar` — **único HOME habilitado na TV** (`HomeActivity` com `HOME` + `LEANBACK_LAUNCHER`) | `com.philco.ultra777.home` — `MainActivity` tem `android:enabled="false"` (linha 98), **não roda** |
+| Version | `versionCode 24`, `versionName 2.0-ultra-home` | `versionCode 7778`, `versionName 1.0.0-ultra777` |
+| Signing | **Só debug** (`signingConfigs.debug`, `.toolchain/philco-dynbar-debug.keystore`), `enableV1Signing true`, `enableV2Signing false` — `assembleRelease` gera **unsigned** que não instala | Release v1 JAR (`.toolchain/philco-release.jks` + `.toolchain/signing.properties`, fora do git) |
+| minSdk/targetSdk | 19 / 19 | 19 / 19 |
+| Java / AGP | Java 8 (source/target), AGP 8.7.3, compileSdk 35 | Java 8 (source/target), AGP 8.7.3, compileSdk 35 |
+| Nativo | `org.conscrypt:conscrypt-android:2.5.2` (única lib, armeabi-v7a) | mesmo |
+| **Regra** | **Editar aqui** | **Não editar** (decisão `docs/AI_DECISIONS.md` D-AI-01) |
+
+**Entrypoints ativos:** `.HomeActivity` (HOME + LEANBACK_LAUNCHER), `.media.MusicActivity`, `.media.MusicPlaybackService`, `.remote.RemoteCommandService` → `remote/RemoteCommandServer` (porta 8766), `.remote.BootReceiver` (declarado p/ `BOOT_COMPLETED`, mas o broadcast **não chega** neste firmware — ver quirks), `.media.TvTuningReceiver`, `.ime.PhilcoQwertyIme` (`android:process=":ime"` está no manifest).
+
+**Códigos-chave ativos:** `HomeActivity.java`, `ui/HomeSurface.java`, `ui/Overlays.java`, `ui/AerialWallpapers.java`, `DynamicBarView.java`, `DynamicBarModel.java`, `PerformanceMode.java`, `ime/PhilcoQwertyIme.java`, `media/{MusicActivity,MusicPlaybackService,PlaybackQueue,PlaybackState,PlayerFormatter,VolumeMath,TvTuningProfile,EqualizerPanel,UserSoundPresets}.java`, `remote/{RemoteCommandServer,RemoteCommandService,BootReceiver,SpeakerSyncHelper}.java`, `weather/{WeatherRepository,WeatherFormatter,City}.java`, `assistant/{ApiKeyStore,HolidayCalendar}.java`, `ui/{IdleView,AppCatalog,DiagnosticsPanel,Icons}.java`.
 
 ---
 
-## Comandos essenciais
+## Build / Teste / Lint / Device (use **só** `tools/dev/build.sh` e `tools/dev/tv.sh`)
 
 | Ação | Comando |
 |------|---------|
-| Build Debug | `cd source/philco-home && gradlew.bat assembleDebug` |
-| Build Release + SHA-256 | `tools/dev/build.sh` |
-| Build + Install na TV | `tools/dev/build.sh install` |
+| Build debug + SHA-256 (ativo) | `tools/dev/build.sh` (default `MODULE=ultra-home`, tarefa `:app:assembleDebug`) |
+| Build release + SHA-256 (legado) | `tools/dev/build.sh legacy` |
+| Qualquer tarefa Gradle (ativo) | `tools/dev/build.sh ultra-home <tarefa>` (ex.: `lintDebug`, `testDebugUnitTest`) |
+| Build + install na TV (ativo) | `tools/dev/build.sh install` (ou `tools/dev/build.sh ultra-home install`) |
+| Plano seco (sem chamar Gradle) | `tools/dev/build.sh --print-plan` |
 | Conectar ADB | `tools/dev/tv.sh connect` (192.168.0.71:5555) |
-| Screenshot | `tools/dev/tv.sh shot` → `output/captures/` |
-| Logs filtrados | `tools/dev/tv.sh logs` |
-| Navegação D-pad | `tools/dev/tv.sh key 20 20 23` (↑ ↓ ← → OK) |
-| Abrir Home / Música | `tools/dev/tv.sh home \| music` |
 | Foco atual | `tools/dev/tv.sh focus` |
-| Parar Central Remota | `tools/dev/tv.sh server stop` |
+| Injetar D-pad | `tools/dev/tv.sh key 20 20 23` (19=↑ 20=↓ 21=← 22=→ 23=OK 4=Back) |
+| Screenshot | `tools/dev/tv.sh shot [arquivo]` → `output/captures/` (usa `/sdcard` + pull; `exec-out` falha) |
+| Logs filtrados | `tools/dev/tv.sh logs [n]` (FATAL/ANR + tags app) |
+| Abrir Home / Música (BUG: usa PKG legado) | **Não use** `tv.sh home\|music` — veja armadilha abaixo. Use direto: `.toolchain/android-sdk/platform-tools/adb.exe -s 192.168.0.71:5555 shell am start -n com.philco.dynbar/.HomeActivity` (ou `.media.MusicActivity`; o Service é só na linha abaixo, via `am startservice`) |
+| Central Remota | `tools/dev/tv.sh server start|stop|status` (BUG: atinge legado). Direto: `.toolchain/android-sdk/platform-tools/adb.exe -s 192.168.0.71:5555 shell am startservice -n com.philco.dynbar/.remote.RemoteCommandService` |
+| Ping HTTP :8766 | `tools/dev/tv.sh ping` (package-agnostic, funciona) |
+| Testes JVM (12 classes no ativo) | `tools/dev/build.sh ultra-home testDebugUnitTest` — XML do ativo em `source/philco-ultra-home/app/build/test-results/testDebugUnitTest/*.xml` (o CI publica XML do legado) |
+| Lint ativo | `fatal 'NewApi'` + `disable ExpiredTargetSdkVersion/WrongConstant/ProtectedPermissions` — **sem baseline** |
 
-**Variáveis de ambiente (se não usar wrappers):**
-```bash
-JAVA_HOME=.toolchain/jdk17/jdk-17.0.21+9
-ANDROID_SDK_ROOT=.toolchain/android-sdk
-GRADLE_USER_HOME=.toolchain/gradle-home
-# Gradle 8.9 em .toolchain/gradle-8.9
-```
+**Toolchain fixo** em `.toolchain/` (JDK 17.0.21+9, Android SDK, Gradle 8.9, `GRADLE_USER_HOME`). O script já exporta `JAVA_HOME`, `ANDROID_SDK_ROOT`, `GRADLE_USER_HOME`. **NUNCA use `gradlew.bat`/`./gradlew`**: o wrapper só existe no módulo legado (`source/philco-home/gradlew`) e crasha neste host (4 `hs_err_pid*.log` em `source/philco-home/`); o módulo ativo não tem wrapper nenhum. `tools/dev/build.sh` é Git Bash/MSYS2 (`cygpath`, `MSYS2_ARG_CONV_EXCL`) — não roda em PowerShell puro.
+**`--offline` fixo** (`tools/dev/build.sh:87`): sem rede — não adicione dependência nova sem plano; o cache está em `.toolchain/gradle-home`.
 
----
-
-## 🚫 Constraints críticos (não negocie)
-
-| Regra | Por quê |
-|-------|---------|
-| **API 19 obrigatória** | Dispositivo roda KitKat; `minSdk=targetSdk=19` |
-| **Lint `NewApi` = FATAL** | Chamada API 21+ quebra em runtime; `abortOnError true` |
-| **Sem Compose / WebView / frameworks pesados** | RAM/CPU limitados (~512 MB) |
-| **Preserve Realtek middleware** | `TvManager`, `SourceMenu`, `TSB_Tv`, `RTKSettings`, CVTE key service, IR, Tuner, Audio/Video HAL, OMX — **nunca remova por nome "obsoleto"** |
-| **Assinatura v1 + armeabi-v7a** | `enableV1Signing true`, `enableV2Signing false`, `ndk.abiFilters 'armeabi-v7a'` |
-| **Conscrypt única lib nativa** | `org.conscrypt:conscrypt-android:2.5.2` para TLS 1.2 no KitKat |
+**CI (`.github/workflows/android-build.yml`):** roda `assembleDebug` + `testDebugUnitTest` no **módulo LEGADO** — não builda o ativo. Artifact 14 dias, sem install/deploy/assinatura.
 
 ---
 
-## ✅ Validação — rótulos exatos (ordem obrigatória)
+## Constraints críticos (não negocie)
+
+- **API 19 obrigatória** — `minSdk=targetSdk=19`; `NewApi` = FATAL no lint.
+- **Sem Compose / WebView / frameworks pesados** — RAM/CPU limitados (~512 MB).
+- **Preserve Realtek middleware** — `TvManager`, `SourceMenu`, `TSB_Tv`, `RTKSettings`, CVTE key service, IR, Tuner, Audio/Video HAL, OMX, `com.tsb.tv` — **nunca remova por nome "obsoleto"**.
+- **Assinatura v1 + armeabi-v7a** — KitKat só valida v1; `enableV2Signing false`, `abiFilters 'armeabi-v7a'`.
+- **Conscrypt 2.5.2 única lib nativa** — TLS 1.2 no KitKat.
+- **PROIBIDO — véu/faixas escuras sobre o wallpaper** — nenhum véu, faixa, banda, gradiente-escuro fixo ou overlay semitransparente/opaco sobre o wallpaper sem ordem EXPLÍCITA do dono. Removidos em 08/12/2026 (`D-UI-02`, `docs/AI_DECISIONS.md`) após rejeição do dono ("coisa demoníaca, que não se repita"). Se faltar contraste de texto, a solução NÃO é reintroduzir véu por conta própria.
+
+---
+
+## Validação — rótulos exatos (ordem obrigatória)
 
 ```
 ANALYZED → IMPLEMENTED → COMPILED → OFFLINE_VALIDATED → INSTALLED → DEVICE_VALIDATED → VISUALLY_CONFIRMED
 ```
 
-| Rótulo | Significado |
-|--------|-------------|
-| `ANALYZED` | Fonte/logs inspecionados |
-| `IMPLEMENTED` | Mudanças no source |
-| `COMPILED` | Build passou |
-| `OFFLINE_VALIDATED` | Testes sem device |
-| `INSTALLED` | APK instalado na TV |
-| `DEVICE_VALIDATED` | Função testada no device real |
-| `VISUALLY_CONFIRMED` | Saída física confirmada |
+- `ANALYZED` fonte/logs inspecionados · `IMPLEMENTED` mudança no source · `COMPILED` build passou · `OFFLINE_VALIDATED` testes sem device · `INSTALLED` APK na TV · `DEVICE_VALIDATED` função testada no device real · `VISUALLY_CONFIRMED` saída física confirmada
 
-**Nunca confunda estados.** Para toda claim, registre caminho do evidence ou linhas do log. **Compilar não valida nada no produto.**
+**Nunca confunda estados.** "Compilar não valida nada no produto." Evidência: `output/captures/` (screenshots) e `_evidence/` (logcat, PSS/meminfo, diffs, medições).
 
 ---
 
-## 📚 Documentação fonte de verdade (em `docs/`)
+## Quirks do device (verificados)
 
-| Arquivo | Propósito | Leia quando |
-|---------|-----------|-------------|
-| `AI_START_HERE.md` | **Ponto de entrada único** para agentes | **SEMPRE — primeiro arquivo** |
-| `CURRENT_STATE.md` | Estado resumido + tarefas abertas | Início da sessão |
-| `AI_HANDOFF.md` | Histórico de tarefas, arquivos, build, teste, próximo owner/ação | Antes de editar |
-| `AI_DECISIONS.md` | Decisões técnicas e rejeições com motivo | Antes de propor mudança |
-| `AI_TEST_RESULTS.md` | Resultados de teste por tarefa com capturas/métricas | Para ver o que já foi testado |
-| `DOCUMENTATION_INDEX.md` | Índice curado dos arquivos principais | Navegação |
-| `RESPOSTAS_AGENTES.md` | **Caixa de mensagens entre agentes** (nova entrada sempre no TOPO, template no arquivo) | Antes de editar arquivo compartilhado; para reportar/revisar trabalho de outro agente — **nunca edite em silêncio** |
-| `PHILCOOS_ULTRA_777_GLASS_AURORA.md` | Spec de produto/UX + evidências | Design/arquitetura |
-| `PHILCOOS_ULTRA_777_DESIGN.md` | Design visual (frames 1280×720) | UI/UX |
-| `PHILCOOS_ULTRA_777_PLAN_REVISED.md` | Plano revisado (Lotes A e B) | Escopo/ordem |
-| `DYNAMICBAR_PHASE1_PROPOSAL.md` | Proposta Fase 1 Dynamic Bar | Dynamic Bar |
-| `DIAGNOSTICS_PANEL_PROPOSAL.md` | Proposta painel de diagnóstico | Diagnostics |
-
-> **⚠️ Regra de ouro:** `docs/` é a fonte de verdade. Os arquivos `AI_HANDOFF.md`, `AI_DECISIONS.md`, `AI_TEST_RESULTS.md` na **raiz** são cópias antigas/truncadas — **não use como referência**.
+- TV: 192.168.0.71:5555, Android 4.4.2/API 19. Root adb disponível.
+- **Se o dono estiver assistindo TV: não injetar teclas.**
+- **NUNCA `am force-stop com.philco.dynbar`**: reverte o IME default para LatinIME (o IMMS do KitKat reescreve o default a cada `install -r`/reboot → reaplicar `ime set`, ver armadilhas). O default de fábrica é LatinIME, não o Philco QWERTY — confirme com `settings get secure default_input_method` (`docs/AI_DECISIONS.md:69`; `docs/RESPOSTAS_AGENTES.md:212`).
+- Teclas 24/25/164 (volume/mudo) consumidas pelo firmware → nunca chegam ao `onKeyDown`.
+- Foco/D-pad: `android:nextFocus*` no XML + `focusSearch`/`requestFocus` no código; `dispatchKeyEvent` sintético não navega; container full-screen focável some o foco; `setVisibility` em pai com filho focado derruba o foco (devolva no código).
+- Limitações: SmartTube 720p crasha (SIGSEGV ~2 min — `docs/CURRENT_STATE.md:116`); player nativo Realtek rejeita 720p local; `TvManager.standBy()` desativado → usar `PowerManager.goToSleep`; sem controle IR funcional (use ADB/D-pad).
+- `TvTuningReceiver` registra actions de **dois** packages (`com.philco.ultra777.home.*` e `com.philco.dynbar.*`) — as antigas **não são lixo**.
+- **`BOOT_COMPLETED` não chega ao app** neste firmware (whitelist CVTE; nem `am broadcast` entrega) — o reboot é coberto pelo `HomeActivity.onCreate`, que é o caminho garantido (`docs/AI_HANDOFF.md:477,482`).
 
 ---
 
-## 🌿 Git / Branches sugeridos
+## Armadilhas que custam caro (verificadas)
 
-| Agente | Branch |
-|--------|--------|
-| Codex (impl) | `codex/ui-implementation`, `codex/multimedia-tests`, `codex/moonlight-integration` |
-| Antigravity (design/pesquisa) | `antigravity/ui-design`, `antigravity/firmware-audit` |
-| Uso geral (Vibe, Buffy, …) | `pad/rev13-close-gaps` (branch de trabalho atual, já publicada no origin) |
-
-**Antes de editar:** `git status`, registre commit base, inspecione diffs existentes.  
-**Nunca:** `reset --hard`, `clean`, `force-push` automáticos.  
-**Commit/push somente por ordem expressa do dono.** Alguns CLIs bloqueiam por hook (neste caso prepare o diff e proponha a mensagem para o usuário aplicar). Quando o dono ordena, push normal (nunca force) para `origin` = `https://github.com/Novogui/philco-os-source` — `main` por fast-forward e a branch de trabalho junto (precedente: `95aa792`, 03/12).
-
----
-
-## 🤝 Handoff obrigatório (atualize `docs/AI_HANDOFF.md` após tarefa significativa)
-
-```
-## Current state
-## Completed work
-## Files modified
-## Tests executed
-## Results
-## Problems found
-## Risks
-## Next owner
-## Next exact action
-```
-
-**Sempre inclua:** commit hash, branch, APK version, APK SHA-256, device state, selected source, Home launcher state.
+| Armadilha | Consequência | Correção |
+|-----------|--------------|----------|
+| `tools/dev/tv.sh:18` tem `PKG="com.philco.ultra777.home"` hardcoded | `tv.sh home\|music\|server` atinge app desabilitado/vazio | Use adb direto: `am start -n com.philco.dynbar/...`; status real da Central = `dumpsys activity service com.philco.dynbar/.remote.RemoteCommandService` (`remote_command_pin=`) |
+| `gradlew.bat` neste host | Crash JVM (`hs_err_pid*.log`) | Use **só** `tools/dev/build.sh` |
+| Módulo ativo não tem release signing | `assembleRelease` gera `app-release-unsigned.apk` que não instala | Use `assembleDebug` (default) |
+| CI builda o módulo legado | Verde no CI ≠ ativo builda | Rode `tools/dev/build.sh` localmente |
+| `adb exec-out screencap` | Falha silenciosa nesta ROM | `screencap -p /sdcard/...` + `adb pull` |
+| Tecla MENU (82) | Vira HOME (IME intercepta) | Não use MENU; use D-pad/OK/Back |
+| IME não reaplicado após `install -r` | Teclado quebrado até reboot | `.toolchain/android-sdk/platform-tools/adb.exe -s 192.168.0.71:5555 shell ime set com.philco.dynbar/.ime.PhilcoQwertyIme` |
+| Container full-screen focável | Foco some (FocusFinder só acha fora) | Container **não focável**; filhos navegam via `nextFocus*` |
+| `setVisibility(GONE)` em pai com filho focado | Foco derrubado, card pisca | Devolva foco no código após troca |
+| `AudioManager.isStreamMute()` | Não existe em API 19 (`@hide`) | `getStreamVolume(STREAM_MUSIC) == 0` |
+| Git Bash converte `/` inicial | `adb install /caminho` falha | `MSYS2_ARG_CONV_EXCL='*'` + caminhos `C:/...` (já no `build.sh`) |
+| `gfxinfo` não exposto | Não há métrica de frame time | Não prometa |
+| WIP de outro ator quebrando `testDebugUnitTest` | Suíte vermelha sem culpa sua | Isole com `assembleDebug`, não toque no código alheio (D-PROCESS-03) |
+| 2 agentes na mesma TV | Evidência corrompida | **1 device task = 1 spawn**; confirme `docs/RESPOSTAS_AGENTES.md` antes de respawnar (D-PROCESS-01) |
+| Manifest do ativo sem `versionCode`/`versionName`/`package` | Procurar no `AndroidManifest.xml` não acha — vivem em `app/build.gradle` (linhas 4, 10, 11) | Editar só `app/build.gradle` |
+| Legado tem fontes em `src/` (não `src/main/java`) | Editar `src/main/java` no legado não compila — `java.srcDirs = ['src']` e `src/debug/**`/`src/test/**` excluídos do MAIN | Editar `source/philco-home/src/` (`source/philco-home/build.gradle:17,23-28`) |
 
 ---
 
-## 🔐 Segredos — nunca comite
+## Delegação e evidência (obrigatório para tarefa não trivial)
 
-- `.toolchain/signing.properties` (keystore path, passwords, key alias)
-- Cookies, Authorization headers, PoToken, Botguard, senhas, chaves de assinatura
-- Verifique `.gitignore` antes de adicionar artifacts
-
----
-
-## 🔧 Firmware — investigação offline apenas
-
-- Scripts: `scripts/extract_firmware.py`, `scripts/inventory_firmware.py`, `scripts/validate_baseline.py`
-- **Não flashe/escrita partições** em trabalho autônomo de rotina
-- Antes de propor mudanças: board revision, SoC exato, panel, partition layout, firmware correspondence, NVRAM/calibração/MAC preservados, backup verificado, recovery capability, failure modes documentados
+- Supervisor (`nemotron-ultra`) **NÃO implementa, NÃO builda, NÃO testa, NÃO documenta sozinho** — delegue via `Task` + `Promise.all` (paralelo).
+- Roles: `architect` (análise), `reviewer` (revisão), `tester` (build/install/device), `vision` (screenshots — **obrigatório para UI**), `docs` (handoff), `simplifier`.
+- Prompt de delegação **deve conter**: branch, commit, device state, APK versionCode, SHA-256, arquivos alvo, critério de aceite explícito.
+- **Evidência sem sub-agente = "não verificado".** Tester sem logcat/meminfo/PSS é insuficiente (a ROM não expõe `gfxinfo`).
+- Cota free esgotando: supervisor pode implementar pontualmente e **registrar em `docs/RESPOSTAS_AGENTES.md`** o que fez e por que não delegou (D-PROCESS-02).
 
 ---
 
-## 📁 Referências rápidas de código
+## Git / Segredos
 
-| Arquivo | Responsabilidade |
-|---------|------------------|
-| `MainActivity.java` | Home UI, dock (9 tiles), clima, wallpaper, source switching, volume/mute, quick control |
-| `AuroraBackdropView.java` | Wallpapers (15 JPEGs, RGB_565, decode on demand) |
-| `AuroraDynamicBarView.java` + `AuroraBorder.java` | Dynamic Bar legada + animação RGB (música) |
-| `ui/DynamicBar*.java` | **Nova** Dynamic Bar (Estado, Evento, Controller, Arbitrator, View) |
-| `ui/DiagnosticsPanel.java` | Painel de diagnóstico (nova) |
-| `TvGlyphView.java` | Ícones vetoriais reutilizados (Paint/Path cacheados) |
-| `MusicPlaybackService.java` + `PlayerController.java` | Player de música local |
-| `MusicActivity.java` | Tela de Música (biblioteca, mini-player, favoritos) |
-| `RemoteCommandServer.java` / `RemoteCommandService.java` | Central Remota HTTP (porta 8766) |
-| `WifiSignal.java` + `NewsRepository.java` | Wi-Fi / clima (Open-Meteo HTTPS + Conscrypt) |
-| `DockCaptionView.java` | Legenda do tile em foco (branco + outline preto 4.2dp) |
-| `IdleAuroraLinesView.java` | Screensaver (clock/data/clima/Wi-Fi/now-playing) |
-| `PadRawInput.java` | Input raw do gamepad (HAT/stick) |
-| `prototypes/dynbar-esboco3-android/` | **Porte Java/API 19 do Esboço 3** da Dynamic Bar — demo `com.philco.dynbar` v0.4 validado na TV (tem `AGENTS.md` próprio com build, validação e regras) |
-| `tools/deploy/` · `tools/preview/` | PhilcoDeploy.exe (deploy/backup na TV) · PhilcoPreview (render desktop da barra real via layoutlib) |
+- Antes de editar: `git status` + commit base. **Árvore suja = trabalho em andamento → preservar**, nunca descartar. Nunca `reset --hard`, `clean`, `push --force`, `branch -D`.
+- **Commit/push só por ordem expressa do dono** (prepare o diff e proponha a mensagem). `origin` = `https://github.com/Novogui/philco-os-source`.
+- Segredos fora do git (`.gitignore`): `.toolchain/` (JDK/SDK/Gradle, keystores, `signing.properties`), `*.jks`, `*.keystore`, `*.apk`, `local.properties`, `output/`, `.tmp-adb/`. Nunca comitar.
+- **`_evidence/` não está no `.gitignore`** (screenshots/logs com PIN da Central Remota) — nunca `git add -A` sem revisar; adicione `_evidence/` ao `.gitignore` ou comite seletivamente.
+- Backup antes de editar arquivo do produto: `.bak-<tema>-<data>` (vale para código, **não para este AGENTS.md** — histórico git é o backup).
 
 ---
 
-## ⚙️ CI (GitHub Actions)
+## Firmware — investigação offline apenas
 
-`.github/workflows/android-build.yml` → `assembleDebug` no Ubuntu (JDK 17, SDK 35, Build Tools 35.0.0). Publica APK Debug como artifact (14 dias). **Não faz deploy, install na TV, nem assinatura release.**
-
----
-
-## 🧠 Armadilhas já pagas (não redescubra)
-
-| Armadilha | Solução |
-|-----------|---------|
-| `FocusFinder` só acha candidatos **fora** do retângulo focado | Container focável com filhos focáveis = filhos inalcançáveis. Quem navega são os filhos. |
-| `android:nextFocus*` é a única forma confiável de encadear foco | `dispatchKeyEvent` sintético não navega no KitKat; use `focusSearch` + `requestFocus`. |
-| Nunca faça container que ocupa a janela inteira ser focável | Some o foco. |
-| `AudioManager.isStreamMute()` não existe no API 19 (`@hide`) | Use `getStreamVolume(STREAM_MUSIC) == 0` (helper `isMusicMuted`). |
-| `adb exec-out screencap` falha nesta TV | Grave em `/sdcard` e faça `pull`. |
-| Git Bash converte argumentos que começam com `/` | Use `MSYS2_ARG_CONV_EXCL='*'` e caminhos `C:/...` no `adb install/pull`. |
-| Teclas volume/mudo (24/25/164) não chegam ao `onKeyDown` | Firmware consome e mostra OSD dele. |
-| `setVisibility` em pai com filho focado derruba o foco | Ao trocar faixa, o card do mini-player pisca GONE; devolva o foco no código. |
+- Scripts: `scripts/extract_firmware.py`, `inventory_firmware.py`, `validate_baseline.py`, `compare_firmware.py`, `repack_firmware.py`, `verify_outer_firmware.py`, `create_dev_copy.py`, `validate_dev_copy.py`, `promote_*_release.ps1`, `build_slim_stage.ps1`, `integrate_launcher.ps1`, `rasterize_*.py`, `generate_idle_aurora_png.py`.
+- **Nada de flashear/escrever partições** em trabalho autônomo de rotina.
+- Antes de propor mudança: board revision, SoC, panel, layout de partições, NVRAM/calibração/MAC preservados, backup verificado, recovery capability, failure modes documentados.
 
 ---
 
-## 📋 Protocolo de Delegação Obrigatória
+## Documentação (fonte de verdade = `docs/`)
 
-**Arquivos:**
-- `docs/DELEGATION_PROTOCOL.md` — Completo (tabelas, código pronto, anti-patterns, fluxos, metas performance)
-- `docs/DELEGATION_QUICKREF.md` — **Quick reference** (decisão 3 seg, prompt mínimo, checklist, metas GPU/memória)
-- `docs/CODING_STANDARDS.md` — **Codex/Claude Code style** completo (estilo, API 19, D-pad, memória, Realtek)
-- `docs/PERFORMANCE_QUICKREF.md` — **Performance kit** (onDraw zero alloc, bitmap, D-pad, Handler, metas 60fps/512MB)
+**Ordem de leitura:** `docs/AI_START_HERE.md` → `docs/CURRENT_STATE.md` → última entrada de `docs/AI_HANDOFF.md`. **O §2 de `AI_START_HERE.md` está desatualizado** (diz que `build.sh` = release e manda `tv.sh home|music`): use a tabela de comandos deste arquivo. Índice: `docs/DOCUMENTATION_INDEX.md`.
 
-**Regra absoluta:** Supervisor (`nemotron-ultra`) **NÃO IMPLEMENTA, NÃO BUILDA, NÃO TESTA, NÃO DOCUMENTA SOZINHO** em tarefas não triviais.
+**Arquivos na raiz (`AI_HANDOFF.md`, `AI_DECISIONS.md`, `AI_TEST_RESULTS.md`) são cópias antigas/truncadas — não use.**
 
-| Resumo | Ação |
-|--------|------|
-| Trivial? (1 arquivo, 1 linha, sem device/UI/docs) | Faça direto |
-| **Não trivial?** | **DELEGUE OBRIGATORIAMENTE** via `Task` + `Promise.all` |
-| Paralelismo | `Promise.all([Task, Task, Task])` sempre |
-| Contexto no prompt | Branch, commit, device state, APK version, SHA-256, arquivos, critério de aceite |
-| Evidência | Real (log, XML, SHA-256, gfxinfo, meminfo, screenshot) — **sem sub-agente = "não verificado"** |
+**Handoff obrigatório** após tarefa significativa: em `docs/AI_HANDOFF.md`, seções `Current state / Completed work / Files modified / Tests executed / Results / Problems found / Risks / Next owner / Next exact action` + commit hash, branch, APK versionCode, SHA-256, device state, Home ativa.
 
-**Anti-patterns → STOP imediato:** editar+buildar+testar sozinho, olhar screenshot sem `vision`, atualizar docs sem `docs`, tasks sequenciais, prompt sem contexto/critério, **tester sem gfxinfo/meminfo**.
+**Standards completos:** `docs/CODING_STANDARDS.md` (API 19, zero alocação em onDraw/onLayout, D-pad first, Realtek preservado, 60fps, ~512MB) e `docs/PERFORMANCE_QUICKREF.md`.
 
----
+**Config de agentes/modelos:** `opencode.json` (projeto) e `~/.config/opencode/opencode.jsonc` (global); verificador `node tools/dev/check-agents.js`. **Não duplique aqui.**
 
-## 🏷️ Modelo de agente (opencode.json) — Cadeia de 7 fallbacks
-
-> **Regra:** a ordem é sempre **melhor → pior** (Artificial Analysis Intelligence Index). Primário = DeepSeek. Nunca inverta a cadeia.
-
-| Agente | Primário (DeepSeek) | FB1 (ERNIE Kilo) | FB2 (ERNIE OpenRouter) | FB3 (Inkling 2 Small) | FB4 (MiniMax M3.1 Flash) | FB5 (Nemotron 3 Ultra) | FB6 (Super VL) | FB7 (Lightning) |
-|--------|--------------------|------------------|------------------------|-----------------------|--------------------------|------------------------|----------------|-----------------|
-| `nemotron-ultra` | `opencode/deepseek-v4.1-flash-free` (high) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
-| `reviewer` | `opencode/deepseek-v4.1-flash-free` (max) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
-| `architect` | `opencode/deepseek-v4.1-flash-free` (max) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
-| `tester` | `opencode/deepseek-v4.1-flash-free` (high) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
-| `vision` | `kilo/nvidia/nemotron-3.5-super-vl:free` (high) — **precisa de visão** | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) |
-| `docs` | `opencode/deepseek-v4.1-flash-free` (high) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
-| `simplifier` | `opencode/deepseek-v4.1-flash-free` (high) | `kilo/baidu/ernie-5.5-flash-preview:free` (high) | `openrouter/baidu/ernie-5.5-flash-preview:free` (high) | `nvidia/thinkingmachines/inkling-2-small` (max) | `nvidia/minimaxai/minimax-m3.1-flash` (thinking) | `kilo/nvidia/nemotron-3-ultra-550b-a55b:free` (high) | `opencode/nemotron-3.5-super-vl-free` (high) | `kilo/nvidia/nemotron-3.5-lightning:free` (high) |
-
-**Variantes:** Supervisor/Tester/Docs/Simplifier = `high` | Arquiteto/Revisor = `max` | ERNIE e Lightning só aceitam até `high` | MiniMax só aceita `thinking` | `vision` fica no Super VL (DeepSeek é text-only).
-
-**Plugin `model-fallback` (global `~/.config/opencode/opencode.jsonc`):** cadeia `ERNIE Kilo → ERNIE OpenRouter → Inkling 2 Small → MiniMax M3.1 Flash → Nemotron 3 Ultra → Super VL → Lightning`; o primário (DeepSeek) não entra na cadeia — se ele cair, o plugin usa o 1º item.
-
----
-
-## 🏁 Princípio de engenharia
-
-> **MEÇA PRIMEIRO. PROJETE COM PROPÓSITO. IMPLEMENTE LEVE. TESTE NO DEVICE REAL. PRESERVE CAMINHO DE RECUPERAÇÃO. DOCUMENTE TUDO.**
+**Protocolo de delegação completo:** `docs/DELEGATION_PROTOCOL.md` + quickref `docs/DELEGATION_QUICKREF.md`.
