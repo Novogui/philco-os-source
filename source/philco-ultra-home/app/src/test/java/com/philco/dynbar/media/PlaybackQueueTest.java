@@ -26,7 +26,7 @@ public class PlaybackQueueTest {
     }
 
     @Test public void setPreencheESCriaIndice() {
-        PlaybackQueue q = queue(false, PlaybackQueue.REPEAT_OFF);
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_OFF);
         assertEquals(4, q.size());
         assertFalse(q.isEmpty());
         assertEquals(0, q.current());
@@ -37,27 +37,27 @@ public class PlaybackQueueTest {
 
     @Test public void vazioTemAtalhosSeguros() {
         PlaybackQueue q = new PlaybackQueue(new Random(1L));
-        q.set(null, false, PlaybackQueue.REPEAT_OFF, null);
+        q.set(null, false, PlayerPrefs.REPEAT_OFF, null);
         assertTrue(q.isEmpty());
         assertEquals(-1, q.nextIndex());
         assertEquals(-1, q.previousIndex());
     }
 
     @Test public void nextSequencialRepeatOffParaNoFim() {
-        PlaybackQueue q = queue(false, PlaybackQueue.REPEAT_OFF); // current=0(a)
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_OFF); // current=0(a)
         assertEquals(1, q.nextIndex()); // b
         q.moveTo(3, null);             // d (fim)
         assertEquals(-1, q.nextIndex());
     }
 
     @Test public void nextRepeatQueueDaAVolta() {
-        PlaybackQueue q = queue(false, PlaybackQueue.REPEAT_QUEUE);
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_QUEUE);
         q.moveTo(3, null);             // d = ultimo
         assertEquals(0, q.nextIndex()); // volta para a
     }
 
     @Test public void shuffleNuncaRepeteOAtual() {
-        PlaybackQueue q = queue(true, PlaybackQueue.REPEAT_OFF);
+        PlaybackQueue q = queue(true, PlayerPrefs.REPEAT_OFF);
         q.moveTo(2, null);             // current=c
         for (int i = 0; i < 50; i++) {
             int n = q.nextIndex();
@@ -67,25 +67,25 @@ public class PlaybackQueueTest {
     }
 
     @Test public void previousIndexUsaHistorico() {
-        PlaybackQueue q = queue(false, PlaybackQueue.REPEAT_OFF); // current=a
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_OFF); // current=a
         q.moveTo(2, "a");   // lembra "a" no historico, vai para c
         assertEquals(0, q.previousIndex()); // volta para a pelo historico
     }
 
     @Test public void previousIndexSequencialSemHistorico() {
-        PlaybackQueue q = queue(false, PlaybackQueue.REPEAT_OFF);
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_OFF);
         q.moveTo(3, null);  // d, sem lembrar
         assertEquals(2, q.previousIndex()); // c
     }
 
     @Test public void previousRepeatQueueDoPrimeiroVaiProUltimo() {
-        PlaybackQueue q = queue(false, PlaybackQueue.REPEAT_QUEUE);
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_QUEUE);
         q.moveTo(0, null);  // a (primeiro), sem historico
         assertEquals(3, q.previousIndex()); // ultimo
     }
 
     @Test public void moveToForaDoIntervaloNaoFazNada() {
-        PlaybackQueue q = queue(false, PlaybackQueue.REPEAT_OFF);
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_OFF);
         q.moveTo(99, null);
         assertEquals(0, q.current()); // permanece em a
         q.moveTo(-1, null);
@@ -93,18 +93,51 @@ public class PlaybackQueueTest {
     }
 
     @Test public void moveToNaoGuardaOMesmoUriNoHistorico() {
-        PlaybackQueue q = queue(false, PlaybackQueue.REPEAT_OFF);
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_OFF);
         q.moveTo(2, "c");   // lembrar exatamente o destino nao deve empurrar historico
         assertEquals(2, q.current());
         assertEquals(1, q.previousIndex()); // b, nao c (sem loop no historico)
     }
 
     @Test public void repeteRepeticaoDeTrackETrilha() {
-        PlaybackQueue q = queue(false, PlaybackQueue.REPEAT_TRACK);
-        assertEquals(PlaybackQueue.REPEAT_TRACK, q.repeatMode());
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_TRACK);
+        assertEquals(PlayerPrefs.REPEAT_TRACK, q.repeatMode());
         q.moveTo(1, null);
         // repeat TRACK nao altera a escolha de proximo (isso e do Service), mas o
         // modo deve estar preservado e a fila continua navegavel.
         assertEquals(2, q.nextIndex());
+    }
+
+    // [BUG] repeat_mode 1->0 apos restart: os modos voltam sem apagar a fila.
+
+    @Test public void setModesRestauraRepeatSemApagarAFila() {
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_OFF);
+        q.moveTo(2, null); // current = c
+        q.setModes(false, PlayerPrefs.REPEAT_QUEUE);
+        assertEquals(PlayerPrefs.REPEAT_QUEUE, q.repeatMode());
+        assertEquals("setModes nao pode apagar a fila", 4, q.size());
+        assertEquals("setModes nao pode mexer no indice atual", 2, q.current());
+    }
+
+    @Test public void setModesRestauraShuffleSemApagarAFila() {
+        PlaybackQueue q = queue(false, PlayerPrefs.REPEAT_OFF);
+        q.setModes(true, PlayerPrefs.REPEAT_OFF);
+        assertTrue("shuffle deve ficar ligado", q.shuffle());
+        assertEquals(4, q.size());
+        assertEquals(0, q.current());
+    }
+
+    @Test public void setModesClampaRepeatInvalido() {
+        PlaybackQueue q = new PlaybackQueue(new Random(1L));
+        q.setModes(false, 99);
+        assertEquals(PlayerPrefs.REPEAT_TRACK, q.repeatMode());
+        q.setModes(false, -7);
+        assertEquals(PlayerPrefs.REPEAT_OFF, q.repeatMode());
+    }
+
+    @Test public void filaNovaNasceComOsModosDesligados() {
+        PlaybackQueue q = new PlaybackQueue(new Random(1L));
+        assertEquals(PlayerPrefs.REPEAT_OFF, q.repeatMode());
+        assertFalse("shuffle nasce desligado", q.shuffle());
     }
 }

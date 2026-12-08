@@ -253,11 +253,15 @@ private final List<Track> tracks = new ArrayList<Track>();
          return;
      }
      controller = new PlayerController(this);
-     playerPreferences = getSharedPreferences("philco_music_player", MODE_PRIVATE);
+     // PHILCOOS-EQ-01: na primeira abertura aplica o preset de som recomendado
+     // para as caixas da TV (uma única vez; dono pode trocar no painel de EQ).
+     TvTuningProfile.ensureSoundTuned(this);
+     playerPreferences = getSharedPreferences(PlayerPrefs.NAME, MODE_PRIVATE);
      wallpaperIndex = Math.max(0, Math.min(MUSIC_WALLPAPERS.length - 1,
              playerPreferences.getInt("music_wallpaper_index", 1)));
-     shuffleEnabled = playerPreferences.getBoolean("shuffle", false);
-     repeatMode = Math.max(0, Math.min(2, playerPreferences.getInt("repeat_mode", 0)));
+     shuffleEnabled = playerPreferences.getBoolean(PlayerPrefs.KEY_SHUFFLE, false);
+     repeatMode = PlayerPrefs.clampRepeat(
+             playerPreferences.getInt(PlayerPrefs.KEY_REPEAT, PlayerPrefs.REPEAT_OFF));
      Set<String> savedFavorites = playerPreferences.getStringSet("favorite_uris", null);
      if (savedFavorites != null) favorites.addAll(savedFavorites);
      audioManager = (AudioManager)getSystemService(Context.AUDIO_SERVICE);
@@ -999,13 +1003,13 @@ private final List<Track> tracks = new ArrayList<Track>();
  }
  private void toggleShuffle() {
      shuffleEnabled = !shuffleEnabled;
-     playerPreferences.edit().putBoolean("shuffle", shuffleEnabled).apply();
+     playerPreferences.edit().putBoolean(PlayerPrefs.KEY_SHUFFLE, shuffleEnabled).apply();
       syncPlaybackQueue();
      refreshPlayerTools();
  }
  private void cycleRepeat() {
-     repeatMode = (repeatMode + 1) % 3;
-     playerPreferences.edit().putInt("repeat_mode", repeatMode).apply();
+     repeatMode = (repeatMode + 1) % (PlayerPrefs.REPEAT_TRACK + 1);
+     playerPreferences.edit().putInt(PlayerPrefs.KEY_REPEAT, repeatMode).apply();
      completionHandled = false;
       syncPlaybackQueue();
      refreshPlayerTools();
@@ -1132,6 +1136,10 @@ private final List<Track> tracks = new ArrayList<Track>();
                 shuffleEnabled ? "ATIVADO" : "DESATIVADO", () -> toggleShuffle());
         addMoreMenuRow(content, dialog, "↻", "Repetição", "Escolher o ciclo da reprodução",
                 repeat, () -> cycleRepeat());
+        addMoreMenuRow(content, dialog, "≈", "Equalizador de som",
+                "Bandas das caixas da TV, aplica na hora",
+                TvTuningProfile.soundPresetName(TvTuningProfile.currentSoundPreset(this)),
+                () -> EqualizerPanel.show(this));
         if (selectedTrack != null) {
             final Track trackToDelete = selectedTrack;
             addMoreMenuRow(content, dialog, "×", "Excluir faixa selecionada",
@@ -2032,9 +2040,7 @@ private final List<Track> tracks = new ArrayList<Track>();
          tabBar.getChildAt(1).setNextFocusDownId(list.getId());
  }
  private static String normalize(String value) {
-     if (value == null) return "";
-     return Normalizer.normalize(value, Normalizer.Form.NFD)
-             .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).trim();
+     return MusicMetadataHelpers.normalize(value);
  }
  private void playVisibleAt(int visibleIndex) {
      if (visibleIndex >= 0 && visibleIndex < visibleTracks.size()) playAt(visibleTracks.get(visibleIndex));
@@ -2396,11 +2402,7 @@ private final List<Track> tracks = new ArrayList<Track>();
      }, "PhilcoMusicLibrary").start();
  }
  private static boolean isUnknown(String value) {
-     return value == null || value.trim().length() == 0
-             || "<unknown>".equalsIgnoreCase(value.trim())
-             || "unknown".equalsIgnoreCase(value.trim())
-             || "Artista desconhecido".equalsIgnoreCase(value.trim())
-             || "Faixa sem título".equalsIgnoreCase(value.trim());
+     return MusicMetadataHelpers.isUnknown(value);
  }
  private String[] readAudioMetadata(android.net.Uri uri) {
      String[] values = new String[] {"", "", "", ""};
@@ -2420,22 +2422,13 @@ private final List<Track> tracks = new ArrayList<Track>();
      return values;
  }
  private static String safeMetadata(String value) {
-     return isUnknown(value) ? "" : value.trim();
+     return MusicMetadataHelpers.safeMetadata(value);
  }
  private static String stripArtistPrefix(String title, String artist) {
-     if (isUnknown(title) || isUnknown(artist)) return title;
-     String prefix = artist.trim() + " - ";
-     return title.regionMatches(true, 0, prefix, 0, prefix.length())
-             ? title.substring(prefix.length()).trim() : title;
+     return MusicMetadataHelpers.stripArtistPrefix(title, artist);
  }
  private static String[] parseFilename(String path) {
-     if (path == null || path.length() == 0) return new String[] {"", ""};
-     String name = path.substring(path.lastIndexOf('/') + 1)
-             .replaceFirst("(?i)\\.(mp3|m4a|aac|flac|ogg|opus|wav|wma|3gp)$", "").trim();
-     int separator = name.indexOf(" - ");
-     if (separator > 0 && separator < name.length() - 3)
-         return new String[] {name.substring(separator + 3).trim(), name.substring(0, separator).trim()};
-     return new String[] {name, ""};
+     return MusicMetadataHelpers.parseFilename(path);
  }
  private HashMap<Long, String> loadGenresByAudioId() {
      HashMap<Long, String> result = new HashMap<Long, String>();
@@ -2647,6 +2640,8 @@ private final List<Track> tracks = new ArrayList<Track>();
              ? (int)((long)state.positionMs * seekBar.getMax() / state.durationMs) : 0);
      scheduleRefresh(state);
  }
+ /** Registra um diálogo de overlay (ex.: EqualizerPanel) no ciclo de vida da tela. */
+ void trackDialog(AlertDialog dialog) { showManagedDialog(dialog); }
  private void showManagedDialog(AlertDialog dialog) {
      if (dialog == null || isFinishing()) return;
      dismissDialogSafely(activeDialog);
@@ -3081,9 +3076,7 @@ private final List<Track> tracks = new ArrayList<Track>();
  }
 
  private static int padDirection(float hat, float stick) {
-     if (hat < -0.5f || stick < -0.4f) return -1;
-     if (hat > 0.5f || stick > 0.4f) return 1;
-     return 0;
+     return MusicMetadataHelpers.padDirection(hat, stick);
  }
  private final class TrackAdapter extends BaseAdapter {
      @Override public int getCount() { return visibleTracks.size(); }

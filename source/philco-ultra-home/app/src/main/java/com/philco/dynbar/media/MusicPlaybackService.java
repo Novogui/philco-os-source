@@ -39,6 +39,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
     private Track track;
     private PlaybackState.Status status = PlaybackState.Status.IDLE;
     private boolean prepared, resumeOnGain, previousRestartPending;
+    private int trackGen;
     private final ArrayList<Track> queue = new ArrayList<Track>();
     private final PlaybackQueue playbackQueue = new PlaybackQueue(new Random());
 
@@ -46,10 +47,23 @@ public final class MusicPlaybackService extends Service implements AudioManager.
         super.onCreate();
         com.philco.dynbar.ui.DiagnosticsPanel.installCrashCounter(this);
         audio = (AudioManager)getSystemService(AUDIO_SERVICE);
+        restorePlaybackModes();
         restorePersistedPlayback();
     }
     @Override public IBinder onBind(Intent intent) { return binder; }
     @Override public int onStartCommand(Intent intent, int flags, int startId) { return START_NOT_STICKY; }
+
+    /**
+     * Restaura shuffle/repeat persistidos antes de qualquer publicacao: sem isso o
+     * primeiro snapshot grava repeat = 0 por cima da preferencia (bug 1->0 no restart).
+     */
+    private void restorePlaybackModes() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(PlayerPrefs.NAME, Context.MODE_PRIVATE);
+            playbackQueue.setModes(prefs.getBoolean(PlayerPrefs.KEY_SHUFFLE, false),
+                    prefs.getInt(PlayerPrefs.KEY_REPEAT, PlayerPrefs.REPEAT_OFF));
+        } catch (Throwable t) { Log.w(TAG, "restorePlaybackModes falhou", t); }
+    }
 
     /**
      * [audio-reboot] O status e a faixa tocada vivem em memoria (PlayerStateRepository), entao
@@ -58,10 +72,10 @@ public final class MusicPlaybackService extends Service implements AudioManager.
      */
     private void persistPlaybackSnapshot() {
         try {
-            SharedPreferences prefs = getSharedPreferences("philco_music_player", Context.MODE_PRIVATE);
+            SharedPreferences prefs = getSharedPreferences(PlayerPrefs.NAME, Context.MODE_PRIVATE);
             SharedPreferences.Editor edit = prefs.edit()
                     .putInt("playback_status", status == null ? PlaybackState.Status.IDLE.ordinal() : status.ordinal())
-                    .putInt("repeat_mode", playbackQueue.repeatMode());
+                    .putInt(PlayerPrefs.KEY_REPEAT, playbackQueue.repeatMode());
             // So sobrescreve last_uri quando ha faixa real; preserva o ultimo valor ao
             // publicar IDLE/erro (evita apagar o que a tela Musica usa em restoreLastSelection).
             if (track != null && track.uri != null) edit.putString("last_uri", track.uri.toString());
@@ -81,7 +95,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    SharedPreferences prefs = getSharedPreferences("philco_music_player", Context.MODE_PRIVATE);
+                    SharedPreferences prefs = getSharedPreferences(PlayerPrefs.NAME, Context.MODE_PRIVATE);
                     int statusOrdinal = prefs.getInt("playback_status", PlaybackState.Status.IDLE.ordinal());
                     String lastUri = prefs.getString("last_uri", null);
                     if (statusOrdinal != PlaybackState.Status.PLAYING.ordinal() || lastUri == null) return;
@@ -106,6 +120,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
         synchronized (lock) {
             previousRestartPending = false;
             releaseLocked();
+            trackGen++;
             track = item;
             status = PlaybackState.Status.PREPARING;
             player = new MediaPlayer();
@@ -130,7 +145,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
                 int repeatIdx = -1, nextIdx = -1;
                 synchronized (lock) {
                     if (mp != player) return;
-                    if (playbackQueue.repeatMode() == PlaybackQueue.REPEAT_TRACK && playbackQueue.current() >= 0) {
+                    if (playbackQueue.repeatMode() == PlayerPrefs.REPEAT_TRACK && playbackQueue.current() >= 0) {
                         repeatIdx = playbackQueue.current();
                     } else {
                         int nx = playbackQueue.nextIndex();
@@ -142,6 +157,10 @@ public final class MusicPlaybackService extends Service implements AudioManager.
                 if (nextIdx >= 0) { playQueueIndex(nextIdx, true); return; }
                 publishAfter();
                 audio.abandonAudioFocus(this);
+            });
+            target.setOnSeekCompleteListener(mp -> {
+                synchronized (lock) { if (mp != player) return; }
+                publishAfter();
             });
             target.setOnErrorListener((mp, what, extra) -> {
                 synchronized (lock) { if (mp != player) return true; failLocked(); }
@@ -195,6 +214,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
         synchronized (lock) {
             if (prepared && player != null) {
                 previousRestartPending = false;
+                trackGen++;
                 player.seekTo(Math.max(0, Math.min(ms, player.getDuration())));
                 moved = true;
             }
@@ -418,7 +438,7 @@ public final class MusicPlaybackService extends Service implements AudioManager.
                     dur = player.getDuration();
                 }
             } catch (Exception e) { Log.w(TAG, "snapshotState nao pode posicao/duracao", e); }
-            return new PlaybackState(status, track, pos, dur);
+            return new PlaybackState(status, track, pos, dur, System.currentTimeMillis(), trackGen);
         }
     }
     public PlaybackState getState() { return snapshotState(); }

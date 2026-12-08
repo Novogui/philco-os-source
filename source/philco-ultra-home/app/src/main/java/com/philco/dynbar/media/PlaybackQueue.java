@@ -8,9 +8,6 @@ import java.util.Random;
 
 /** Queue navigation independent of Android, so its edge cases can be checked on the host. */
 final class PlaybackQueue {
-    static final int REPEAT_OFF = 0;
-    static final int REPEAT_QUEUE = 1;
-    static final int REPEAT_TRACK = 2;
     private static final int HISTORY_LIMIT = 50;
 
     private final ArrayList<String> uris = new ArrayList<String>();
@@ -34,15 +31,21 @@ final class PlaybackQueue {
                 if (!indexByUri.containsKey(uri)) indexByUri.put(uri, index);
             }
         }
-        shuffle = shuffleEnabled;
-        repeatMode = Math.max(REPEAT_OFF, Math.min(REPEAT_TRACK, repeat));
+        setModes(shuffleEnabled, repeat);
         current = indexOf(currentUri);
+    }
+
+    /** Aplica so os modos (shuffle/repeat), sem tocar na fila nem no indice atual. */
+    void setModes(boolean shuffleEnabled, int repeat) {
+        shuffle = shuffleEnabled;
+        repeatMode = PlayerPrefs.clampRepeat(repeat);
     }
 
     int size() { return uris.size(); }
     boolean isEmpty() { return uris.isEmpty(); }
     int current() { return current; }
     int repeatMode() { return repeatMode; }
+    boolean shuffle() { return shuffle; }
 
     int indexOf(String uri) {
         Integer index = uri == null ? null : indexByUri.get(uri);
@@ -60,7 +63,7 @@ final class PlaybackQueue {
         if (shuffle && size > 1 && current < 0) return random.nextInt(size);
         if (current < 0) return 0;
         if (current + 1 < size) return current + 1;
-        return repeatMode == REPEAT_QUEUE ? 0 : -1;
+        return repeatMode == PlayerPrefs.REPEAT_QUEUE ? 0 : -1;
     }
 
     int previousIndex() {
@@ -71,7 +74,7 @@ final class PlaybackQueue {
             if (index >= 0) return index;
         }
         if (current > 0) return current - 1;
-        if (repeatMode == REPEAT_QUEUE && uris.size() > 1) return uris.size() - 1;
+        if (repeatMode == PlayerPrefs.REPEAT_QUEUE && uris.size() > 1) return uris.size() - 1;
         return current;
     }
 
