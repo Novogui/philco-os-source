@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>painel-home — telinha LED 32x32 + arranjador da Home</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230d1016'/%3E%3Crect x='4' y='6' width='2' height='2' fill='%2370dcb2'/%3E%3Crect x='7' y='6' width='2' height='2' fill='%23ffd25e'/%3E%3Crect x='10' y='6' width='2' height='2' fill='%23f27a9d'/%3E%3Crect x='4' y='9' width='2' height='2' fill='%237fd8e8'/%3E%3Crect x='7' y='9' width='2' height='2' fill='%2370dcb2'/%3E%3Crect x='10' y='9' width='2' height='2' fill='%23ffd25e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <div id="toolbar">
+    <span class="titulo">painel-home &middot; 1280&times;720</span>
+    <button id="btnSalvar" class="primario" title="Salva no navegador (localStorage)">&#128190; Salvar</button>
+    <button id="btnJson" title="Copia o layout como JSON">&#128203; Copiar JSON</button>
+    <button id="btnJava" title="Gera e copia as constantes Java pra colar no HomeSurface.java">&#9749; Copiar Java</button>
+    <button id="btnPadrao" title="Restaura as posições atuais do app">&#8634; Padrão do app</button>
+    <button id="btnGrade" title="Grade de 32 px (4 células de LED)">&#8865; Grade</button>
+    <button id="btnFundo" title="Alterna wallpaper claro/escuro pra testar contraste">&#9789; Fundo: <span id="fundoLbl">claro</span></button>
+    <span class="sep"></span>
+    <span class="dica">arraste as peças &middot; setas = 1 px &middot; Shift+setas = 8 px</span>
+  </div>
+
+  <div id="corpo">
+    <div id="palcoWrap">
+      <div id="palcoEscala">
+        <div id="palco" class="fundo-claro">
+          <div id="grade"></div>
+          <!-- peças criadas por arranjar.js -->
+        </div>
+      </div>
+    </div>
+
+    <div id="lateral">
+      <div class="cartao">
+        <h3>Telinha LED 32&times;32</h3>
+        <div class="linha"><label>Modo</label>
+          <select id="selModo">
+            <option value="auto">Auto (ciclo do app)</option>
+            <option value="0">Relógio</option>
+            <option value="1">Data</option>
+            <option value="2">Música</option>
+            <option value="3">Remoto</option>
+            <option value="4">Boot (contínuo)</option>
+          </select>
+        </div>
+        <div class="linha"><label>Tocando</label><input type="checkbox" id="chkTocando"></div>
+        <div class="linha"><label>Título</label><input type="text" id="inpTitulo" value="Faaaixa Phono"></div>
+        <div class="linha"><label>Artista</label><input type="text" id="inpArtista" value="Ultra 777"></div>
+        <div class="linha">
+          <button id="btnRemoto" title="Simula a notificação da Central Remota (flash 2,5 s)">&#128225; Flash remoto</button>
+          <button id="btnBoot" title="Replay da animação de boot (arco-íris 700 ms)">&#9889; Boot</button>
+        </div>
+        <div class="linha"><label>reduceMotion</label><input type="checkbox" id="chkReduce">
+          <span class="dica">congela espectro e dissolve (igual ao app)</span></div>
+        <p class="dica">Motor portado 1:1 de <b>MatrixPanelCore.java</b> + <b>MatrixPanel.java</b>:
+          mesmos glifos 5&times;7, paleta, ciclo 6&nbsp;s, dissolve 220&nbsp;ms, espectro 8 barras a ~15&nbsp;fps
+          com peak-hold e ripple diamante do remoto.</p>
+      </div>
+
+      <div class="cartao">
+        <h3>Peça selecionada</h3>
+        <div id="inspCorpo"></div>
+      </div>
+
+      <div class="cartao">
+        <h3>Constantes Java (HomeSurface)</h3>
+        <textarea id="saidaJava" readonly></textarea>
+        <div class="linha"><button id="btnJava2" onclick="document.getElementById('btnJava').click()">Copiar snippet</button></div>
+        <p class="dica">CLOCK_Y/DATE_Y são <b>baselines</b> de drawText (igual ao app). O X do rail é fixo
+          no código (não existe RAIL_X). O pill da barra é aproximação — a barra real é a DynamicBarView.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="painel.js"></script>
+  <script src="arranjar.js"></script>
+</body>
+</html>
