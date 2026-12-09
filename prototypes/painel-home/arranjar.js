@@ -327,7 +327,8 @@ function iniciar() {
   // loop de frames da telinha (igual ao draw() do Java: 0 fps em repouso)
   let ultimoDraw = 0, querFrame = true;
   function loop(t) {
-    if (querFrame || t - ultimoDraw > 1000) {
+    if (querFrame || painel.wake || t - ultimoDraw > 1000) {
+      painel.wake = false;
       querFrame = panelDraw(t);
       ultimoDraw = t;
     }

@@ -9,14 +9,66 @@ Protótipo em navegador (zero dependência, abre com duplo clique) com duas meta
    dock) nascem nas **posições reais** do app (constantes de `ui/HomeSurface.java`)
    e você arrasta até arranjar. Daí exporta as constantes Java prontas.
 
+![Studio da telinha](captura-studio.png)
+
+## Studio — animações e texto (cartão "Studio")
+
+Cria conteúdo **próprio** pra telinha, além dos modos fixos do app:
+
+| Ferramenta | O que faz |
+|---|---|
+| ✏️ Lápis / 🧹 Borracha | pincel em cruz (3 px), clique-e-arraste |
+| 🪣 Balde | preenche a área da mesma cor |
+| 💧 Conta-gotas | pega a cor do pixel |
+| ↩️ Desfazer | Ctrl+Z (até 60 passos) |
+| Paleta | as 12 cores LED do painel + cor livre (`<input type=color>`) |
+| Onion skin | frame anterior em 30% atrás do atual |
+| Timeline | thumbs clicáveis; duplicar, excluir, reordenar; fps 1–30 |
+
+**Modos novos na telinha:** `Studio` (sua animação) e `Texto` (letreiro rolante
+com gradiente de 2 cores — configure velocidade e cores no cartão).
+
+**Importar:**
+- **GIF** — decoder próprio (LZW + interlace + disposal 0–3, sem bibliotecas);
+  fps calculado da mediana dos delays; cada frame vira 32×32 (cover) quantizado
+  pra paleta LED.
+- **Imagens** — cada arquivo vira 1 frame (centralizado, cobre 32×32).
+
+**Demos prontas:** coração batendo, bola quicando, carinha piscando, ondas.
+
+**Export `.p32`** — formato de troca pra levar pra TV:
+
+```
+P32V1
+NOME <nome>
+FPS <fps>
+LOOP 1
+TAM 32 32
+PALETA <n> T,FFD25E,...     ← "T" = transparente (LED apagado)
+F <conta>:<idx> <conta>:<idx> ...   ← RLE por linha, 1024 células por frame
+```
+
+**Caminho pra TV (honesto):**
+- `.p32` → `adb push anim.p32 /sdcard/philco-panel/` — o porte no app lê o
+  arquivo, decodifica o RLE e alimenta o `drawCustom` que já existe no
+  `MatrixPanelCore` (o botão "Tocar no painel" do protótipo exercita exatamente
+  esse caminho).
+- **GIF real na TV**: exigiria `android.graphics.Movie` (KitKat tem, mas custa
+  RAM) ou decoder próprio — por isso o formato de troca é o `.p32` indexado
+  (barato de decodificar, zero alocação por frame). GIF complexo → converter
+  no Studio primeiro e exportar `.p32`.
+
 ## Como usar
 
 ```
 prototypes/painel-home/
-├── index.html    ← abra este arquivo no navegador
+├── index.html         ← abra este arquivo no navegador
 ├── estilos.css
-├── painel.js     ← motor da telinha (port do Android)
-└── arranjar.js   ← arranjador (drag, inspetor, export)
+├── painel.js          ← motor da telinha (port do Android)
+├── studio.js          ← Studio (editor, imports, demos, .p32)
+├── arranjar.js        ← arranjador (drag, inspetor, export)
+├── teste_studio.py    ← teste headless (opcional; playwright + Pillow)
+└── captura-studio.png
 ```
 
 - **Arrastar**: clique e arraste qualquer peça. Snap de 2 px.
@@ -26,6 +78,10 @@ prototypes/painel-home/
 - **Padrão do app** restaura as posições atuais do `HomeSurface.java`.
 - **Grade** mostra a malha de 32 px (4 células de LED).
 - **Fundo** alterna wallpaper claro/escuro pra testar contraste do texto.
+
+**Teste headless** (16 checks: demos, pintura, balde, undo, RLE do `.p32`, modos
+custom/texto animando, import GIF e imagens): `python teste_studio.py`
+(requer `playwright` + `Pillow`; screenshots em `studio_out/`).
 
 ## Telinha (cartão lateral)
 

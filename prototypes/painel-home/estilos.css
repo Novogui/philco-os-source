@@ -168,3 +168,43 @@ textarea#saidaJava {
   transition: opacity .2s; pointer-events: none; z-index: 99;
 }
 #toast.mostra { opacity: 1; }
+
+/* ============================== Studio ============================== */
+.studio-linha { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+#studioCanvas {
+  width: 256px; height: 256px; flex: none;
+  background: #141a24; border: 1px solid #2c3648; border-radius: 8px;
+  image-rendering: pixelated; cursor: crosshair; touch-action: none;
+}
+.studio-col { width: 100%; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ferramentas { display: flex; gap: 4px; }
+.ferramentas button { flex: 1; padding: 6px 0; font-size: 13px; }
+.ferramenta.ativa { background: #24483c; border-color: #70dcb2; color: #b8f0dc; }
+#studioPaleta { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.swatch {
+  aspect-ratio: 1; border-radius: 4px; border: 2px solid #ffffff22;
+  cursor: pointer; padding: 0;
+}
+.swatch.ativa { border-color: #ffffff; box-shadow: 0 0 6px #ffffff88; }
+.cor-linha { gap: 6px; }
+.cor-linha input[type="color"] { width: 34px; height: 24px; padding: 0; border: 1px solid #2c3648; background: none; border-radius: 4px; }
+.mini { font-size: 10px; color: #8fa0b5; display: flex; align-items: center; gap: 4px; flex: none; }
+.mini-range { flex: 1; min-width: 0; }
+#studioTimeline {
+  display: flex; gap: 5px; overflow-x: auto; padding: 4px 2px;
+  background: #0d1118; border: 1px solid #1f2937; border-radius: 8px; min-height: 58px;
+}
+.thumb-frame { position: relative; flex: none; cursor: pointer; border-radius: 5px; padding: 2px; border: 2px solid transparent; }
+.thumb-frame canvas { width: 48px; height: 48px; display: block; image-rendering: pixelated; border-radius: 3px; }
+.thumb-frame span {
+  position: absolute; right: 3px; bottom: 1px; font-size: 8px; color: #cfd8e3;
+  background: #00000099; border-radius: 3px; padding: 0 2px;
+}
+.thumb-frame.ativa { border-color: #70dcb2; background: #14241e; }
+#studioFrameLbl { font-size: 10px; color: #6f7f96; }
+.btn-arquivo {
+  flex: 1; text-align: center; background: #1a2230; border: 1px dashed #3a4a60;
+  color: #dfe6f1; border-radius: 7px; padding: 5px 9px; font-size: 11px; cursor: pointer;
+}
+.btn-arquivo:hover { background: #243044; }
+hr { border: none; border-top: 1px solid #1f2937; margin: 8px 0 6px; }

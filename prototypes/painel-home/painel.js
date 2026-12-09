@@ -26,7 +26,9 @@ const BAR_COUNT = 8, BAR_W = 3, BAR_STEP = 4, BAR_X0 = 1;
 const BAR_MAX_H = 22, BAR_MIN_H = 3;
 
 const CONTENT_CLOCK = 0, CONTENT_DATE = 1, CONTENT_MUSIC = 2,
-      CONTENT_REMOTE = 3, CONTENT_BOOT = 4;
+      CONTENT_REMOTE = 3, CONTENT_BOOT = 4,
+      CONTENT_CUSTOM = 5,   // studio: animacao do usuario (frames 32x32)
+      CONTENT_TEXT  = 6;    // studio: mensagem rolante (marquee)
 
 /* ---------------- fonte 5x7 (FONT_BITS literal) ---------------- */
 const FONT_CHARS = ['0','1','2','3','4','5','6','7','8','9',':','/'];
@@ -115,7 +117,86 @@ const painel = {
   contentSince: 0,
   // extras do prototipo (nao existem no app): forcar conteudo
   forceContent: -1,          // -1 = AUTO
+  // studio: animacao custom do usuario
+  custom: null,              // {nome, fps, frames:[Uint8ClampedArray RGBA 32x32x4]}
+  customText: '',            // mensagem do marquee
+  customTextSpeed: 10,       // colunas por segundo
+  customTextColor: COLOR_CLOCK,
+  customTextColor2: COLOR_NOTE,   // segunda cor (gradiente de duas pontas)
 };
+
+/* ---------------- fonte 5x7 A-Z + simbolos (marquee) ----------------
+   Row-encoded igual FONT_BITS: 35 bits, MSB = canto superior esquerdo. */
+const TXT5x7 = (() => {
+  const A = [
+    ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+    ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+    ['.####', '#....', '#....', '#....', '#....', '#....', '.####'],
+    ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
+    ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
+    ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+    ['.####', '#....', '#....', '#..##', '#...#', '#...#', '.###.'],
+    ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+    ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '#####'],
+    ['..###', '...#.', '....#', '....#', '....#', '#..#.', '.##..'],
+    ['#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'],
+    ['#....', '#....', '#....', '#....', '#....', '#....', '#####'],
+    ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
+    ['#...#', '##..#', '#.#.#', '#..##', '#...#', '#...#', '#...#'],
+    ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+    ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+    ['.###.', '#...#', '#...#', '#...#', '#.#.#', '#..#.', '.##.#'],
+    ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+    ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
+    ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+    ['#...#', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+    ['#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
+    ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'],
+    ['#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '#...#'],
+    ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
+    ['#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'],
+  ];
+  const EXTRA = {
+    ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
+    '!': ['..#..', '..#..', '..#..', '..#..', '..#..', '.....', '..#..'],
+    '?': ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'],
+    '.': ['.....', '.....', '.....', '.....', '.....', '.##..', '.##..'],
+    ',': ['.....', '.....', '.....', '.....', '.##..', '.##..', '..#..'],
+    '-': ['.....', '.....', '.....', '#####', '.....', '.....', '.....'],
+    "'": ['..#..', '..#..', '.....', '.....', '.....', '.....', '.....'],
+    '+': ['.....', '..#..', '..#..', '#####', '..#..', '..#..', '.....'],
+    '<': ['....#', '...#.', '..#..', '.#...', '..#..', '...#.', '....#'],
+    '>': ['#....', '.#...', '..#..', '...#.', '..#..', '.#...', '#....'],
+  };
+  const map = {};
+  A.forEach((rows, i) => { map[String.fromCharCode(65 + i)] = rows; });
+  Object.keys(EXTRA).forEach(k => { map[k] = EXTRA[k]; });
+  for (let d = 0; d < 10; d++) map[String(d)] = null; // digitos: usar FONT_BITS
+  return map;
+})();
+
+/** Bit (x,y) de qualquer caractere suportado pelo marquee. */
+function textBit(c, x, y) {
+  const rows = TXT5x7[c];
+  if (rows) {
+    if (x < 0 || x >= GLYPH_W || y < 0 || y >= GLYPH_H) return false;
+    return rows[y][x] === '#';
+  }
+  return glyphBit(c, x, y);   // digitos : / etc.
+}
+function textAdvance(c) {
+  if (c === ' ') return 3;
+  if (TXT5x7[c]) return GLYPH_W;
+  return glyphAdvance(c);
+}
+function marqueeWidth(s) {
+  let w = 0;
+  for (let i = 0; i < s.length; i++) {
+    w += textAdvance(s[i]);
+    if (i < s.length - 1) w += GLYPH_GAP;
+  }
+  return w;
+}
 
 /* API espelhando os metodos statics do MatrixPanel.java */
 function panelSetMusic(title, artist, playing, hasTrack) {
@@ -129,13 +210,14 @@ function panelSetMusic(title, artist, playing, hasTrack) {
 function panelNotifyRemote(label, nowMs) {
   painel.remoteUntil = nowMs + REMOTE_FLASH_MS;
   painel.remoteLabel = label || 'Central remota conectada';
+  painel.wake = true;
 }
 function panelSetReduceMotion(v) {
   painel.reduceMotion = v;
   if (v && painel.bootAt === 0) painel.bootAt = -100000; // nunca abre boot
 }
-function panelResetCycle() { painel.lastContent = -1; painel.remoteUntil = 0; }
-function panelReboot(nowMs) { painel.bootAt = nowMs; painel.lastContent = -1; }
+function panelResetCycle() { painel.lastContent = -1; painel.remoteUntil = 0; painel.wake = true; }
+function panelReboot(nowMs) { painel.bootAt = nowMs; painel.lastContent = -1; painel.wake = true; }
 
 /* ---------------- conteudo (MatrixPanelCore.contentAt) ---------------- */
 function contentAt(nowMs, playing, hasTrack, remoteUntilMs) {
@@ -274,7 +356,69 @@ function renderContent(content, now) {
     case CONTENT_DATE:  drawMatrixText(dateString(), COLOR_DATE); break;
     case CONTENT_MUSIC: drawMusic(now); break;
     case CONTENT_REMOTE: drawRemote(now); break;
+    case CONTENT_CUSTOM: drawCustom(now); break;
+    case CONTENT_TEXT: drawTextScroll(now); break;
   }
+}
+
+/* ---------------- studio: animacao custom (frames RGBA 32x32) ---------------- */
+function drawCustom(now) {
+  const c = painel.custom;
+  if (!c || !c.frames.length) { fillOff(); return; }
+  const fps = Math.max(1, Math.min(30, c.fps || 8));
+  const idx = Math.floor((now / 1000) * fps) % c.frames.length;
+  const px = c.frames[idx];          // Uint8ClampedArray 32*32*4
+  for (let i = 0, j = 0; i < CELLS; i++, j += 4) {
+    painel.CUR[i] = px[j + 3] < 128 ? COLOR_OFF
+      : (255 << 24) | (px[j] << 16) | (px[j + 1] << 8) | px[j + 2];
+  }
+}
+
+/* ---------------- studio: mensagem rolante (marquee) ---------------- */
+function drawTextScroll(now) {
+  const s = (painel.customText || '').toUpperCase();
+  if (!s) return;
+  const total = marqueeWidth(s);
+  if (total <= 0) return;
+  const speed = Math.max(2, painel.customTextSpeed);         // colunas/s
+  const ciclo = total + COLS;                                 // espaco vazio entre repeticoes
+  const off = Math.floor(((now / 1000) * speed) % ciclo);     // 0..ciclo
+  const startX = COLS - off;                                  // entra pela direita
+  const topRow = (ROWS - GLYPH_H) >> 1;
+  const cor1 = painel.customTextColor, cor2 = painel.customTextColor2;
+  // gradiente horizontal de duas pontas pela posicao na tela
+  let gx = startX;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const adv = textAdvance(ch);
+    if (adv > 0) {
+      for (let gy = 0; gy < GLYPH_H; gy++) {
+        for (let gxx = 0; gxx < GLYPH_W; gxx++) {
+          const cx = gx + gxx, cy = topRow + gy;
+          if (textBit(ch, gxx, gy) && cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS) {
+            const t = Math.max(0, Math.min(1, (cx + 16) / (COLS + 32)));
+            painel.CUR[cy * COLS + cx] = blend(cor1, cor2, t);
+          }
+        }
+      }
+    }
+    gx += adv + GLYPH_GAP;
+  }
+}
+
+/** Configura a animacao custom vinda do Studio (frames RGBA ou null p/ limpar). */
+function panelSetCustom(anim) {
+  painel.custom = anim;
+  painel.lastContent = -1;
+  painel.wake = true;              // acorda o loop (evita ate 1 s de tela parada)
+}
+function panelSetText(texto, velocidade, cor1, cor2) {
+  painel.customText = texto || '';
+  if (velocidade) painel.customTextSpeed = velocidade;
+  if (cor1) painel.customTextColor = cor1;
+  if (cor2) painel.customTextColor2 = cor2;
+  painel.lastContent = -1;
+  painel.wake = true;
 }
 
 /* ---------------- desenho no canvas (pushPixels 1:1) ---------------- */
@@ -346,6 +490,8 @@ function panelDraw(now) {
   painelView.caption.textContent = cap;
 
   return booting
+    || content === CONTENT_CUSTOM
+    || content === CONTENT_TEXT
     || (content === CONTENT_MUSIC && painel.musicPlaying && !painel.reduceMotion)
     || (now < painel.remoteUntil && !painel.reduceMotion)
     || (progress < 1 && !painel.reduceMotion);

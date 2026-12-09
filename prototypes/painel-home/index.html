@@ -41,6 +41,8 @@
             <option value="2">Música</option>
             <option value="3">Remoto</option>
             <option value="4">Boot (contínuo)</option>
+            <option value="5">Studio (minha animação)</option>
+            <option value="6">Texto (letreiro)</option>
           </select>
         </div>
         <div class="linha"><label>Tocando</label><input type="checkbox" id="chkTocando"></div>
@@ -63,6 +65,67 @@
       </div>
 
       <div class="cartao">
+        <h3>Studio &mdash; animações &amp; texto</h3>
+        <div class="studio-linha">
+          <canvas id="studioCanvas" width="320" height="320"></canvas>
+          <div class="studio-col">
+            <div class="ferramentas">
+              <button class="ferramenta ativa" data-tool="lapis" title="Lápis (pincel em cruz 3 px)">&#9999;&#65039;</button>
+              <button class="ferramenta" data-tool="borracha" title="Borracha">&#129529;</button>
+              <button class="ferramenta" data-tool="balde" title="Balde (preenche área)">&#129713;</button>
+              <button class="ferramenta" data-tool="conta" title="Conta-gotas (pega a cor)">&#128395;&#65039;</button>
+              <button id="btnUndo" title="Desfazer (Ctrl+Z)">&#8630;</button>
+            </div>
+            <div id="studioPaleta"></div>
+            <div class="linha cor-linha"><input type="color" id="studioCor" value="#f7f8fc" title="Cor livre">
+              <label class="mini"><input type="checkbox" id="studioOnion" checked> onion</label></div>
+            <div class="linha"><label class="mini">fps</label>
+              <input type="range" id="studioFps" min="1" max="30" value="8" class="mini-range"></div>
+            <div class="linha"><input type="text" id="studioNome" value="minha-anim" title="Nome da animação (vai no .p32)"></div>
+          </div>
+        </div>
+        <div class="linha"><div id="studioFrameLbl">frame 1/1</div></div>
+        <div id="studioTimeline"></div>
+        <div class="linha">
+          <button id="btnFrameAdd" title="Novo frame vazio">&#43;</button>
+          <button id="btnFrameDup" title="Duplicar frame atual">&#10697;</button>
+          <button id="btnFrameDel" title="Excluir frame">&#10005;</button>
+          <button id="btnFramePrev" title="Mover frame p/ trás">&#9664;</button>
+          <button id="btnFrameNext" title="Mover frame p/ frente">&#9654;</button>
+          <button id="btnStudioTocar" class="primario" title="Coloca a animação na telinha agora">&#9654;&#65039; Tocar no painel</button>
+        </div>
+        <div class="linha">
+          <label class="btn-arquivo">&#127916; GIF
+            <input type="file" id="fileGIF" accept="image/gif" hidden></label>
+          <label class="btn-arquivo">&#128444;&#65039; Imagens
+            <input type="file" id="fileImgs" accept="image/*" multiple hidden></label>
+          <select id="selDemo">
+            <option value="">demos&hellip;</option>
+            <option value="coracao">cora&ccedil;&atilde;o batendo</option>
+            <option value="bola">bola quicando</option>
+            <option value="carinha">carinha piscando</option>
+            <option value="ondas">ondas</option>
+          </select>
+        </div>
+        <div class="linha">
+          <button id="btnP32" title="Baixa o arquivo .p32 (formato RLE pra levar pra TV)">&#11014;&#65039; Baixar .p32</button>
+          <button id="btnStudioJson" title="Copia resumo da animação em JSON">&#128203; Copiar JSON</button>
+        </div>
+        <p class="dica">Importar <b>imagens</b>: cada arquivo vira 1 frame (centralizado, preenchendo 32&times;32,
+          quantizado pra paleta do painel). GIF: decoder pr&oacute;prio, fps calculado dos delays.
+          <b>.p32</b> &eacute; o formato de troca pro porte na TV (RLE indexado, header P32V1).</p>
+        <hr>
+        <div class="linha"><label class="mini">Letreiro</label>
+          <input type="text" id="inpTexto" value="FEITO NA PHILCO"></div>
+        <div class="linha">
+          <label class="mini">vel</label><input type="range" id="velTexto" min="2" max="30" value="10" class="mini-range">
+          <input type="color" id="corTexto1" value="#f7f8fc" title="Cor 1">
+          <input type="color" id="corTexto2" value="#ffd25e" title="Cor 2">
+          <button id="btnTextoTocar" class="primario">&#9654;&#65039; Tocar texto</button>
+        </div>
+      </div>
+
+      <div class="cartao">
         <h3>Constantes Java (HomeSurface)</h3>
         <textarea id="saidaJava" readonly></textarea>
         <div class="linha"><button id="btnJava2" onclick="document.getElementById('btnJava').click()">Copiar snippet</button></div>
@@ -74,6 +137,7 @@
 
   <div id="toast"></div>
   <script src="painel.js"></script>
+  <script src="studio.js"></script>
   <script src="arranjar.js"></script>
 </body>
 </html>
